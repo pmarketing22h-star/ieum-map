@@ -85,6 +85,13 @@ export function createSupabaseRoomChannel(
       peers.delete(sessionId);
       emit({ type: "peer_leave", sessionId, occupancy: occupancy() });
     })
+    .on("broadcast", { event: "chat" }, ({ payload }) => {
+      const message = payload as ChatMessage;
+      if (!message?.id || !message.body) return;
+      if (rememberChat(message)) {
+        emit({ type: "chat", message });
+      }
+    })
     .on(
       "postgres_changes",
       {
@@ -206,8 +213,18 @@ export function createSupabaseRoomChannel(
           nickname: identity.nickname,
           body: raw,
         });
-        // Realtime INSERT will fan out to all clients (including self).
-        return Boolean(message);
+        if (!message) return false;
+        // Always update local UI; also broadcast so peers see chat even if
+        // postgres_changes Realtime is not enabled yet on the table.
+        if (rememberChat(message)) {
+          emit({ type: "chat", message });
+        }
+        void channel?.send({
+          type: "broadcast",
+          event: "chat",
+          payload: message,
+        });
+        return true;
       } catch (error) {
         console.error(error);
         return false;

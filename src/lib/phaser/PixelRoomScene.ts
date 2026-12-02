@@ -1,10 +1,13 @@
 import * as Phaser from "phaser";
-import {
-  AVATAR_OPTIONS,
-  avatarColor,
-  type AvatarId,
-  type GuestIdentity,
-} from "@/lib/guest/identity";
+import type { GuestIdentity } from "@/lib/guest/identity";
+import type {
+  Facing,
+  LocalPose,
+  PeerPose,
+  RoomSyncChannel,
+  RoomSyncEvent,
+} from "@/lib/realtime/types";
+import { ROOM_SPAWN_CENTER } from "@/lib/realtime/spawn";
 import { registerRoomTextures } from "./textures";
 
 export const ROOM_WIDTH = 640;
@@ -12,14 +15,17 @@ export const ROOM_HEIGHT = 400;
 
 export interface PixelRoomSceneData {
   identity: GuestIdentity;
-  stubCount: number;
+  channel: RoomSyncChannel;
+  spawn?: LocalPose;
+  onOccupancy?: (count: number) => void;
 }
 
-interface StubActor {
-  sprite: Phaser.Physics.Arcade.Sprite;
+interface RemoteActor {
+  sprite: Phaser.GameObjects.Sprite;
   label: Phaser.GameObjects.Text;
-  dir: 1 | -1;
-  timer: number;
+  targetX: number;
+  targetY: number;
+  facing: Facing;
 }
 
 export class PixelRoomScene extends Phaser.Scene {
@@ -33,8 +39,17 @@ export class PixelRoomScene extends Phaser.Scene {
     D: Phaser.Input.Keyboard.Key;
   };
   private walls!: Phaser.Physics.Arcade.StaticGroup;
-  private stubs: StubActor[] = [];
   private identity!: GuestIdentity;
+  private channel!: RoomSyncChannel;
+  private spawnPose: LocalPose = {
+    x: ROOM_SPAWN_CENTER.x,
+    y: ROOM_SPAWN_CENTER.y,
+    facing: 1,
+  };
+  private onOccupancy?: (count: number) => void;
+  private remotes = new Map<string, RemoteActor>();
+  private unsub: (() => void) | null = null;
+  private facing: Facing = 1;
 
   constructor() {
     super("PixelRoomScene");
@@ -42,13 +57,21 @@ export class PixelRoomScene extends Phaser.Scene {
 
   init(data: PixelRoomSceneData) {
     this.identity = data?.identity;
-    this.stubs = [];
-    this.registry.set("stubCount", Math.max(0, data?.stubCount ?? 2));
+    this.channel = data?.channel;
+    this.spawnPose = data?.spawn ?? {
+      x: ROOM_SPAWN_CENTER.x,
+      y: ROOM_SPAWN_CENTER.y,
+      facing: 1,
+    };
+    this.onOccupancy = data?.onOccupancy;
+    this.remotes.clear();
+    this.unsub = null;
+    this.facing = this.spawnPose.facing;
   }
 
   create() {
-    if (!this.identity?.avatarId) {
-      console.error("PixelRoomScene missing identity payload", this.identity);
+    if (!this.identity?.avatarId || !this.channel) {
+      console.error("PixelRoomScene missing identity/channel", this.identity);
       return;
     }
     registerRoomTextures(this);
@@ -59,11 +82,10 @@ export class PixelRoomScene extends Phaser.Scene {
     this.walls = this.physics.add.staticGroup();
     this.addFurnitureColliders();
 
-    const spawnX = ROOM_WIDTH / 2;
-    const spawnY = ROOM_HEIGHT / 2 + 40;
+    const spawn = this.spawnPose;
     this.player = this.physics.add.sprite(
-      spawnX,
-      spawnY,
+      spawn.x,
+      spawn.y,
       `avatar-${this.identity.avatarId}`,
     );
     this.player.setCollideWorldBounds(true);
@@ -73,7 +95,7 @@ export class PixelRoomScene extends Phaser.Scene {
     playerBody.setSize(10, 8).setOffset(3, 14);
 
     this.playerLabel = this.add
-      .text(spawnX, spawnY - 28, this.identity.nickname, {
+      .text(spawn.x, spawn.y - 28, this.identity.nickname, {
         fontFamily: "monospace",
         fontSize: "10px",
         color: "#102532",
@@ -84,9 +106,6 @@ export class PixelRoomScene extends Phaser.Scene {
       .setDepth(11);
 
     this.physics.add.collider(this.player, this.walls);
-
-    const stubCount = Number(this.registry.get("stubCount") ?? 2);
-    this.spawnStubs(stubCount);
 
     if (this.input.keyboard) {
       this.cursors = this.input.keyboard.createCursorKeys();
@@ -99,16 +118,24 @@ export class PixelRoomScene extends Phaser.Scene {
     }
 
     this.add
-      .text(16, ROOM_HEIGHT - 18, "WASD / ←↑↓→ 이동", {
+      .text(16, ROOM_HEIGHT - 18, "WASD / ←↑↓→ · LIVE SYNC", {
         fontFamily: "monospace",
         fontSize: "10px",
         color: "#3d5866",
       })
       .setDepth(20)
       .setAlpha(0.85);
+
+    this.unsub = this.channel.subscribe((event) => this.onSyncEvent(event));
+    // Do not force occupancy=1 here — subscribe may replay a snapshot with peers.
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.unsub?.();
+      this.unsub = null;
+    });
   }
 
-  update(_: number, delta: number) {
+  update() {
     if (!this.player?.body || !this.cursors || !this.wasd) return;
 
     const speed = 140;
@@ -126,18 +153,98 @@ export class PixelRoomScene extends Phaser.Scene {
     }
 
     this.player.setVelocity(vx * speed, vy * speed);
+    if (vx < 0) this.facing = -1;
+    if (vx > 0) this.facing = 1;
+    this.player.setFlipX(this.facing < 0);
     this.playerLabel.setPosition(this.player.x, this.player.y - 28);
 
-    this.stubs.forEach((stub) => {
-      stub.timer -= delta;
-      if (stub.timer <= 0) {
-        stub.dir = stub.dir === 1 ? -1 : 1;
-        stub.timer = 1800 + Math.random() * 2200;
-      }
-      stub.sprite.setVelocityX(stub.dir * 28);
-      stub.sprite.setVelocityY(0);
-      stub.label.setPosition(stub.sprite.x, stub.sprite.y - 26);
+    this.channel.publishMove({
+      x: this.player.x,
+      y: this.player.y,
+      facing: this.facing,
     });
+
+    for (const remote of this.remotes.values()) {
+      remote.sprite.x = Phaser.Math.Linear(
+        remote.sprite.x,
+        remote.targetX,
+        0.28,
+      );
+      remote.sprite.y = Phaser.Math.Linear(
+        remote.sprite.y,
+        remote.targetY,
+        0.28,
+      );
+      remote.sprite.setFlipX(remote.facing < 0);
+      remote.label.setPosition(remote.sprite.x, remote.sprite.y - 26);
+    }
+  }
+
+  private onSyncEvent(event: RoomSyncEvent) {
+    if (event.type === "snapshot") {
+      const live = new Set(event.peers.map((peer) => peer.sessionId));
+      for (const id of [...this.remotes.keys()]) {
+        if (!live.has(id)) this.removeRemote(id);
+      }
+      event.peers.forEach((peer) => this.upsertRemote(peer));
+      this.onOccupancy?.(event.occupancy);
+      return;
+    }
+    if (event.type === "peer_join" || event.type === "peer_move") {
+      this.upsertRemote(event.peer);
+      this.onOccupancy?.(event.occupancy);
+      return;
+    }
+    if (event.type === "peer_leave") {
+      this.removeRemote(event.sessionId);
+      this.onOccupancy?.(event.occupancy);
+    }
+  }
+
+  private upsertRemote(peer: PeerPose) {
+    if (peer.sessionId === this.identity.sessionId) return;
+    const existing = this.remotes.get(peer.sessionId);
+    if (existing) {
+      existing.targetX = peer.x;
+      existing.targetY = peer.y;
+      existing.facing = peer.facing;
+      existing.label.setText(peer.nickname);
+      return;
+    }
+
+    const key = `avatar-${peer.avatarId}`;
+    const texture = this.textures.exists(key) ? key : "avatar-mint";
+    const sprite = this.add.sprite(peer.x, peer.y, texture);
+    sprite.setScale(2);
+    sprite.setDepth(8);
+    sprite.setFlipX(peer.facing < 0);
+
+    const label = this.add
+      .text(peer.x, peer.y - 26, peer.nickname, {
+        fontFamily: "monospace",
+        fontSize: "9px",
+        color: "#3d5866",
+        backgroundColor: "#ffffffaa",
+        padding: { x: 3, y: 1 },
+      })
+      .setOrigin(0.5)
+      .setDepth(9);
+
+    this.remotes.set(peer.sessionId, {
+      sprite,
+      label,
+      targetX: peer.x,
+      targetY: peer.y,
+      facing: peer.facing,
+    });
+  }
+
+  private removeRemote(sessionId: string) {
+    const remote = this.remotes.get(sessionId);
+    if (!remote) return;
+    remote.sprite.destroy();
+    remote.label.destroy();
+    this.remotes.delete(sessionId);
   }
 
   private drawRoom() {
@@ -154,7 +261,6 @@ export class PixelRoomScene extends Phaser.Scene {
     this.add.image(ROOM_WIDTH / 2, 42, "window").setDepth(2).setScale(1.4);
     this.add.image(ROOM_WIDTH / 2, 230, "rug").setDepth(1).setScale(1.6);
 
-    // WAVE deco line on back wall
     const wave = this.add.graphics().setDepth(2);
     wave.lineStyle(3, 0x1494c2, 0.55);
     wave.beginPath();
@@ -197,55 +303,5 @@ export class PixelRoomScene extends Phaser.Scene {
       .create(ROOM_WIDTH - 70, 140, "plant")
       .setScale(1.4)
       .refreshBody();
-  }
-
-  private spawnStubs(count: number) {
-    const pool = AVATAR_OPTIONS.filter(
-      (option) => option.id !== this.identity.avatarId,
-    );
-    const names = ["mina", "jun", "aria", "leo", "yoon", "sue"];
-    const spots = [
-      { x: 220, y: 260 },
-      { x: 400, y: 180 },
-      { x: 480, y: 280 },
-      { x: 180, y: 190 },
-    ];
-
-    for (let i = 0; i < Math.min(count, spots.length); i += 1) {
-      const avatar = pool[i % pool.length] as { id: AvatarId };
-      const spot = spots[i]!;
-      const sprite = this.physics.add.sprite(
-        spot.x,
-        spot.y,
-        `avatar-${avatar.id}`,
-      );
-      sprite.setScale(2);
-      sprite.setDepth(8);
-      sprite.setCollideWorldBounds(true);
-      (sprite.body as Phaser.Physics.Arcade.Body).setSize(10, 8).setOffset(3, 14);
-      this.physics.add.collider(sprite, this.walls);
-      this.physics.add.collider(sprite, this.player);
-
-      const label = this.add
-        .text(spot.x, spot.y - 26, names[i % names.length]!, {
-          fontFamily: "monospace",
-          fontSize: "9px",
-          color: "#3d5866",
-          backgroundColor: "#ffffffaa",
-          padding: { x: 3, y: 1 },
-        })
-        .setOrigin(0.5)
-        .setDepth(9);
-
-      // Tint hint so stubs feel distinct
-      sprite.setTint(avatarColor(avatar.id));
-
-      this.stubs.push({
-        sprite,
-        label,
-        dir: i % 2 === 0 ? 1 : -1,
-        timer: 1000 + i * 400,
-      });
-    }
   }
 }

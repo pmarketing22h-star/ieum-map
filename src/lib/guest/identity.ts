@@ -23,13 +23,29 @@ function isAvatarId(value: string | null): value is AvatarId {
   return AVATAR_OPTIONS.some((option) => option.id === value);
 }
 
+function ensureTabSessionId(): string {
+  // Per-tab id so two windows/tabs can sync as distinct peers.
+  let sessionId = window.sessionStorage.getItem(SESSION_KEY)?.trim();
+  if (!sessionId) {
+    sessionId =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `sess-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+    window.sessionStorage.setItem(SESSION_KEY, sessionId);
+  }
+  return sessionId;
+}
+
 export function readGuestIdentity(): GuestIdentity | null {
   if (typeof window === "undefined") return null;
   const nickname = window.localStorage.getItem(NICK_KEY)?.trim() ?? "";
   const avatarRaw = window.localStorage.getItem(AVATAR_KEY);
-  const sessionId = window.localStorage.getItem(SESSION_KEY)?.trim() ?? "";
-  if (!nickname || !isAvatarId(avatarRaw) || !sessionId) return null;
-  return { nickname, avatarId: avatarRaw, sessionId };
+  if (!nickname || !isAvatarId(avatarRaw)) return null;
+  return {
+    nickname,
+    avatarId: avatarRaw,
+    sessionId: ensureTabSessionId(),
+  };
 }
 
 export function saveGuestIdentity(
@@ -37,17 +53,13 @@ export function saveGuestIdentity(
   avatarId: AvatarId,
 ): GuestIdentity {
   const clean = nickname.trim().slice(0, 16) || "게스트";
-  let sessionId = window.localStorage.getItem(SESSION_KEY)?.trim();
-  if (!sessionId) {
-    sessionId =
-      typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `sess-${Date.now()}`;
-  }
   window.localStorage.setItem(NICK_KEY, clean);
   window.localStorage.setItem(AVATAR_KEY, avatarId);
-  window.localStorage.setItem(SESSION_KEY, sessionId);
-  return { nickname: clean, avatarId, sessionId };
+  return {
+    nickname: clean,
+    avatarId,
+    sessionId: ensureTabSessionId(),
+  };
 }
 
 export function peekNickname(): string {

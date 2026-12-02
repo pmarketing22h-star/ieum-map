@@ -6,6 +6,9 @@ import {
   readGuestIdentity,
   type GuestIdentity,
 } from "@/lib/guest/identity";
+import { connectRoomChannel } from "@/lib/realtime/channel";
+import { createSpawnPose } from "@/lib/realtime/spawn";
+import type { LocalPose, RoomSyncChannel } from "@/lib/realtime/types";
 import type { Room } from "@/lib/rooms/types";
 import { ChatDock } from "./ChatDock";
 import { JoinGate } from "./JoinGate";
@@ -20,6 +23,9 @@ export function RoomExperience({ room }: RoomExperienceProps) {
   const [ready, setReady] = useState(false);
   const [identity, setIdentity] = useState<GuestIdentity | null>(null);
   const [nicknameHint, setNicknameHint] = useState("");
+  const [channel, setChannel] = useState<RoomSyncChannel | null>(null);
+  const [spawn, setSpawn] = useState<LocalPose | null>(null);
+  const [occupancy, setOccupancy] = useState(1);
 
   useEffect(() => {
     const existing = readGuestIdentity();
@@ -28,10 +34,27 @@ export function RoomExperience({ room }: RoomExperienceProps) {
     setReady(true);
   }, []);
 
-  const stubCount = Math.max(1, Math.min(3, (room.occupantCount ?? 1) - 1 || 2));
-  const displayOccupants = identity
-    ? Math.max(room.occupantCount, stubCount + 1)
-    : room.occupantCount;
+  useEffect(() => {
+    if (!identity) {
+      setChannel(null);
+      setSpawn(null);
+      return;
+    }
+    const pose = createSpawnPose();
+    const next = connectRoomChannel(room.id, identity, pose);
+    setSpawn(pose);
+    setChannel(next);
+    setOccupancy(1);
+    const unsub = next.subscribe((event) => {
+      if ("occupancy" in event) setOccupancy(event.occupancy);
+    });
+    return () => {
+      unsub();
+      void next.disconnect();
+      setChannel(null);
+      setSpawn(null);
+    };
+  }, [identity, room.id]);
 
   if (!ready) {
     return (
@@ -62,12 +85,22 @@ export function RoomExperience({ room }: RoomExperienceProps) {
     <div className="room-experience">
       <RoomHeader
         room={room}
-        displayOccupants={displayOccupants}
+        displayOccupants={occupancy}
         nickname={identity.nickname}
+        transport={channel?.transport}
       />
       <div className="room-experience__stage">
         <div className="room-experience__frame">
-          <PhaserHost identity={identity} stubCount={stubCount} />
+          {channel && spawn ? (
+            <PhaserHost
+              identity={identity}
+              channel={channel}
+              spawn={spawn}
+              onOccupancy={setOccupancy}
+            />
+          ) : (
+            <div className="ieum-map-loading">동기화 연결 중…</div>
+          )}
         </div>
       </div>
       <ChatDock roomName={room.name} />

@@ -1,0 +1,141 @@
+import type { GuestIdentity } from "@/lib/guest/identity";
+import type {
+  LocalPose,
+  PeerPose,
+  RoomSyncChannel,
+  RoomSyncEvent,
+} from "./types";
+
+export function createSseRoomChannel(
+  roomId: string,
+  identity: GuestIdentity,
+  spawn: LocalPose,
+): RoomSyncChannel {
+  const handlers = new Set<(event: RoomSyncEvent) => void>();
+  const peers = new Map<string, PeerPose>();
+  let occupancy = 1;
+  let closed = false;
+  let lastSent = 0;
+  let lastPose = { ...spawn };
+  let sawServerEvent = false;
+
+  const params = new URLSearchParams({
+    sessionId: identity.sessionId,
+    nickname: identity.nickname,
+    avatarId: identity.avatarId,
+    x: String(spawn.x),
+    y: String(spawn.y),
+    facing: String(spawn.facing),
+  });
+
+  const source = new EventSource(
+    `/api/rooms/${encodeURIComponent(roomId)}/presence?${params}`,
+  );
+
+  function apply(event: RoomSyncEvent) {
+    sawServerEvent = true;
+    if (event.type === "snapshot") {
+      peers.clear();
+      for (const peer of event.peers) peers.set(peer.sessionId, peer);
+      occupancy = event.occupancy;
+    } else if (event.type === "peer_join" || event.type === "peer_move") {
+      peers.set(event.peer.sessionId, event.peer);
+      occupancy = event.occupancy;
+    } else if (event.type === "peer_leave") {
+      peers.delete(event.sessionId);
+      occupancy = event.occupancy;
+    }
+  }
+
+  function emit(event: RoomSyncEvent) {
+    apply(event);
+    for (const handler of handlers) handler(event);
+  }
+
+  source.onmessage = (message) => {
+    try {
+      const event = JSON.parse(message.data) as RoomSyncEvent;
+      emit(event);
+    } catch {
+      // ignore malformed
+    }
+  };
+
+  const heartbeat = window.setInterval(() => {
+    if (closed) return;
+    void post("heartbeat");
+  }, 5000);
+
+  async function post(action: string, extra: Record<string, unknown> = {}) {
+    await fetch(`/api/rooms/${encodeURIComponent(roomId)}/presence`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action,
+        sessionId: identity.sessionId,
+        ...extra,
+      }),
+      keepalive: true,
+    });
+  }
+
+  function leaveBeacon() {
+    const body = JSON.stringify({
+      action: "leave",
+      sessionId: identity.sessionId,
+    });
+    const url = `/api/rooms/${encodeURIComponent(roomId)}/presence`;
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon(url, new Blob([body], { type: "application/json" }));
+    }
+  }
+
+  const onPageHide = () => {
+    if (closed) return;
+    closed = true;
+    window.clearInterval(heartbeat);
+    source.close();
+    leaveBeacon();
+  };
+  window.addEventListener("pagehide", onPageHide);
+
+  return {
+    transport: "sse",
+    publishMove(pose) {
+      if (closed) return;
+      const now = performance.now();
+      const moved =
+        Math.abs(pose.x - lastPose.x) > 0.5 ||
+        Math.abs(pose.y - lastPose.y) > 0.5 ||
+        pose.facing !== lastPose.facing;
+      if (!moved || now - lastSent < 50) return;
+      lastSent = now;
+      lastPose = { ...pose };
+      void post("move", { ...pose });
+    },
+    subscribe(handler) {
+      handlers.add(handler);
+      // Replay current world so late subscribers (Phaser) catch up.
+      if (sawServerEvent) {
+        handler({
+          type: "snapshot",
+          peers: [...peers.values()],
+          occupancy,
+        });
+      }
+      return () => handlers.delete(handler);
+    },
+    async disconnect() {
+      if (closed) return;
+      closed = true;
+      window.clearInterval(heartbeat);
+      window.removeEventListener("pagehide", onPageHide);
+      source.close();
+      try {
+        await post("leave");
+      } catch {
+        leaveBeacon();
+      }
+    },
+  };
+}

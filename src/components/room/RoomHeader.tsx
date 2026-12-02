@@ -7,12 +7,14 @@ interface RoomHeaderProps {
   room: Room;
   displayOccupants: number;
   nickname: string;
+  transport?: "sse" | "supabase";
 }
 
 export function RoomHeader({
   room,
   displayOccupants,
   nickname,
+  transport,
 }: RoomHeaderProps) {
   return (
     <header className="room-header">
@@ -25,6 +27,12 @@ export function RoomHeader({
           {room.topic}
           <span aria-hidden> · </span>
           접속 {displayOccupants}명
+          {transport ? (
+            <>
+              <span aria-hidden> · </span>
+              {transport === "supabase" ? "Supabase" : "SSE"}
+            </>
+          ) : null}
         </p>
       </div>
 

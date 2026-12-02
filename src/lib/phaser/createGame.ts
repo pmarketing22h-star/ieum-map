@@ -1,11 +1,14 @@
 import * as Phaser from "phaser";
 import type { GuestIdentity } from "@/lib/guest/identity";
+import type { LocalPose, RoomSyncChannel } from "@/lib/realtime/types";
 import { PixelRoomScene, ROOM_HEIGHT, ROOM_WIDTH } from "./PixelRoomScene";
 
 export function createPixelRoomGame(
   parent: HTMLElement,
   identity: GuestIdentity,
-  stubCount: number,
+  channel: RoomSyncChannel,
+  spawn: LocalPose,
+  onOccupancy?: (count: number) => void,
 ): Phaser.Game {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
@@ -26,14 +29,15 @@ export function createPixelRoomGame(
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
     },
-    // Do not auto-boot the scene without payload — add it on READY.
     scene: [],
   });
 
   game.events.once(Phaser.Core.Events.READY, () => {
     game.scene.add("PixelRoomScene", PixelRoomScene, true, {
       identity,
-      stubCount,
+      channel,
+      spawn,
+      onOccupancy,
     });
   });
 

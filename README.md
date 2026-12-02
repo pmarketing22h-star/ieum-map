@@ -2,12 +2,17 @@
 
 Seoul map social rooms for the IEUM fashion brand — map → pixel room → realtime chat.
 
-## Phase 3 (current)
+## Phase 4 (current)
 
-- Map → preview → `/room/[id]` pixel interior (Phaser 3, shared layout)
-- Nickname + avatar picker (localStorage); local WASD/arrow movement
-- Header (name / topic / occupants) + leave to map; chat dock stub
-- Create room + file/Supabase persistence from phase 2
+- Phaser pixel room with **live movement sync** (SSE hub by default; Supabase Realtime when keys set)
+- Presence count updates on join/leave; nickname labels; per-tab `sessionId`
+- Map → create → enter room flow from earlier phases; chat dock still a stub
+
+### Test two clients
+
+1. `npm run dev` → open `/room/hongdae-wave` in two browser profiles (or two Playwright contexts).
+2. Join with different nicknames — header should show `접속 2명 · SSE`.
+3. Move with WASD in one window; the other should see the avatar move.
 
 ## Run locally
 

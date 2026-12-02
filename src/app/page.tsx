@@ -10,8 +10,9 @@ async function MapHome() {
   const rooms = await listRooms();
   const provider = resolveMapProvider();
   const kakaoAppKey = getKakaoAppKey();
+  const mode = getRoomsPersistenceMode();
   const persistenceLabel =
-    getRoomsPersistenceMode() === "supabase" ? "Supabase" : "File";
+    mode === "file" ? "File" : mode === "hybrid" ? "Supabase" : "Supabase";
 
   return (
     <SeoulMap

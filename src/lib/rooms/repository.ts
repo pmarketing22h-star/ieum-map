@@ -1,5 +1,6 @@
 import { hasSupabaseEnv } from "@/lib/supabase/client";
 import { FileRoomRepository } from "./file-repository";
+import { HybridRoomRepository } from "./hybrid-repository";
 import { SupabaseRoomRepository } from "./supabase-repository";
 import type { CreateRoomInput, Room, RoomRepository } from "./types";
 
@@ -7,14 +8,19 @@ let cached: RoomRepository | null = null;
 
 export function getRoomRepository(): RoomRepository {
   if (cached) return cached;
-  cached = hasSupabaseEnv()
-    ? new SupabaseRoomRepository()
-    : new FileRoomRepository();
+  if (hasSupabaseEnv()) {
+    cached = new HybridRoomRepository(
+      new SupabaseRoomRepository(),
+      new FileRoomRepository(),
+    );
+  } else {
+    cached = new FileRoomRepository();
+  }
   return cached;
 }
 
-export function getRoomsPersistenceMode(): "supabase" | "file" {
-  return hasSupabaseEnv() ? "supabase" : "file";
+export function getRoomsPersistenceMode(): "supabase" | "file" | "hybrid" {
+  return hasSupabaseEnv() ? "hybrid" : "file";
 }
 
 export async function listRooms(): Promise<Room[]> {

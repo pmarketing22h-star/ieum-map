@@ -1,5 +1,7 @@
-import { createClient, type RealtimeChannel } from "@supabase/supabase-js";
+import type { RealtimeChannel } from "@supabase/supabase-js";
 import type { GuestIdentity } from "@/lib/guest/identity";
+import { getSupabaseAnonClient } from "@/lib/supabase/client";
+import { fetchRecentMessages, insertChatMessage } from "./messages";
 import type {
   ChatMessage,
   LocalPose,
@@ -7,14 +9,6 @@ import type {
   RoomSyncChannel,
   RoomSyncEvent,
 } from "./types";
-import { sanitizeChatBody } from "./types";
-
-function client() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!.trim(),
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!.trim(),
-  );
-}
 
 export function createSupabaseRoomChannel(
   roomId: string,
@@ -28,6 +22,7 @@ export function createSupabaseRoomChannel(
   let closed = false;
   let lastSent = 0;
   let lastPose = { ...spawn };
+  const sb = getSupabaseAnonClient();
 
   function occupancy() {
     return peers.size + 1;
@@ -53,7 +48,6 @@ export function createSupabaseRoomChannel(
     });
   }
 
-  const sb = client();
   channel = sb.channel(`room-sync:${roomId}`, {
     config: {
       broadcast: { self: false },
@@ -84,13 +78,6 @@ export function createSupabaseRoomChannel(
           updatedAt: Date.now(),
         } satisfies PeerPose,
       });
-      if (messages.length) {
-        void channel?.send({
-          type: "broadcast",
-          event: "chat_history",
-          payload: { messages: messages.slice() },
-        });
-      }
     })
     .on("broadcast", { event: "bye" }, ({ payload }) => {
       const sessionId = (payload as { sessionId?: string })?.sessionId;
@@ -98,28 +85,35 @@ export function createSupabaseRoomChannel(
       peers.delete(sessionId);
       emit({ type: "peer_leave", sessionId, occupancy: occupancy() });
     })
-    .on("broadcast", { event: "chat" }, ({ payload }) => {
-      const message = payload as ChatMessage;
-      if (!message?.id || !message.body) return;
-      if (rememberChat(message)) {
-        emit({ type: "chat", message });
-      }
-    })
-    .on("broadcast", { event: "chat_history" }, ({ payload }) => {
-      const incoming = (payload as { messages?: ChatMessage[] })?.messages ?? [];
-      let changed = false;
-      for (const message of incoming) {
-        if (message?.id && rememberChat(message)) changed = true;
-      }
-      if (changed) {
-        emit({
-          type: "snapshot",
-          peers: [...peers.values()],
-          occupancy: occupancy(),
-          messages: messages.slice(),
-        });
-      }
-    })
+    .on(
+      "postgres_changes",
+      {
+        event: "INSERT",
+        schema: "public",
+        table: "messages",
+        filter: `room_id=eq.${roomId}`,
+      },
+      (payload) => {
+        const row = payload.new as {
+          id: string;
+          session_id: string;
+          nickname: string;
+          body: string;
+          created_at: string;
+        };
+        if (!row?.id) return;
+        const message: ChatMessage = {
+          id: row.id,
+          sessionId: row.session_id,
+          nickname: row.nickname,
+          body: row.body,
+          createdAt: new Date(row.created_at).getTime(),
+        };
+        if (rememberChat(message)) {
+          emit({ type: "chat", message });
+        }
+      },
+    )
     .on("presence", { event: "sync" }, () => {
       const state = channel?.presenceState() ?? {};
       const liveIds = new Set<string>();
@@ -157,6 +151,12 @@ export function createSupabaseRoomChannel(
 
   void channel.subscribe(async (status) => {
     if (status !== "SUBSCRIBED" || !channel) return;
+    try {
+      messages = await fetchRecentMessages(roomId);
+    } catch (error) {
+      console.error("Failed to load chat history", error);
+      messages = [];
+    }
     const self: PeerPose = {
       sessionId: identity.sessionId,
       nickname: identity.nickname,
@@ -198,23 +198,20 @@ export function createSupabaseRoomChannel(
       void channel.send({ type: "broadcast", event: "move", payload: peer });
     },
     async publishChat(raw) {
-      if (closed || !channel) return false;
-      const body = sanitizeChatBody(raw);
-      if (!body) return false;
-      const message: ChatMessage = {
-        id:
-          typeof crypto !== "undefined" && "randomUUID" in crypto
-            ? crypto.randomUUID()
-            : `msg-${Date.now()}`,
-        sessionId: identity.sessionId,
-        nickname: identity.nickname,
-        body,
-        createdAt: Date.now(),
-      };
-      rememberChat(message);
-      emit({ type: "chat", message });
-      await channel.send({ type: "broadcast", event: "chat", payload: message });
-      return true;
+      if (closed) return false;
+      try {
+        const message = await insertChatMessage({
+          roomId,
+          sessionId: identity.sessionId,
+          nickname: identity.nickname,
+          body: raw,
+        });
+        // Realtime INSERT will fan out to all clients (including self).
+        return Boolean(message);
+      } catch (error) {
+        console.error(error);
+        return false;
+      }
     },
     subscribe(handler) {
       handlers.add(handler);

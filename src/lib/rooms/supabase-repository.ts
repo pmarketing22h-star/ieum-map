@@ -1,5 +1,7 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { getSupabaseAnonClient, hasSupabaseEnv } from "@/lib/supabase/client";
 import type { CreateRoomInput, Room, RoomCategory, RoomRepository } from "./types";
+
+export { hasSupabaseEnv };
 
 interface RoomRow {
   id: string;
@@ -29,23 +31,9 @@ function rowToRoom(row: RoomRow): Room {
   };
 }
 
-export function hasSupabaseEnv(): boolean {
-  return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim(),
-  );
-}
-
-function client(): SupabaseClient {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!.trim(),
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!.trim(),
-  );
-}
-
 export class SupabaseRoomRepository implements RoomRepository {
   async listRooms(): Promise<Room[]> {
-    const { data, error } = await client()
+    const { data, error } = await getSupabaseAnonClient()
       .from("rooms")
       .select("*")
       .order("created_at", { ascending: true });
@@ -54,7 +42,7 @@ export class SupabaseRoomRepository implements RoomRepository {
   }
 
   async getRoom(id: string): Promise<Room | null> {
-    const { data, error } = await client()
+    const { data, error } = await getSupabaseAnonClient()
       .from("rooms")
       .select("*")
       .eq("id", id)
@@ -75,7 +63,7 @@ export class SupabaseRoomRepository implements RoomRepository {
         (input.createdByNickname ?? "게스트").trim() || "게스트",
       occupant_count: 1,
     };
-    const { data, error } = await client()
+    const { data, error } = await getSupabaseAnonClient()
       .from("rooms")
       .insert(payload)
       .select("*")

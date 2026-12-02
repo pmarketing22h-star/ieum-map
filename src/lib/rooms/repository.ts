@@ -1,8 +1,6 @@
+import { hasSupabaseEnv } from "@/lib/supabase/client";
 import { FileRoomRepository } from "./file-repository";
-import {
-  hasSupabaseEnv,
-  SupabaseRoomRepository,
-} from "./supabase-repository";
+import { SupabaseRoomRepository } from "./supabase-repository";
 import type { CreateRoomInput, Room, RoomRepository } from "./types";
 
 let cached: RoomRepository | null = null;

@@ -1,5 +1,5 @@
 import type { GuestIdentity } from "@/lib/guest/identity";
-import { hasSupabaseEnv } from "@/lib/rooms/supabase-repository";
+import { hasSupabaseEnv } from "@/lib/supabase/client";
 import { createSseRoomChannel } from "./sse-channel";
 import { createSupabaseRoomChannel } from "./supabase-channel";
 import type { LocalPose, RoomSyncChannel } from "./types";

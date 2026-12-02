@@ -1,26 +1,32 @@
-import { SAMPLE_ROOMS } from "./sample-rooms";
-import type { Room, RoomRepository } from "./types";
+import { FileRoomRepository } from "./file-repository";
+import {
+  hasSupabaseEnv,
+  SupabaseRoomRepository,
+} from "./supabase-repository";
+import type { CreateRoomInput, Room, RoomRepository } from "./types";
 
-/**
- * In-memory room source for phase 1.
- * Later: replace with SupabaseRoomRepository implementing the same interface.
- */
-class SampleRoomRepository implements RoomRepository {
-  async listRooms(): Promise<Room[]> {
-    return SAMPLE_ROOMS;
-  }
+let cached: RoomRepository | null = null;
 
-  async getRoom(id: string): Promise<Room | null> {
-    return SAMPLE_ROOMS.find((room) => room.id === id) ?? null;
-  }
+export function getRoomRepository(): RoomRepository {
+  if (cached) return cached;
+  cached = hasSupabaseEnv()
+    ? new SupabaseRoomRepository()
+    : new FileRoomRepository();
+  return cached;
 }
 
-export const roomRepository: RoomRepository = new SampleRoomRepository();
+export function getRoomsPersistenceMode(): "supabase" | "file" {
+  return hasSupabaseEnv() ? "supabase" : "file";
+}
 
 export async function listRooms(): Promise<Room[]> {
-  return roomRepository.listRooms();
+  return getRoomRepository().listRooms();
 }
 
 export async function getRoom(id: string): Promise<Room | null> {
-  return roomRepository.getRoom(id);
+  return getRoomRepository().getRoom(id);
+}
+
+export async function createRoom(input: CreateRoomInput): Promise<Room> {
+  return getRoomRepository().createRoom(input);
 }

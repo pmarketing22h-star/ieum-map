@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { DEFAULT_ZOOM, SEOUL_CENTER } from "@/lib/rooms/sample-rooms";
 import type { Room } from "@/lib/rooms/types";
+import type { MapPick } from "@/lib/map/types";
 
 declare global {
   interface Window {
@@ -24,7 +25,7 @@ declare global {
           addListener: (
             target: unknown,
             type: string,
-            handler: () => void,
+            handler: (...args: unknown[]) => void,
           ) => void;
         };
       };
@@ -47,6 +48,9 @@ interface KakaoMapProps {
   rooms: Room[];
   selectedId: string | null;
   onSelect: (room: Room) => void;
+  pickMode?: boolean;
+  draftPick?: MapPick | null;
+  onPick?: (pick: MapPick) => void;
 }
 
 function loadKakaoSdk(appKey: string): Promise<void> {
@@ -83,14 +87,24 @@ export function KakaoMap({
   rooms,
   selectedId,
   onSelect,
+  pickMode = false,
+  draftPick = null,
+  onPick,
 }: KakaoMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<KakaoMapInstance | null>(null);
   const overlaysRef = useRef<{ setMap: (map: KakaoMapInstance | null) => void }[]>(
     [],
   );
+  const draftOverlayRef = useRef<{
+    setMap: (map: KakaoMapInstance | null) => void;
+  } | null>(null);
   const onSelectRef = useRef(onSelect);
+  const onPickRef = useRef(onPick);
+  const pickModeRef = useRef(pickMode);
   onSelectRef.current = onSelect;
+  onPickRef.current = onPick;
+  pickModeRef.current = pickMode;
 
   useEffect(() => {
     let cancelled = false;
@@ -103,12 +117,20 @@ export function KakaoMap({
 
         const { maps } = window.kakao;
         const center = new maps.LatLng(SEOUL_CENTER.lat, SEOUL_CENTER.lng);
-        // Kakao level ≈ inverse of Leaflet zoom; 5–6 is city-scale Seoul.
         const map = new maps.Map(containerRef.current, {
           center,
           level: Math.max(1, 14 - DEFAULT_ZOOM),
         });
         mapRef.current = map;
+
+        maps.event.addListener(map, "click", (mouseEvent: unknown) => {
+          if (!pickModeRef.current || !onPickRef.current) return;
+          const event = mouseEvent as { latLng: KakaoLatLng };
+          onPickRef.current({
+            lat: event.latLng.getLat(),
+            lng: event.latLng.getLng(),
+          });
+        });
       } catch (error) {
         console.error(error);
       }
@@ -119,6 +141,10 @@ export function KakaoMap({
       cancelled = true;
     };
   }, [appKey]);
+
+  useEffect(() => {
+    containerRef.current?.classList.toggle("is-pick-mode", pickMode);
+  }, [pickMode]);
 
   useEffect(() => {
     if (!mapRef.current || !window.kakao) return;
@@ -148,6 +174,10 @@ export function KakaoMap({
         room.topic;
       content.addEventListener("click", (event) => {
         event.stopPropagation();
+        if (pickModeRef.current) {
+          onPickRef.current?.({ lat: room.lat, lng: room.lng });
+          return;
+        }
         onSelectRef.current(room);
       });
 
@@ -163,13 +193,48 @@ export function KakaoMap({
   }, [rooms, selectedId]);
 
   useEffect(() => {
-    if (!selectedId || !mapRef.current || !window.kakao) return;
+    if (!mapRef.current || !window.kakao) return;
+    const { maps } = window.kakao;
+    const map = mapRef.current;
+
+    draftOverlayRef.current?.setMap(null);
+    draftOverlayRef.current = null;
+
+    if (!draftPick) return;
+
+    const content = document.createElement("div");
+    content.className = "ieum-marker ieum-marker--kakao ieum-marker--draft";
+    content.innerHTML = `
+      <div class="ieum-marker__pin ieum-marker__pin--draft">
+        <span class="ieum-marker__glyph">＋</span>
+        <div class="ieum-marker__label">
+          <strong>새 방 위치</strong>
+          <span>지도를 다시 탭하면 이동</span>
+        </div>
+      </div>
+    `;
+
+    const overlay = new maps.CustomOverlay({
+      position: new maps.LatLng(draftPick.lat, draftPick.lng),
+      content,
+      yAnchor: 1,
+      xAnchor: 0.12,
+    });
+    overlay.setMap(map);
+    draftOverlayRef.current = overlay;
+  }, [draftPick]);
+
+  useEffect(() => {
+    if (pickMode || !selectedId || !mapRef.current || !window.kakao) return;
     const room = rooms.find((r) => r.id === selectedId);
     if (!room) return;
-    mapRef.current.panTo(
-      new window.kakao.maps.LatLng(room.lat, room.lng),
-    );
-  }, [rooms, selectedId]);
+    mapRef.current.panTo(new window.kakao.maps.LatLng(room.lat, room.lng));
+  }, [rooms, selectedId, pickMode]);
 
-  return <div ref={containerRef} className="ieum-map-canvas ieum-map-canvas--kakao" />;
+  return (
+    <div
+      ref={containerRef}
+      className="ieum-map-canvas ieum-map-canvas--kakao"
+    />
+  );
 }

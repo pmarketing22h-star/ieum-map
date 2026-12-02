@@ -1,19 +1,36 @@
+import { Suspense } from "react";
 import { SeoulMap } from "@/components/map/SeoulMap";
 import { getKakaoAppKey, resolveMapProvider } from "@/lib/map/provider";
-import { listRooms } from "@/lib/rooms/repository";
+import {
+  getRoomsPersistenceMode,
+  listRooms,
+} from "@/lib/rooms/repository";
 
-export default async function HomePage() {
+async function MapHome() {
   const rooms = await listRooms();
   const provider = resolveMapProvider();
   const kakaoAppKey = getKakaoAppKey();
+  const persistenceLabel =
+    getRoomsPersistenceMode() === "supabase" ? "Supabase" : "File";
 
   return (
+    <SeoulMap
+      rooms={rooms}
+      provider={provider}
+      kakaoAppKey={kakaoAppKey}
+      persistenceLabel={persistenceLabel}
+    />
+  );
+}
+
+export default function HomePage() {
+  return (
     <main>
-      <SeoulMap
-        rooms={rooms}
-        provider={provider}
-        kakaoAppKey={kakaoAppKey}
-      />
+      <Suspense
+        fallback={<div className="ieum-map-loading">서울 맵 불러오는 중…</div>}
+      >
+        <MapHome />
+      </Suspense>
     </main>
   );
 }

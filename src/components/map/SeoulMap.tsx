@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
+import type { MapPick } from "@/lib/map/types";
 import type { Room } from "@/lib/rooms/types";
 import { CreateRoomShell } from "./CreateRoomShell";
 import { MapChrome } from "./MapChrome";
@@ -27,27 +28,67 @@ interface SeoulMapProps {
   rooms: Room[];
   provider: "kakao" | "leaflet";
   kakaoAppKey?: string;
+  persistenceLabel?: string;
 }
 
-export function SeoulMap({ rooms, provider, kakaoAppKey }: SeoulMapProps) {
+export function SeoulMap({
+  rooms: initialRooms,
+  provider,
+  kakaoAppKey,
+  persistenceLabel,
+}: SeoulMapProps) {
+  const [rooms, setRooms] = useState(initialRooms);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [draftPick, setDraftPick] = useState<MapPick | null>(null);
 
   const selected = useMemo(
     () => rooms.find((room) => room.id === selectedId) ?? null,
     [rooms, selectedId],
   );
 
-  const providerLabel =
-    provider === "kakao" ? "Kakao Maps" : "Leaflet · OSM";
+  const providerLabel = [
+    provider === "kakao" ? "Kakao Maps" : "Leaflet · OSM",
+    persistenceLabel,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  function openCreate() {
+    setSelectedId(null);
+    setDraftPick(null);
+    setCreateOpen(true);
+  }
+
+  function closeCreate() {
+    setCreateOpen(false);
+    setDraftPick(null);
+  }
+
+  function handleCreated(room: Room) {
+    setRooms((prev) => {
+      if (prev.some((item) => item.id === room.id)) return prev;
+      return [...prev, room];
+    });
+    setCreateOpen(false);
+    setDraftPick(null);
+    setSelectedId(room.id);
+  }
 
   return (
-    <div className="seoul-map">
+    <div className={`seoul-map${createOpen ? " seoul-map--creating" : ""}`}>
       <MapChrome
         providerLabel={providerLabel}
         roomCount={rooms.length}
-        onCreateRoom={() => setCreateOpen(true)}
+        onCreateRoom={openCreate}
       />
+
+      {createOpen ? (
+        <div className="map-pick-banner" aria-live="polite">
+          <span className="map-pick-banner__pixel">＋</span>
+          지도를 탭해 새 방 위치를 고르세요
+        </div>
+      ) : null}
 
       <div className="seoul-map__stage">
         {provider === "kakao" && kakaoAppKey ? (
@@ -56,21 +97,32 @@ export function SeoulMap({ rooms, provider, kakaoAppKey }: SeoulMapProps) {
             rooms={rooms}
             selectedId={selectedId}
             onSelect={(room) => setSelectedId(room.id)}
+            pickMode={createOpen}
+            draftPick={draftPick}
+            onPick={setDraftPick}
           />
         ) : (
           <LeafletMap
             rooms={rooms}
             selectedId={selectedId}
             onSelect={(room) => setSelectedId(room.id)}
+            pickMode={createOpen}
+            draftPick={draftPick}
+            onPick={setDraftPick}
           />
         )}
       </div>
 
-      {selected ? (
+      {!createOpen && selected ? (
         <RoomPreview room={selected} onClose={() => setSelectedId(null)} />
       ) : null}
 
-      <CreateRoomShell open={createOpen} onClose={() => setCreateOpen(false)} />
+      <CreateRoomShell
+        open={createOpen}
+        draftPick={draftPick}
+        onClose={closeCreate}
+        onCreated={handleCreated}
+      />
     </div>
   );
 }

@@ -1,27 +1,159 @@
 "use client";
 
+import { useEffect, useState, type FormEvent } from "react";
+import type { MapPick } from "@/lib/map/types";
+import { getGuestNickname, postRoom } from "@/lib/rooms/client";
+import {
+  ROOM_CATEGORIES,
+  type Room,
+  type RoomCategory,
+} from "@/lib/rooms/types";
+
 interface CreateRoomShellProps {
   open: boolean;
+  draftPick: MapPick | null;
   onClose: () => void;
+  onCreated: (room: Room) => void;
 }
 
-/** Phase-1 shell only — persistence lands in the next phase. */
-export function CreateRoomShell({ open, onClose }: CreateRoomShellProps) {
+export function CreateRoomShell({
+  open,
+  draftPick,
+  onClose,
+  onCreated,
+}: CreateRoomShellProps) {
+  const [name, setName] = useState("");
+  const [topic, setTopic] = useState("");
+  const [category, setCategory] = useState<RoomCategory>(ROOM_CATEGORIES[0]);
+  const [intro, setIntro] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setName("");
+    setTopic("");
+    setCategory(ROOM_CATEGORIES[0]);
+    setIntro("");
+    setError(null);
+    setSubmitting(false);
+  }, [open]);
+
   if (!open) return null;
 
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!draftPick) {
+      setError("지도에서 방 위치를 먼저 선택해 주세요.");
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      const room = await postRoom({
+        name,
+        topic,
+        category,
+        intro,
+        lat: draftPick.lat,
+        lng: draftPick.lng,
+        createdByNickname: getGuestNickname(),
+      });
+      onCreated(room);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "방 만들기에 실패했습니다.");
+      setSubmitting(false);
+    }
+  }
+
   return (
-    <div className="create-shell" role="dialog" aria-modal="true">
-      <div className="create-shell__panel">
-        <p className="create-shell__eyebrow">COMING NEXT</p>
-        <h2 className="create-shell__title">방 만들기</h2>
-        <p className="create-shell__body">
-          이름·카테고리·소개·지도 위치를 고르는 생성 플로우는 다음 단계에서
-          연결됩니다. 지금은 맵의 샘플 방을 둘러보세요.
-        </p>
-        <button type="button" className="create-shell__close" onClick={onClose}>
-          맵으로 돌아가기
+    <aside className="create-panel" role="dialog" aria-modal="true" aria-label="방 만들기">
+      <div className="create-panel__wave" aria-hidden />
+      <header className="create-panel__head">
+        <div>
+          <p className="create-panel__eyebrow">NEW ROOM</p>
+          <h2 className="create-panel__title">방 만들기</h2>
+        </div>
+        <button
+          type="button"
+          className="create-panel__close"
+          onClick={onClose}
+          aria-label="닫기"
+        >
+          ✕
         </button>
-      </div>
-    </div>
+      </header>
+
+      <p className="create-panel__hint">
+        {draftPick
+          ? `위치 선택됨 · ${draftPick.lat.toFixed(4)}, ${draftPick.lng.toFixed(4)}`
+          : "지도를 탭해서 핀 위치를 고르세요"}
+      </p>
+
+      <form className="create-panel__form" onSubmit={handleSubmit}>
+        <label className="create-field">
+          <span>방 이름</span>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={40}
+            placeholder="예: 합정 PIXEL"
+            required
+          />
+        </label>
+
+        <label className="create-field">
+          <span>주제 / 카테고리</span>
+          <select
+            value={category}
+            onChange={(e) => setCategory(e.target.value as RoomCategory)}
+          >
+            {ROOM_CATEGORIES.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="create-field">
+          <span>한줄 주제</span>
+          <input
+            value={topic}
+            onChange={(e) => setTopic(e.target.value)}
+            maxLength={60}
+            placeholder="맵 핀에 보일 짧은 주제"
+            required
+          />
+        </label>
+
+        <label className="create-field">
+          <span>소개</span>
+          <textarea
+            value={intro}
+            onChange={(e) => setIntro(e.target.value)}
+            maxLength={280}
+            rows={3}
+            placeholder="어떤 분위기의 방인지 짧게 적어 주세요"
+            required
+          />
+        </label>
+
+        {error ? <p className="create-panel__error">{error}</p> : null}
+
+        <div className="create-panel__actions">
+          <button type="button" className="create-panel__cancel" onClick={onClose}>
+            취소
+          </button>
+          <button
+            type="submit"
+            className="create-panel__submit"
+            disabled={submitting || !draftPick}
+          >
+            {submitting ? "만드는 중…" : "방 만들기"}
+          </button>
+        </div>
+      </form>
+    </aside>
   );
 }

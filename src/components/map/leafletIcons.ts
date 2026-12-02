@@ -21,6 +21,23 @@ export function createRoomDivIcon(name: string, topic: string): L.DivIcon {
   });
 }
 
+export function createDraftDivIcon(): L.DivIcon {
+  return L.divIcon({
+    className: "ieum-marker ieum-marker--draft",
+    html: `
+      <div class="ieum-marker__pin ieum-marker__pin--draft">
+        <span class="ieum-marker__glyph">＋</span>
+        <div class="ieum-marker__label">
+          <strong>새 방 위치</strong>
+          <span>지도를 다시 탭하면 이동</span>
+        </div>
+      </div>
+    `,
+    iconSize: [180, 54],
+    iconAnchor: [20, 48],
+  });
+}
+
 function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")

@@ -1,0 +1,49 @@
+import { isRoomCategory, type CreateRoomInput } from "./types";
+
+export function parseCreateRoomBody(body: unknown): CreateRoomInput | { error: string } {
+  if (!body || typeof body !== "object") {
+    return { error: "잘못된 요청입니다." };
+  }
+
+  const record = body as Record<string, unknown>;
+  const name = typeof record.name === "string" ? record.name.trim() : "";
+  const topic = typeof record.topic === "string" ? record.topic.trim() : "";
+  const intro = typeof record.intro === "string" ? record.intro.trim() : "";
+  const category =
+    typeof record.category === "string" ? record.category.trim() : "";
+  const lat = typeof record.lat === "number" ? record.lat : Number(record.lat);
+  const lng = typeof record.lng === "number" ? record.lng : Number(record.lng);
+  const createdByNickname =
+    typeof record.createdByNickname === "string"
+      ? record.createdByNickname.trim()
+      : undefined;
+
+  if (!name || name.length > 40) {
+    return { error: "방 이름은 1–40자로 입력해 주세요." };
+  }
+  if (!topic || topic.length > 60) {
+    return { error: "한줄 주제는 1–60자로 입력해 주세요." };
+  }
+  if (!isRoomCategory(category)) {
+    return { error: "카테고리를 선택해 주세요." };
+  }
+  if (!intro || intro.length > 280) {
+    return { error: "소개는 1–280자로 입력해 주세요." };
+  }
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return { error: "지도에서 위치를 선택해 주세요." };
+  }
+  if (lat < 33 || lat > 39 || lng < 124 || lng > 132) {
+    return { error: "서울·한국 근처 위치를 선택해 주세요." };
+  }
+
+  return {
+    name,
+    topic,
+    category,
+    intro,
+    lat,
+    lng,
+    createdByNickname,
+  };
+}

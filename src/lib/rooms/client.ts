@@ -20,13 +20,4 @@ export async function postRoom(input: CreateRoomInput): Promise<Room> {
   return data.room;
 }
 
-const NICK_KEY = "ieum-map-nickname";
-
-export function getGuestNickname(): string {
-  if (typeof window === "undefined") return "게스트";
-  const existing = window.localStorage.getItem(NICK_KEY)?.trim();
-  if (existing) return existing;
-  const generated = `게스트${Math.floor(100 + Math.random() * 900)}`;
-  window.localStorage.setItem(NICK_KEY, generated);
-  return generated;
-}
+export { getOrCreateNickname as getGuestNickname } from "@/lib/guest/identity";

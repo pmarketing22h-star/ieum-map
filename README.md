@@ -2,12 +2,12 @@
 
 Seoul map social rooms for the IEUM fashion brand — map → pixel room → realtime chat.
 
-## Phase 2 (current)
+## Phase 3 (current)
 
-- Full-bleed Seoul map (Kakao if key set, else Leaflet + OSM)
-- Create room: name, category, topic, intro, click map for position
-- Persist via Supabase when URL+anon key exist; otherwise `data/rooms.json` through `/api/rooms`
-- Preview panel + stub `/room/[id]`
+- Map → preview → `/room/[id]` pixel interior (Phaser 3, shared layout)
+- Nickname + avatar picker (localStorage); local WASD/arrow movement
+- Header (name / topic / occupants) + leave to map; chat dock stub
+- Create room + file/Supabase persistence from phase 2
 
 ## Run locally
 

@@ -1,10 +1,12 @@
 import type { GuestIdentity } from "@/lib/guest/identity";
 import type {
+  ChatMessage,
   LocalPose,
   PeerPose,
   RoomSyncChannel,
   RoomSyncEvent,
 } from "./types";
+import { sanitizeChatBody } from "./types";
 
 export function createSseRoomChannel(
   roomId: string,
@@ -13,6 +15,7 @@ export function createSseRoomChannel(
 ): RoomSyncChannel {
   const handlers = new Set<(event: RoomSyncEvent) => void>();
   const peers = new Map<string, PeerPose>();
+  let messages: ChatMessage[] = [];
   let occupancy = 1;
   let closed = false;
   let lastSent = 0;
@@ -38,12 +41,17 @@ export function createSseRoomChannel(
       peers.clear();
       for (const peer of event.peers) peers.set(peer.sessionId, peer);
       occupancy = event.occupancy;
+      messages = event.messages.slice();
     } else if (event.type === "peer_join" || event.type === "peer_move") {
       peers.set(event.peer.sessionId, event.peer);
       occupancy = event.occupancy;
     } else if (event.type === "peer_leave") {
       peers.delete(event.sessionId);
       occupancy = event.occupancy;
+    } else if (event.type === "chat") {
+      if (!messages.some((item) => item.id === event.message.id)) {
+        messages = [...messages, event.message].slice(-40);
+      }
     }
   }
 
@@ -67,16 +75,20 @@ export function createSseRoomChannel(
   }, 5000);
 
   async function post(action: string, extra: Record<string, unknown> = {}) {
-    await fetch(`/api/rooms/${encodeURIComponent(roomId)}/presence`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action,
-        sessionId: identity.sessionId,
-        ...extra,
-      }),
-      keepalive: true,
-    });
+    const res = await fetch(
+      `/api/rooms/${encodeURIComponent(roomId)}/presence`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          sessionId: identity.sessionId,
+          ...extra,
+        }),
+        keepalive: true,
+      },
+    );
+    return res;
   }
 
   function leaveBeacon() {
@@ -113,14 +125,21 @@ export function createSseRoomChannel(
       lastPose = { ...pose };
       void post("move", { ...pose });
     },
+    async publishChat(raw) {
+      if (closed) return false;
+      const body = sanitizeChatBody(raw);
+      if (!body) return false;
+      const res = await post("chat", { body });
+      return res.ok;
+    },
     subscribe(handler) {
       handlers.add(handler);
-      // Replay current world so late subscribers (Phaser) catch up.
       if (sawServerEvent) {
         handler({
           type: "snapshot",
           peers: [...peers.values()],
           occupancy,
+          messages: messages.slice(),
         });
       }
       return () => handlers.delete(handler);

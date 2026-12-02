@@ -103,7 +103,13 @@ export function RoomExperience({ room }: RoomExperienceProps) {
           )}
         </div>
       </div>
-      <ChatDock roomName={room.name} />
+      {channel ? (
+        <ChatDock
+          roomName={room.name}
+          channel={channel}
+          selfSessionId={identity.sessionId}
+        />
+      ) : null}
     </div>
   );
 }

@@ -2,6 +2,9 @@ import type { AvatarId } from "@/lib/guest/identity";
 
 export type Facing = -1 | 1;
 
+export const MAX_CHAT_LENGTH = 160;
+export const MAX_CHAT_HISTORY = 40;
+
 export interface PeerPose {
   sessionId: string;
   nickname: string;
@@ -18,25 +21,36 @@ export interface LocalPose {
   facing: Facing;
 }
 
+export interface ChatMessage {
+  id: string;
+  sessionId: string;
+  nickname: string;
+  body: string;
+  createdAt: number;
+}
+
 export type RoomSyncEvent =
-  | { type: "snapshot"; peers: PeerPose[]; occupancy: number }
+  | {
+      type: "snapshot";
+      peers: PeerPose[];
+      occupancy: number;
+      messages: ChatMessage[];
+    }
   | { type: "peer_join"; peer: PeerPose; occupancy: number }
   | { type: "peer_leave"; sessionId: string; occupancy: number }
-  | { type: "peer_move"; peer: PeerPose; occupancy: number };
+  | { type: "peer_move"; peer: PeerPose; occupancy: number }
+  | { type: "chat"; message: ChatMessage };
 
 export interface RoomSyncChannel {
   readonly transport: "sse" | "supabase";
   publishMove(pose: LocalPose): void;
+  publishChat(body: string): Promise<boolean>;
   subscribe(handler: (event: RoomSyncEvent) => void): () => void;
   disconnect(): Promise<void>;
 }
 
-export interface JoinPayload {
-  roomId: string;
-  sessionId: string;
-  nickname: string;
-  avatarId: AvatarId;
-  x: number;
-  y: number;
-  facing: Facing;
+export function sanitizeChatBody(raw: string): string | null {
+  const body = raw.replace(/\s+/g, " ").trim();
+  if (!body) return null;
+  return body.slice(0, MAX_CHAT_LENGTH);
 }

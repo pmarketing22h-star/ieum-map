@@ -1,6 +1,7 @@
 import type { AvatarId } from "@/lib/guest/identity";
 import { AVATAR_OPTIONS } from "@/lib/guest/identity";
 import {
+  hubChat,
   hubHeartbeat,
   hubJoin,
   hubLeave,
@@ -127,6 +128,15 @@ export async function POST(request: Request, context: RouteContext) {
   if (action === "leave") {
     hubLeave(roomId, sessionId);
     return Response.json({ ok: true });
+  }
+
+  if (action === "chat") {
+    const text = typeof body.body === "string" ? body.body : "";
+    const message = hubChat({ roomId, sessionId, body: text });
+    if (!message) {
+      return Response.json({ error: "invalid chat" }, { status: 400 });
+    }
+    return Response.json({ ok: true, message });
   }
 
   return Response.json({ error: "unknown action" }, { status: 400 });

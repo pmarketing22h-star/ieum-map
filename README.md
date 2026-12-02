@@ -2,17 +2,15 @@
 
 Seoul map social rooms for the IEUM fashion brand — map → pixel room → realtime chat.
 
-## Phase 4 (current)
+## Phase 5 / MVP (current)
 
-- Phaser pixel room with **live movement sync** (SSE hub by default; Supabase Realtime when keys set)
-- Presence count updates on join/leave; nickname labels; per-tab `sessionId`
-- Map → create → enter room flow from earlier phases; chat dock still a stub
+- Map → create room → pixel room → **live move + chat** (SSE by default; Supabase when keys set)
+- Chat dock: send/receive with nickname; recent history on join; trim + 160-char cap
 
 ### Test two clients
 
-1. `npm run dev` → open `/room/hongdae-wave` in two browser profiles (or two Playwright contexts).
-2. Join with different nicknames — header should show `접속 2명 · SSE`.
-3. Move with WASD in one window; the other should see the avatar move.
+1. `npm run dev` → open the same `/room/[id]` in two browser profiles.
+2. Header shows `접속 2명 · SSE`; WASD syncs; type in the bottom chat — both sides see messages.
 
 ## Run locally
 

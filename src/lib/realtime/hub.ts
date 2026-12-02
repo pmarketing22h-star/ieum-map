@@ -1,5 +1,11 @@
 import type { AvatarId } from "@/lib/guest/identity";
-import type { Facing, PeerPose } from "./types";
+import {
+  MAX_CHAT_HISTORY,
+  sanitizeChatBody,
+  type ChatMessage,
+  type Facing,
+  type PeerPose,
+} from "./types";
 
 export interface HubPeer extends PeerPose {
   lastSeen: number;
@@ -10,6 +16,7 @@ type Listener = (chunk: string) => void;
 interface RoomBucket {
   peers: Map<string, HubPeer>;
   listeners: Map<string, Set<Listener>>;
+  messages: ChatMessage[];
 }
 
 const STALE_MS = 12_000;
@@ -30,7 +37,7 @@ function bucket(roomId: string): RoomBucket {
   const rooms = store();
   let room = rooms.get(roomId);
   if (!room) {
-    room = { peers: new Map(), listeners: new Map() };
+    room = { peers: new Map(), listeners: new Map(), messages: [] };
     rooms.set(roomId, room);
   }
   return room;
@@ -63,14 +70,6 @@ function broadcast(roomId: string, payload: unknown, exceptSession?: string) {
     if (exceptSession && sessionId === exceptSession) continue;
     for (const listener of set) listener(chunk);
   }
-}
-
-function send(roomId: string, sessionId: string, payload: unknown) {
-  const room = bucket(roomId);
-  const chunk = encode(payload);
-  const set = room.listeners.get(sessionId);
-  if (!set) return;
-  for (const listener of set) listener(chunk);
 }
 
 export function pruneStale(roomId: string): void {
@@ -143,6 +142,36 @@ export function hubMove(input: {
   return pose;
 }
 
+export function hubChat(input: {
+  roomId: string;
+  sessionId: string;
+  body: string;
+}): ChatMessage | null {
+  const room = bucket(input.roomId);
+  const peer = room.peers.get(input.sessionId);
+  if (!peer) return null;
+  const body = sanitizeChatBody(input.body);
+  if (!body) return null;
+  peer.lastSeen = Date.now();
+  const message: ChatMessage = {
+    id:
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `msg-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+    sessionId: peer.sessionId,
+    nickname: peer.nickname,
+    body,
+    createdAt: Date.now(),
+  };
+  room.messages.push(message);
+  if (room.messages.length > MAX_CHAT_HISTORY) {
+    room.messages.splice(0, room.messages.length - MAX_CHAT_HISTORY);
+  }
+  // Include sender so every client (incl. self) gets one canonical message.
+  broadcast(input.roomId, { type: "chat", message });
+  return message;
+}
+
 export function hubHeartbeat(roomId: string, sessionId: string): void {
   const peer = bucket(roomId).peers.get(sessionId);
   if (peer) peer.lastSeen = Date.now();
@@ -181,6 +210,7 @@ export function hubSubscribe(
       type: "snapshot",
       peers,
       occupancy: occupancy(room),
+      messages: room.messages.slice(),
     }),
   );
 
@@ -188,18 +218,6 @@ export function hubSubscribe(
     set?.delete(listener);
     if (set && set.size === 0) room.listeners.delete(sessionId);
   };
-}
-
-export function hubSendSnapshot(roomId: string, sessionId: string): void {
-  const room = bucket(roomId);
-  const peers = [...room.peers.values()]
-    .filter((peer) => peer.sessionId !== sessionId)
-    .map(toPose);
-  send(roomId, sessionId, {
-    type: "snapshot",
-    peers,
-    occupancy: occupancy(room),
-  });
 }
 
 export function hubOccupancy(roomId: string): number {

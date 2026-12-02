@@ -1,11 +1,13 @@
 import { createClient, type RealtimeChannel } from "@supabase/supabase-js";
 import type { GuestIdentity } from "@/lib/guest/identity";
 import type {
+  ChatMessage,
   LocalPose,
   PeerPose,
   RoomSyncChannel,
   RoomSyncEvent,
 } from "./types";
+import { sanitizeChatBody } from "./types";
 
 function client() {
   return createClient(
@@ -21,6 +23,7 @@ export function createSupabaseRoomChannel(
 ): RoomSyncChannel {
   const handlers = new Set<(event: RoomSyncEvent) => void>();
   const peers = new Map<string, PeerPose>();
+  let messages: ChatMessage[] = [];
   let channel: RealtimeChannel | null = null;
   let closed = false;
   let lastSent = 0;
@@ -32,6 +35,12 @@ export function createSupabaseRoomChannel(
 
   function emit(event: RoomSyncEvent) {
     for (const handler of handlers) handler(event);
+  }
+
+  function rememberChat(message: ChatMessage) {
+    if (messages.some((item) => item.id === message.id)) return false;
+    messages = [...messages, message].slice(-40);
+    return true;
   }
 
   function upsertPeer(peer: PeerPose, kind: "join" | "move") {
@@ -62,7 +71,6 @@ export function createSupabaseRoomChannel(
       const peer = payload as PeerPose;
       if (!peer?.sessionId || peer.sessionId === identity.sessionId) return;
       upsertPeer({ ...peer, updatedAt: Date.now() }, "join");
-      // Reply so the newcomer learns about us.
       void channel?.send({
         type: "broadcast",
         event: "hello",
@@ -76,12 +84,41 @@ export function createSupabaseRoomChannel(
           updatedAt: Date.now(),
         } satisfies PeerPose,
       });
+      if (messages.length) {
+        void channel?.send({
+          type: "broadcast",
+          event: "chat_history",
+          payload: { messages: messages.slice() },
+        });
+      }
     })
     .on("broadcast", { event: "bye" }, ({ payload }) => {
       const sessionId = (payload as { sessionId?: string })?.sessionId;
       if (!sessionId || sessionId === identity.sessionId) return;
       peers.delete(sessionId);
       emit({ type: "peer_leave", sessionId, occupancy: occupancy() });
+    })
+    .on("broadcast", { event: "chat" }, ({ payload }) => {
+      const message = payload as ChatMessage;
+      if (!message?.id || !message.body) return;
+      if (rememberChat(message)) {
+        emit({ type: "chat", message });
+      }
+    })
+    .on("broadcast", { event: "chat_history" }, ({ payload }) => {
+      const incoming = (payload as { messages?: ChatMessage[] })?.messages ?? [];
+      let changed = false;
+      for (const message of incoming) {
+        if (message?.id && rememberChat(message)) changed = true;
+      }
+      if (changed) {
+        emit({
+          type: "snapshot",
+          peers: [...peers.values()],
+          occupancy: occupancy(),
+          messages: messages.slice(),
+        });
+      }
     })
     .on("presence", { event: "sync" }, () => {
       const state = channel?.presenceState() ?? {};
@@ -135,6 +172,7 @@ export function createSupabaseRoomChannel(
       type: "snapshot",
       peers: [...peers.values()],
       occupancy: occupancy(),
+      messages: messages.slice(),
     });
   });
 
@@ -159,8 +197,33 @@ export function createSupabaseRoomChannel(
       };
       void channel.send({ type: "broadcast", event: "move", payload: peer });
     },
+    async publishChat(raw) {
+      if (closed || !channel) return false;
+      const body = sanitizeChatBody(raw);
+      if (!body) return false;
+      const message: ChatMessage = {
+        id:
+          typeof crypto !== "undefined" && "randomUUID" in crypto
+            ? crypto.randomUUID()
+            : `msg-${Date.now()}`,
+        sessionId: identity.sessionId,
+        nickname: identity.nickname,
+        body,
+        createdAt: Date.now(),
+      };
+      rememberChat(message);
+      emit({ type: "chat", message });
+      await channel.send({ type: "broadcast", event: "chat", payload: message });
+      return true;
+    },
     subscribe(handler) {
       handlers.add(handler);
+      handler({
+        type: "snapshot",
+        peers: [...peers.values()],
+        occupancy: occupancy(),
+        messages: messages.slice(),
+      });
       return () => handlers.delete(handler);
     },
     async disconnect() {

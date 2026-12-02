@@ -702,10 +702,11 @@ button {
 .chat-dock__log {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.35rem;
   margin-bottom: 0.55rem;
-  max-height: 4.8rem;
-  overflow: hidden;
+  max-height: 7.2rem;
+  overflow: auto;
+  padding-right: 0.2rem;
 }
 
 .chat-dock__sys {
@@ -718,8 +719,23 @@ button {
 
 .chat-dock__bubble {
   margin: 0;
+  display: flex;
+  gap: 0.45rem;
+  align-items: baseline;
   font-size: 0.84rem;
   color: var(--ieum-ink);
+  line-height: 1.35;
+}
+
+.chat-dock__bubble strong {
+  flex: 0 0 auto;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 750;
+  color: var(--ieum-wave-deep);
+}
+
+.chat-dock__bubble--self strong {
+  color: var(--ieum-mint);
 }
 
 .chat-dock__bubble--dim {
@@ -736,17 +752,28 @@ button {
 .chat-dock__form input {
   padding: 0.7rem 0.8rem;
   border: 1.5px solid color-mix(in srgb, var(--ieum-ink) 14%, white);
-  background: #f7fbfc;
+  background: white;
   font: inherit;
+  color: var(--ieum-ink);
+}
+
+.chat-dock__form input:focus {
+  outline: 2px solid color-mix(in srgb, var(--ieum-wave) 45%, white);
+  outline-offset: 1px;
 }
 
 .chat-dock__form button {
   padding: 0.7rem 1rem;
   border: 0;
-  background: color-mix(in srgb, var(--ieum-ink) 35%, #8aa0ab);
+  cursor: pointer;
+  background: linear-gradient(90deg, var(--ieum-wave-deep), var(--ieum-mint));
   color: white;
   font-family: var(--font-display), sans-serif;
-  font-weight: 700;
+  font-weight: 750;
+}
+
+.chat-dock__form button:disabled {
+  opacity: 0.45;
   cursor: not-allowed;
 }
 

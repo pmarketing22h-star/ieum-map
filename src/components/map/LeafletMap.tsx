@@ -21,7 +21,7 @@ import {
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { MapPick } from "@/lib/map/types";
-import { DEFAULT_ZOOM, SEOUL_CENTER } from "@/lib/rooms/sample-rooms";
+import { readMapViewSession, type MapView } from "@/lib/map/view-session";
 import type { Room } from "@/lib/rooms/types";
 import { createDraftDivIcon, createRoomDivIcon } from "./leafletIcons";
 
@@ -34,6 +34,9 @@ interface LeafletMapProps {
   pickMode?: boolean;
   draftPick?: MapPick | null;
   onPick?: (pick: MapPick) => void;
+  /** Restored camera from before room enter. */
+  initialView: MapView;
+  onViewChange?: (view: MapView) => void;
 }
 
 type LeafletContextValue = ReturnType<typeof createLeafletContext>;
@@ -44,17 +47,13 @@ type LeafletContextValue = ReturnType<typeof createLeafletContext>;
  * This wrapper clears the instance on null ref and scrubs leftover _leaflet_id.
  */
 function SafeMapContainer({
-  centerLat,
-  centerLng,
-  zoom,
+  initialView,
   className,
   zoomControl = true,
   scrollWheelZoom = true,
   children,
 }: {
-  centerLat: number;
-  centerLng: number;
-  zoom: number;
+  initialView: MapView;
   className?: string;
   zoomControl?: boolean;
   scrollWheelZoom?: boolean;
@@ -62,6 +61,8 @@ function SafeMapContainer({
 }) {
   const [context, setContext] = useState<LeafletContextValue | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
+  // Prop snapshot for this mount (parent remounts via key when restoring).
+  const bootViewRef = useRef(initialView);
 
   const mapRef = useCallback(
     (node: HTMLDivElement | null) => {
@@ -80,15 +81,17 @@ function SafeMapContainer({
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       delete (node as any)._leaflet_id;
 
+      // sessionStorage wins over any stale React state from App Router cache.
+      const boot = readMapViewSession()?.view ?? bootViewRef.current;
       const map = L.map(node, {
         zoomControl,
         scrollWheelZoom,
       });
-      map.setView([centerLat, centerLng], zoom);
+      map.setView([boot.lat, boot.lng], boot.zoom);
       mapInstanceRef.current = map;
       setContext(createLeafletContext(map));
     },
-    [centerLat, centerLng, zoom, zoomControl, scrollWheelZoom],
+    [zoomControl, scrollWheelZoom],
   );
 
   useEffect(() => {
@@ -118,6 +121,29 @@ function InvalidateSize() {
   return null;
 }
 
+/** Persist pan/zoom without fighting restored camera on first mount. */
+function ViewReporter({ onViewChange }: { onViewChange?: (view: MapView) => void }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!onViewChange) return;
+    const publish = () => {
+      const center = map.getCenter();
+      onViewChange({
+        lat: center.lat,
+        lng: center.lng,
+        zoom: map.getZoom(),
+      });
+    };
+    map.on("moveend", publish);
+    map.on("zoomend", publish);
+    return () => {
+      map.off("moveend", publish);
+      map.off("zoomend", publish);
+    };
+  }, [map, onViewChange]);
+  return null;
+}
+
 function FocusSelected({
   rooms,
   selectedId,
@@ -128,12 +154,23 @@ function FocusSelected({
   pickMode?: boolean;
 }) {
   const map = useMap();
+  const prevId = useRef<string | null | undefined>(undefined);
+
   useEffect(() => {
-    if (pickMode || !selectedId) return;
+    if (pickMode) return;
+    // Skip first paint so restored camera (and reopen preview) keep position.
+    if (prevId.current === undefined) {
+      prevId.current = selectedId;
+      return;
+    }
+    if (prevId.current === selectedId) return;
+    prevId.current = selectedId;
+    if (!selectedId) return;
     const room = rooms.find((r) => r.id === selectedId);
     if (!room) return;
     map.panTo([room.lat, room.lng], { animate: true });
   }, [map, rooms, selectedId, pickMode]);
+
   return null;
 }
 
@@ -172,6 +209,8 @@ export function LeafletMap({
   pickMode = false,
   draftPick = null,
   onPick,
+  initialView,
+  onViewChange,
 }: LeafletMapProps) {
   useEffect(() => {
     // Avoid default marker asset 404s under Next bundling.
@@ -181,9 +220,7 @@ export function LeafletMap({
 
   return (
     <SafeMapContainer
-      centerLat={SEOUL_CENTER.lat}
-      centerLng={SEOUL_CENTER.lng}
-      zoom={DEFAULT_ZOOM}
+      initialView={initialView}
       className="ieum-map-canvas"
       zoomControl={false}
       scrollWheelZoom
@@ -194,6 +231,7 @@ export function LeafletMap({
       />
       <ZoomControl position="bottomright" />
       <InvalidateSize />
+      <ViewReporter onViewChange={onViewChange} />
       <PickModeCursor enabled={pickMode} />
       <MapClickHandler enabled={pickMode} onPick={onPick} />
       <FocusSelected

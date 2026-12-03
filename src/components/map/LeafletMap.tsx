@@ -1,14 +1,23 @@
 "use client";
 
-import { useEffect } from "react";
 import {
-  MapContainer,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
   Marker,
   TileLayer,
   useMap,
   useMapEvents,
   ZoomControl,
 } from "react-leaflet";
+import {
+  LeafletContext,
+  createLeafletContext,
+} from "@react-leaflet/core";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { MapPick } from "@/lib/map/types";
@@ -25,6 +34,79 @@ interface LeafletMapProps {
   pickMode?: boolean;
   draftPick?: MapPick | null;
   onPick?: (pick: MapPick) => void;
+}
+
+type LeafletContextValue = ReturnType<typeof createLeafletContext>;
+
+/**
+ * react-leaflet MapContainer keeps mapInstanceRef after detach, so App Router
+ * soft-nav / Strict Mode remounts hit "Map container is being reused".
+ * This wrapper clears the instance on null ref and scrubs leftover _leaflet_id.
+ */
+function SafeMapContainer({
+  centerLat,
+  centerLng,
+  zoom,
+  className,
+  zoomControl = true,
+  scrollWheelZoom = true,
+  children,
+}: {
+  centerLat: number;
+  centerLng: number;
+  zoom: number;
+  className?: string;
+  zoomControl?: boolean;
+  scrollWheelZoom?: boolean;
+  children?: ReactNode;
+}) {
+  const [context, setContext] = useState<LeafletContextValue | null>(null);
+  const mapInstanceRef = useRef<L.Map | null>(null);
+
+  const mapRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (node === null) {
+        if (mapInstanceRef.current) {
+          mapInstanceRef.current.remove();
+          mapInstanceRef.current = null;
+        }
+        setContext(null);
+        return;
+      }
+
+      if (mapInstanceRef.current) return;
+
+      // Leftover id from a prior instance on a recycled DOM node.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      delete (node as any)._leaflet_id;
+
+      const map = L.map(node, {
+        zoomControl,
+        scrollWheelZoom,
+      });
+      map.setView([centerLat, centerLng], zoom);
+      mapInstanceRef.current = map;
+      setContext(createLeafletContext(map));
+    },
+    [centerLat, centerLng, zoom, zoomControl, scrollWheelZoom],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+      }
+    };
+  }, []);
+
+  return (
+    <div ref={mapRef} className={className}>
+      {context ? (
+        <LeafletContext value={context}>{children}</LeafletContext>
+      ) : null}
+    </div>
+  );
 }
 
 function InvalidateSize() {
@@ -98,8 +180,9 @@ export function LeafletMap({
   }, []);
 
   return (
-    <MapContainer
-      center={[SEOUL_CENTER.lat, SEOUL_CENTER.lng]}
+    <SafeMapContainer
+      centerLat={SEOUL_CENTER.lat}
+      centerLng={SEOUL_CENTER.lng}
       zoom={DEFAULT_ZOOM}
       className="ieum-map-canvas"
       zoomControl={false}
@@ -113,7 +196,11 @@ export function LeafletMap({
       <InvalidateSize />
       <PickModeCursor enabled={pickMode} />
       <MapClickHandler enabled={pickMode} onPick={onPick} />
-      <FocusSelected rooms={rooms} selectedId={selectedId} pickMode={pickMode} />
+      <FocusSelected
+        rooms={rooms}
+        selectedId={selectedId}
+        pickMode={pickMode}
+      />
       {rooms.map((room) => (
         <Marker
           key={room.id}
@@ -138,6 +225,6 @@ export function LeafletMap({
           interactive={false}
         />
       ) : null}
-    </MapContainer>
+    </SafeMapContainer>
   );
 }

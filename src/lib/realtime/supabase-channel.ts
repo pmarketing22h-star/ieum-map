@@ -10,6 +10,18 @@ import type {
   RoomSyncEvent,
 } from "./types";
 
+const PRESENCE_GRACE_MS = 2500;
+const RECOVER_BASE_MS = 800;
+const RECOVER_MAX_MS = 10_000;
+const AUTO_REJOIN_GRACE_MS = 3200;
+const SEND_FAIL_THRESHOLD = 2;
+
+type BroadcastArgs = {
+  type: "broadcast";
+  event: string;
+  payload: unknown;
+};
+
 export function createSupabaseRoomChannel(
   roomId: string,
   identity: GuestIdentity,
@@ -22,6 +34,15 @@ export function createSupabaseRoomChannel(
   let closed = false;
   let lastSent = 0;
   let lastPose = { ...spawn };
+  let channelGeneration = 0;
+  let subscribed = false;
+  let recovering = false;
+  let recoverAttempt = 0;
+  let consecutiveSendFails = 0;
+  let presenceGraceUntil = 0;
+  let everSubscribed = false;
+  let recoverTimer: ReturnType<typeof setTimeout> | null = null;
+  let autoRejoinTimer: ReturnType<typeof setTimeout> | null = null;
   const sb = getSupabaseAnonClient();
 
   function occupancy() {
@@ -48,104 +69,270 @@ export function createSupabaseRoomChannel(
     });
   }
 
-  channel = sb.channel(`room-sync:${roomId}`, {
-    config: {
-      broadcast: { self: false },
-      presence: { key: identity.sessionId },
-    },
-  });
+  function selfPose(): PeerPose {
+    return {
+      sessionId: identity.sessionId,
+      nickname: identity.nickname,
+      avatarId: identity.avatarId,
+      x: lastPose.x,
+      y: lastPose.y,
+      facing: lastPose.facing,
+      updatedAt: Date.now(),
+    };
+  }
 
-  channel
-    .on("broadcast", { event: "move" }, ({ payload }) => {
+  function clearRecoverTimers() {
+    if (recoverTimer != null) {
+      clearTimeout(recoverTimer);
+      recoverTimer = null;
+    }
+    if (autoRejoinTimer != null) {
+      clearTimeout(autoRejoinTimer);
+      autoRejoinTimer = null;
+    }
+  }
+
+  function scheduleHardRecover(reason: string) {
+    if (closed || recovering) return;
+    clearRecoverTimers();
+    const delay = Math.min(
+      RECOVER_MAX_MS,
+      RECOVER_BASE_MS * 2 ** Math.min(recoverAttempt, 4),
+    );
+    recoverAttempt += 1;
+    console.warn(
+      `[ieum-realtime] schedule hard recover (${reason}) in ${delay}ms`,
+    );
+    recoverTimer = setTimeout(() => {
+      void hardRecover(reason);
+    }, delay);
+  }
+
+  async function hardRecover(reason: string) {
+    if (closed || recovering) return;
+    recovering = true;
+    subscribed = false;
+    try {
+      console.warn(`[ieum-realtime] hard recover: ${reason}`);
+      const old = channel;
+      channel = null;
+      if (old) {
+        try {
+          await sb.removeChannel(old);
+        } catch (error) {
+          console.warn("[ieum-realtime] removeChannel during recover", error);
+        }
+      }
+      if (closed) return;
+      startChannel();
+    } finally {
+      recovering = false;
+    }
+  }
+
+  async function safeSend(args: BroadcastArgs): Promise<boolean> {
+    if (closed || !channel) return false;
+    try {
+      const result = await channel.send(args);
+      if (result === "ok") {
+        consecutiveSendFails = 0;
+        return true;
+      }
+      consecutiveSendFails += 1;
+      console.warn(
+        `[ieum-realtime] send failed event=${args.event} result=${String(result)} fails=${consecutiveSendFails}`,
+      );
+      if (
+        consecutiveSendFails >= SEND_FAIL_THRESHOLD ||
+        result === "timed out" ||
+        !subscribed
+      ) {
+        scheduleHardRecover(`send:${args.event}:${String(result)}`);
+      }
+      return false;
+    } catch (error) {
+      consecutiveSendFails += 1;
+      console.warn("[ieum-realtime] send exception", args.event, error);
+      scheduleHardRecover(`send-exception:${args.event}`);
+      return false;
+    }
+  }
+
+  async function onSubscribed(generation: number) {
+    if (closed || !channel || generation !== channelGeneration) return;
+
+    subscribed = true;
+    const isReconnect = everSubscribed;
+    everSubscribed = true;
+    recoverAttempt = 0;
+    consecutiveSendFails = 0;
+    clearRecoverTimers();
+    presenceGraceUntil = Date.now() + PRESENCE_GRACE_MS;
+    console.info(
+      `[ieum-realtime] ${isReconnect ? "re-subscribed" : "subscribed"} generation=${generation}`,
+    );
+
+    try {
+      messages = await fetchRecentMessages(roomId);
+    } catch (error) {
+      console.error("Failed to load chat history", error);
+      // Keep prior messages on reconnect fetch failure so the dock doesn't blank.
+      if (!isReconnect) {
+        messages = [];
+      }
+    }
+
+    if (closed || !channel || generation !== channelGeneration) return;
+
+    const self = selfPose();
+    try {
+      await channel.track(self);
+      await safeSend({
+        type: "broadcast",
+        event: "hello",
+        payload: self,
+      });
+    } catch (error) {
+      console.error("[ieum-realtime] track/hello after subscribe failed", error);
+      scheduleHardRecover("track-hello");
+      return;
+    }
+
+    if (closed || generation !== channelGeneration) return;
+
+    emit({
+      type: "snapshot",
+      peers: [...peers.values()],
+      occupancy: occupancy(),
+      messages: messages.slice(),
+    });
+  }
+
+  function handleStatus(
+    generation: number,
+    status: string,
+    err?: Error | null,
+  ) {
+    if (closed || generation !== channelGeneration) return;
+
+    if (status === "SUBSCRIBED") {
+      void onSubscribed(generation);
+      return;
+    }
+
+    subscribed = false;
+    console.warn("[ieum-realtime] channel status", status, err ?? "");
+
+    if (status === "CLOSED") {
+      // Phoenix removes closed channels from the socket — must recreate.
+      scheduleHardRecover("CLOSED");
+      return;
+    }
+
+    if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+      // Give the library's auto-rejoin a short window before hard recreate.
+      if (autoRejoinTimer != null) clearTimeout(autoRejoinTimer);
+      autoRejoinTimer = setTimeout(() => {
+        if (!closed && !subscribed && generation === channelGeneration) {
+          scheduleHardRecover(status);
+        }
+      }, AUTO_REJOIN_GRACE_MS);
+    }
+  }
+
+  function bindChannel(ch: RealtimeChannel, generation: number) {
+    ch.on("broadcast", { event: "move" }, ({ payload }) => {
+      if (generation !== channelGeneration) return;
       const peer = payload as PeerPose;
       if (!peer?.sessionId || peer.sessionId === identity.sessionId) return;
       upsertPeer({ ...peer, updatedAt: Date.now() }, "move");
     })
-    .on("broadcast", { event: "hello" }, ({ payload }) => {
-      const peer = payload as PeerPose;
-      if (!peer?.sessionId || peer.sessionId === identity.sessionId) return;
-      upsertPeer({ ...peer, updatedAt: Date.now() }, "join");
-      void channel?.send({
-        type: "broadcast",
-        event: "hello",
-        payload: {
-          sessionId: identity.sessionId,
-          nickname: identity.nickname,
-          avatarId: identity.avatarId,
-          x: lastPose.x,
-          y: lastPose.y,
-          facing: lastPose.facing,
-          updatedAt: Date.now(),
-        } satisfies PeerPose,
-      });
-    })
-    .on("broadcast", { event: "bye" }, ({ payload }) => {
-      const sessionId = (payload as { sessionId?: string })?.sessionId;
-      if (!sessionId || sessionId === identity.sessionId) return;
-      peers.delete(sessionId);
-      emit({ type: "peer_leave", sessionId, occupancy: occupancy() });
-    })
-    .on("broadcast", { event: "chat" }, ({ payload }) => {
-      const message = payload as ChatMessage;
-      if (!message?.id || !message.body) return;
-      if (rememberChat(message)) {
-        emit({ type: "chat", message });
-      }
-    })
-    .on(
-      "postgres_changes",
-      {
-        event: "INSERT",
-        schema: "public",
-        table: "messages",
-        filter: `room_id=eq.${roomId}`,
-      },
-      (payload) => {
-        const row = payload.new as {
-          id: string;
-          session_id: string;
-          nickname: string;
-          body: string;
-          created_at: string;
-        };
-        if (!row?.id) return;
-        const message: ChatMessage = {
-          id: row.id,
-          sessionId: row.session_id,
-          nickname: row.nickname,
-          body: row.body,
-          createdAt: new Date(row.created_at).getTime(),
-        };
+      .on("broadcast", { event: "hello" }, ({ payload }) => {
+        if (generation !== channelGeneration) return;
+        const peer = payload as PeerPose;
+        if (!peer?.sessionId || peer.sessionId === identity.sessionId) return;
+        upsertPeer({ ...peer, updatedAt: Date.now() }, "join");
+        void safeSend({
+          type: "broadcast",
+          event: "hello",
+          payload: selfPose(),
+        });
+      })
+      .on("broadcast", { event: "bye" }, ({ payload }) => {
+        if (generation !== channelGeneration) return;
+        const sessionId = (payload as { sessionId?: string })?.sessionId;
+        if (!sessionId || sessionId === identity.sessionId) return;
+        peers.delete(sessionId);
+        emit({ type: "peer_leave", sessionId, occupancy: occupancy() });
+      })
+      .on("broadcast", { event: "chat" }, ({ payload }) => {
+        if (generation !== channelGeneration) return;
+        const message = payload as ChatMessage;
+        if (!message?.id || !message.body) return;
         if (rememberChat(message)) {
           emit({ type: "chat", message });
         }
-      },
-    )
-    .on("presence", { event: "sync" }, () => {
-      const state = channel?.presenceState() ?? {};
-      const liveIds = new Set<string>();
-      for (const [key, metas] of Object.entries(state)) {
-        if (key === identity.sessionId) continue;
-        liveIds.add(key);
-        const meta = (metas as unknown as PeerPose[])[0];
-        if (!meta) continue;
-        if (!peers.has(key)) {
-          upsertPeer(
-            {
-              sessionId: key,
-              nickname: meta.nickname,
-              avatarId: meta.avatarId,
-              x: meta.x,
-              y: meta.y,
-              facing: meta.facing ?? 1,
-              updatedAt: Date.now(),
-            },
-            "join",
-          );
+      })
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "messages",
+          filter: `room_id=eq.${roomId}`,
+        },
+        (payload) => {
+          if (generation !== channelGeneration) return;
+          const row = payload.new as {
+            id: string;
+            session_id: string;
+            nickname: string;
+            body: string;
+            created_at: string;
+          };
+          if (!row?.id) return;
+          const message: ChatMessage = {
+            id: row.id,
+            sessionId: row.session_id,
+            nickname: row.nickname,
+            body: row.body,
+            createdAt: new Date(row.created_at).getTime(),
+          };
+          if (rememberChat(message)) {
+            emit({ type: "chat", message });
+          }
+        },
+      )
+      .on("presence", { event: "sync" }, () => {
+        if (generation !== channelGeneration) return;
+        const state = channel?.presenceState() ?? {};
+        const liveIds = new Set<string>();
+        for (const [key, metas] of Object.entries(state)) {
+          if (key === identity.sessionId) continue;
+          liveIds.add(key);
+          const meta = (metas as unknown as PeerPose[])[0];
+          if (!meta) continue;
+          if (!peers.has(key)) {
+            upsertPeer(
+              {
+                sessionId: key,
+                nickname: meta.nickname,
+                avatarId: meta.avatarId,
+                x: meta.x,
+                y: meta.y,
+                facing: meta.facing ?? 1,
+                updatedAt: Date.now(),
+              },
+              "join",
+            );
+          }
         }
-      }
-      for (const id of [...peers.keys()]) {
-        if (!liveIds.has(id)) {
+
+        const inGrace = Date.now() < presenceGraceUntil;
+        for (const id of [...peers.keys()]) {
+          if (liveIds.has(id)) continue;
+          // Avoid wiping every peer when presence is briefly empty after reconnect.
+          if (inGrace) continue;
           peers.delete(id);
           emit({
             type: "peer_leave",
@@ -153,35 +340,39 @@ export function createSupabaseRoomChannel(
             occupancy: occupancy(),
           });
         }
-      }
-    });
+      });
 
-  void channel.subscribe(async (status) => {
-    if (status !== "SUBSCRIBED" || !channel) return;
-    try {
-      messages = await fetchRecentMessages(roomId);
-    } catch (error) {
-      console.error("Failed to load chat history", error);
-      messages = [];
-    }
-    const self: PeerPose = {
-      sessionId: identity.sessionId,
-      nickname: identity.nickname,
-      avatarId: identity.avatarId,
-      x: spawn.x,
-      y: spawn.y,
-      facing: spawn.facing,
-      updatedAt: Date.now(),
-    };
-    await channel.track(self);
-    await channel.send({ type: "broadcast", event: "hello", payload: self });
-    emit({
-      type: "snapshot",
-      peers: [...peers.values()],
-      occupancy: occupancy(),
-      messages: messages.slice(),
+    void ch.subscribe((status, err) => {
+      handleStatus(generation, status, err);
     });
-  });
+  }
+
+  function startChannel() {
+    channelGeneration += 1;
+    const generation = channelGeneration;
+    const ch = sb.channel(`room-sync:${roomId}`, {
+      config: {
+        broadcast: { self: false },
+        presence: { key: identity.sessionId },
+      },
+    });
+    channel = ch;
+    subscribed = false;
+    bindChannel(ch, generation);
+  }
+
+  function onVisibilityChange() {
+    if (document.visibilityState !== "visible" || closed) return;
+    if (!subscribed) {
+      scheduleHardRecover("visibility");
+    }
+  }
+
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", onVisibilityChange);
+  }
+
+  startChannel();
 
   return {
     transport: "supabase",
@@ -202,7 +393,7 @@ export function createSupabaseRoomChannel(
         ...pose,
         updatedAt: Date.now(),
       };
-      void channel.send({ type: "broadcast", event: "move", payload: peer });
+      void safeSend({ type: "broadcast", event: "move", payload: peer });
     },
     async publishChat(raw) {
       if (closed) return false;
@@ -219,11 +410,18 @@ export function createSupabaseRoomChannel(
         if (rememberChat(message)) {
           emit({ type: "chat", message });
         }
-        void channel?.send({
+        const sent = await safeSend({
           type: "broadcast",
           event: "chat",
           payload: message,
         });
+        if (!sent) {
+          // DB insert already succeeded; reconnect path + postgres_changes
+          // (or gap fetch on SUBSCRIBED) should still deliver to peers.
+          console.warn(
+            "[ieum-realtime] chat broadcast failed; relying on DB/realtime recovery",
+          );
+        }
         return true;
       } catch (error) {
         console.error(error);
@@ -243,6 +441,11 @@ export function createSupabaseRoomChannel(
     async disconnect() {
       if (closed) return;
       closed = true;
+      subscribed = false;
+      clearRecoverTimers();
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
       if (channel) {
         try {
           await channel.send({
@@ -253,7 +456,11 @@ export function createSupabaseRoomChannel(
         } catch {
           // ignore
         }
-        await sb.removeChannel(channel);
+        try {
+          await sb.removeChannel(channel);
+        } catch {
+          // ignore
+        }
         channel = null;
       }
     },

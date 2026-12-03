@@ -1,8 +1,8 @@
 import type { CreateRoomInput, Room, RoomRepository } from "./types";
 
 /**
- * Prefer primary (Supabase); on failure fall back to secondary (file)
- * so the map keeps working while DB grants/migrations catch up.
+ * Prefer primary (Supabase); on failure fall back to secondary
+ * (local file, or in-memory samples on Vercel) so the map keeps loading.
  */
 export class HybridRoomRepository implements RoomRepository {
   constructor(
@@ -15,7 +15,15 @@ export class HybridRoomRepository implements RoomRepository {
       return await this.primary.listRooms();
     } catch (error) {
       console.error("Primary room list failed; using fallback", error);
-      return this.secondary.listRooms();
+      try {
+        return await this.secondary.listRooms();
+      } catch (fallbackError) {
+        console.error(
+          "Fallback room list failed; returning empty list",
+          fallbackError,
+        );
+        return [];
+      }
     }
   }
 
@@ -26,7 +34,12 @@ export class HybridRoomRepository implements RoomRepository {
     } catch (error) {
       console.error("Primary getRoom failed; trying fallback", error);
     }
-    return this.secondary.getRoom(id);
+    try {
+      return await this.secondary.getRoom(id);
+    } catch (fallbackError) {
+      console.error("Fallback getRoom failed", fallbackError);
+      return null;
+    }
   }
 
   async createRoom(input: CreateRoomInput): Promise<Room> {

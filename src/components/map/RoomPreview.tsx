@@ -43,7 +43,11 @@ export function RoomPreview({ room, onClose }: RoomPreviewProps) {
         <span>by {room.createdByNickname}</span>
       </div>
 
-      <Link href={`/room/${room.id}`} className="room-preview__enter">
+      <Link
+        href={`/room/${room.id}`}
+        scroll={false}
+        className="room-preview__enter"
+      >
         방 입장하기
       </Link>
     </aside>

@@ -27,4 +27,4 @@ Open [http://localhost:3000](http://localhost:3000). Click **+ 방 만들기**, 
 Copy `.env.example` → `.env.local` and set:
 
 - `NEXT_PUBLIC_KAKAO_MAP_APP_KEY` — Kakao Maps JavaScript key
-- `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY` — shared DB persistence (run `supabase/migrations/001_rooms.sql`)
+- `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY` (or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`) — shared DB persistence (run `supabase/migrations/001_rooms.sql` … `003_grants.sql`)

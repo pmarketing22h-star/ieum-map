@@ -1,8 +1,15 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { MapPick } from "@/lib/map/types";
+import {
+  DEFAULT_MAP_VIEW,
+  mergeRoomLists,
+  readMapViewSession,
+  writeMapViewSession,
+  type MapView,
+} from "@/lib/map/view-session";
 import type { Room } from "@/lib/rooms/types";
 import { CreateRoomShell } from "./CreateRoomShell";
 import { MapChrome } from "./MapChrome";
@@ -31,16 +38,34 @@ interface SeoulMapProps {
   persistenceLabel?: string;
 }
 
-export function SeoulMap({
+const emptySubscribe = () => () => {};
+
+function SeoulMapClient({
   rooms: initialRooms,
   provider,
   kakaoAppKey,
   persistenceLabel,
 }: SeoulMapProps) {
-  const [rooms, setRooms] = useState(initialRooms);
+  // Lazy init runs on client mount only (parent gates on isClient).
+  const [boot] = useState(() => readMapViewSession());
+  const [rooms, setRooms] = useState(() =>
+    mergeRoomLists(initialRooms, boot?.rooms),
+  );
+  // Do not restore selection — preview would cover the map the user just left.
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [view, setView] = useState<MapView>(
+    () => boot?.view ?? DEFAULT_MAP_VIEW,
+  );
   const [createOpen, setCreateOpen] = useState(false);
   const [draftPick, setDraftPick] = useState<MapPick | null>(null);
+
+  useEffect(() => {
+    writeMapViewSession({
+      view,
+      rooms,
+      selectedId: null,
+    });
+  }, [view, rooms]);
 
   const selected = useMemo(
     () => rooms.find((room) => room.id === selectedId) ?? null,
@@ -75,6 +100,16 @@ export function SeoulMap({
     setSelectedId(room.id);
   }
 
+  function handleViewChange(next: MapView) {
+    setView(next);
+    // Sync write so a fast enter-room click cannot race the effect.
+    writeMapViewSession({
+      view: next,
+      rooms,
+      selectedId: null,
+    });
+  }
+
   return (
     <div className={`seoul-map${createOpen ? " seoul-map--creating" : ""}`}>
       <MapChrome
@@ -100,6 +135,8 @@ export function SeoulMap({
             pickMode={createOpen}
             draftPick={draftPick}
             onPick={setDraftPick}
+            initialView={view}
+            onViewChange={handleViewChange}
           />
         ) : (
           <LeafletMap
@@ -109,6 +146,8 @@ export function SeoulMap({
             pickMode={createOpen}
             draftPick={draftPick}
             onPick={setDraftPick}
+            initialView={view}
+            onViewChange={handleViewChange}
           />
         )}
       </div>
@@ -125,4 +164,13 @@ export function SeoulMap({
       />
     </div>
   );
+}
+
+/** Client-only mount so sessionStorage restore runs in useState initializers. */
+export function SeoulMap(props: SeoulMapProps) {
+  const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false);
+  if (!isClient) {
+    return <div className="ieum-map-loading">서울 맵 불러오는 중…</div>;
+  }
+  return <SeoulMapClient {...props} />;
 }

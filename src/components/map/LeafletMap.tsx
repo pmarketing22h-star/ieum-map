@@ -1,18 +1,27 @@
 "use client";
 
-import { useEffect } from "react";
 import {
-  MapContainer,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
   Marker,
   TileLayer,
   useMap,
   useMapEvents,
   ZoomControl,
 } from "react-leaflet";
+import {
+  LeafletContext,
+  createLeafletContext,
+} from "@react-leaflet/core";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { MapPick } from "@/lib/map/types";
-import { DEFAULT_ZOOM, SEOUL_CENTER } from "@/lib/rooms/sample-rooms";
+import { readMapViewSession, type MapView } from "@/lib/map/view-session";
 import type { Room } from "@/lib/rooms/types";
 import { createDraftDivIcon, createRoomDivIcon } from "./leafletIcons";
 
@@ -25,6 +34,82 @@ interface LeafletMapProps {
   pickMode?: boolean;
   draftPick?: MapPick | null;
   onPick?: (pick: MapPick) => void;
+  /** Restored camera from before room enter. */
+  initialView: MapView;
+  onViewChange?: (view: MapView) => void;
+}
+
+type LeafletContextValue = ReturnType<typeof createLeafletContext>;
+
+/**
+ * react-leaflet MapContainer keeps mapInstanceRef after detach, so App Router
+ * soft-nav / Strict Mode remounts hit "Map container is being reused".
+ * This wrapper clears the instance on null ref and scrubs leftover _leaflet_id.
+ */
+function SafeMapContainer({
+  initialView,
+  className,
+  zoomControl = true,
+  scrollWheelZoom = true,
+  children,
+}: {
+  initialView: MapView;
+  className?: string;
+  zoomControl?: boolean;
+  scrollWheelZoom?: boolean;
+  children?: ReactNode;
+}) {
+  const [context, setContext] = useState<LeafletContextValue | null>(null);
+  const mapInstanceRef = useRef<L.Map | null>(null);
+  // Prop snapshot for this mount (parent remounts via key when restoring).
+  const bootViewRef = useRef(initialView);
+
+  const mapRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (node === null) {
+        if (mapInstanceRef.current) {
+          mapInstanceRef.current.remove();
+          mapInstanceRef.current = null;
+        }
+        setContext(null);
+        return;
+      }
+
+      if (mapInstanceRef.current) return;
+
+      // Leftover id from a prior instance on a recycled DOM node.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      delete (node as any)._leaflet_id;
+
+      // sessionStorage wins over any stale React state from App Router cache.
+      const boot = readMapViewSession()?.view ?? bootViewRef.current;
+      const map = L.map(node, {
+        zoomControl,
+        scrollWheelZoom,
+      });
+      map.setView([boot.lat, boot.lng], boot.zoom);
+      mapInstanceRef.current = map;
+      setContext(createLeafletContext(map));
+    },
+    [zoomControl, scrollWheelZoom],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+      }
+    };
+  }, []);
+
+  return (
+    <div ref={mapRef} className={className}>
+      {context ? (
+        <LeafletContext value={context}>{children}</LeafletContext>
+      ) : null}
+    </div>
+  );
 }
 
 function InvalidateSize() {
@@ -33,6 +118,29 @@ function InvalidateSize() {
     const timer = window.setTimeout(() => map.invalidateSize(), 50);
     return () => window.clearTimeout(timer);
   }, [map]);
+  return null;
+}
+
+/** Persist pan/zoom without fighting restored camera on first mount. */
+function ViewReporter({ onViewChange }: { onViewChange?: (view: MapView) => void }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!onViewChange) return;
+    const publish = () => {
+      const center = map.getCenter();
+      onViewChange({
+        lat: center.lat,
+        lng: center.lng,
+        zoom: map.getZoom(),
+      });
+    };
+    map.on("moveend", publish);
+    map.on("zoomend", publish);
+    return () => {
+      map.off("moveend", publish);
+      map.off("zoomend", publish);
+    };
+  }, [map, onViewChange]);
   return null;
 }
 
@@ -46,12 +154,23 @@ function FocusSelected({
   pickMode?: boolean;
 }) {
   const map = useMap();
+  const prevId = useRef<string | null | undefined>(undefined);
+
   useEffect(() => {
-    if (pickMode || !selectedId) return;
+    if (pickMode) return;
+    // Skip first paint so restored camera (and reopen preview) keep position.
+    if (prevId.current === undefined) {
+      prevId.current = selectedId;
+      return;
+    }
+    if (prevId.current === selectedId) return;
+    prevId.current = selectedId;
+    if (!selectedId) return;
     const room = rooms.find((r) => r.id === selectedId);
     if (!room) return;
     map.panTo([room.lat, room.lng], { animate: true });
   }, [map, rooms, selectedId, pickMode]);
+
   return null;
 }
 
@@ -90,6 +209,8 @@ export function LeafletMap({
   pickMode = false,
   draftPick = null,
   onPick,
+  initialView,
+  onViewChange,
 }: LeafletMapProps) {
   useEffect(() => {
     // Avoid default marker asset 404s under Next bundling.
@@ -98,9 +219,8 @@ export function LeafletMap({
   }, []);
 
   return (
-    <MapContainer
-      center={[SEOUL_CENTER.lat, SEOUL_CENTER.lng]}
-      zoom={DEFAULT_ZOOM}
+    <SafeMapContainer
+      initialView={initialView}
       className="ieum-map-canvas"
       zoomControl={false}
       scrollWheelZoom
@@ -111,9 +231,14 @@ export function LeafletMap({
       />
       <ZoomControl position="bottomright" />
       <InvalidateSize />
+      <ViewReporter onViewChange={onViewChange} />
       <PickModeCursor enabled={pickMode} />
       <MapClickHandler enabled={pickMode} onPick={onPick} />
-      <FocusSelected rooms={rooms} selectedId={selectedId} pickMode={pickMode} />
+      <FocusSelected
+        rooms={rooms}
+        selectedId={selectedId}
+        pickMode={pickMode}
+      />
       {rooms.map((room) => (
         <Marker
           key={room.id}
@@ -138,6 +263,6 @@ export function LeafletMap({
           interactive={false}
         />
       ) : null}
-    </MapContainer>
+    </SafeMapContainer>
   );
 }

@@ -1,9 +1,17 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { DEFAULT_ZOOM, SEOUL_CENTER } from "@/lib/rooms/sample-rooms";
-import type { Room } from "@/lib/rooms/types";
 import type { MapPick } from "@/lib/map/types";
+import type { MapView } from "@/lib/map/view-session";
+import type { Room } from "@/lib/rooms/types";
+
+function zoomToKakaoLevel(zoom: number): number {
+  return Math.max(1, Math.min(14, 14 - zoom));
+}
+
+function kakaoLevelToZoom(level: number): number {
+  return Math.max(1, Math.min(20, 14 - level));
+}
 
 declare global {
   interface Window {
@@ -41,6 +49,9 @@ interface KakaoLatLng {
 interface KakaoMapInstance {
   setCenter: (latlng: KakaoLatLng) => void;
   panTo: (latlng: KakaoLatLng) => void;
+  getCenter: () => KakaoLatLng;
+  getLevel: () => number;
+  setLevel: (level: number) => void;
 }
 
 interface KakaoMapProps {
@@ -51,6 +62,8 @@ interface KakaoMapProps {
   pickMode?: boolean;
   draftPick?: MapPick | null;
   onPick?: (pick: MapPick) => void;
+  initialView: MapView;
+  onViewChange?: (view: MapView) => void;
 }
 
 function loadKakaoSdk(appKey: string): Promise<void> {
@@ -90,6 +103,8 @@ export function KakaoMap({
   pickMode = false,
   draftPick = null,
   onPick,
+  initialView,
+  onViewChange,
 }: KakaoMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<KakaoMapInstance | null>(null);
@@ -102,9 +117,16 @@ export function KakaoMap({
   const onSelectRef = useRef(onSelect);
   const onPickRef = useRef(onPick);
   const pickModeRef = useRef(pickMode);
-  onSelectRef.current = onSelect;
-  onPickRef.current = onPick;
-  pickModeRef.current = pickMode;
+  const onViewChangeRef = useRef(onViewChange);
+  const bootViewRef = useRef(initialView);
+  const skipFocusRef = useRef(true);
+
+  useEffect(() => {
+    onSelectRef.current = onSelect;
+    onPickRef.current = onPick;
+    pickModeRef.current = pickMode;
+    onViewChangeRef.current = onViewChange;
+  }, [onSelect, onPick, pickMode, onViewChange]);
 
   useEffect(() => {
     let cancelled = false;
@@ -116,10 +138,11 @@ export function KakaoMap({
         if (cancelled || !containerRef.current || !window.kakao) return;
 
         const { maps } = window.kakao;
-        const center = new maps.LatLng(SEOUL_CENTER.lat, SEOUL_CENTER.lng);
+        const boot = bootViewRef.current;
+        const center = new maps.LatLng(boot.lat, boot.lng);
         const map = new maps.Map(containerRef.current, {
           center,
-          level: Math.max(1, 14 - DEFAULT_ZOOM),
+          level: zoomToKakaoLevel(boot.zoom),
         });
         mapRef.current = map;
 
@@ -131,6 +154,17 @@ export function KakaoMap({
             lng: event.latLng.getLng(),
           });
         });
+
+        const publishView = () => {
+          if (!onViewChangeRef.current || !mapRef.current) return;
+          const c = mapRef.current.getCenter();
+          onViewChangeRef.current({
+            lat: c.getLat(),
+            lng: c.getLng(),
+            zoom: kakaoLevelToZoom(mapRef.current.getLevel()),
+          });
+        };
+        maps.event.addListener(map, "idle", publishView);
       } catch (error) {
         console.error(error);
       }
@@ -226,6 +260,11 @@ export function KakaoMap({
 
   useEffect(() => {
     if (pickMode || !selectedId || !mapRef.current || !window.kakao) return;
+    // Skip first selection after restore so camera stays where the user left it.
+    if (skipFocusRef.current) {
+      skipFocusRef.current = false;
+      return;
+    }
     const room = rooms.find((r) => r.id === selectedId);
     if (!room) return;
     mapRef.current.panTo(new window.kakao.maps.LatLng(room.lat, room.lng));

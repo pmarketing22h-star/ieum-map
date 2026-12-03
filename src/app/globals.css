@@ -652,6 +652,8 @@ button {
 
 .room-header__leave {
   padding: 0.65rem 0.9rem;
+  border: 0;
+  cursor: pointer;
   background: var(--ieum-ink);
   color: white;
   font-family: var(--font-display), sans-serif;

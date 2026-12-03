@@ -13,6 +13,17 @@ import { registerRoomTextures } from "./textures";
 export const ROOM_WIDTH = 640;
 export const ROOM_HEIGHT = 400;
 
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    target.isContentEditable
+  );
+}
+
 export interface PixelRoomSceneData {
   identity: GuestIdentity;
   channel: RoomSyncChannel;
@@ -31,7 +42,12 @@ interface RemoteActor {
 export class PixelRoomScene extends Phaser.Scene {
   private player!: Phaser.Physics.Arcade.Sprite;
   private playerLabel!: Phaser.GameObjects.Text;
-  private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
+  private cursors!: {
+    up: Phaser.Input.Keyboard.Key;
+    down: Phaser.Input.Keyboard.Key;
+    left: Phaser.Input.Keyboard.Key;
+    right: Phaser.Input.Keyboard.Key;
+  };
   private wasd!: {
     W: Phaser.Input.Keyboard.Key;
     A: Phaser.Input.Keyboard.Key;
@@ -108,13 +124,26 @@ export class PixelRoomScene extends Phaser.Scene {
     this.physics.add.collider(this.player, this.walls);
 
     if (this.input.keyboard) {
-      this.cursors = this.input.keyboard.createCursorKeys();
-      this.wasd = {
-        W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
-        A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
-        S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
-        D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D),
-      };
+      // enableCapture=false so chat/IME keep receiving WASD/arrows/space.
+      this.cursors = this.input.keyboard.addKeys(
+        {
+          up: Phaser.Input.Keyboard.KeyCodes.UP,
+          down: Phaser.Input.Keyboard.KeyCodes.DOWN,
+          left: Phaser.Input.Keyboard.KeyCodes.LEFT,
+          right: Phaser.Input.Keyboard.KeyCodes.RIGHT,
+        },
+        false,
+      ) as typeof this.cursors;
+      this.wasd = this.input.keyboard.addKeys(
+        {
+          W: Phaser.Input.Keyboard.KeyCodes.W,
+          A: Phaser.Input.Keyboard.KeyCodes.A,
+          S: Phaser.Input.Keyboard.KeyCodes.S,
+          D: Phaser.Input.Keyboard.KeyCodes.D,
+        },
+        false,
+      ) as typeof this.wasd;
+      this.input.keyboard.clearCaptures();
     }
 
     this.add
@@ -138,31 +167,39 @@ export class PixelRoomScene extends Phaser.Scene {
   update() {
     if (!this.player?.body || !this.cursors || !this.wasd) return;
 
-    const speed = 140;
-    let vx = 0;
-    let vy = 0;
-    if (this.cursors.left.isDown || this.wasd.A.isDown) vx -= 1;
-    if (this.cursors.right.isDown || this.wasd.D.isDown) vx += 1;
-    if (this.cursors.up.isDown || this.wasd.W.isDown) vy -= 1;
-    if (this.cursors.down.isDown || this.wasd.S.isDown) vy += 1;
+    const typing = isTypingTarget(document.activeElement);
+    if (typing) {
+      this.player.setVelocity(0, 0);
+    } else {
+      const speed = 140;
+      let vx = 0;
+      let vy = 0;
+      if (this.cursors.left.isDown || this.wasd.A.isDown) vx -= 1;
+      if (this.cursors.right.isDown || this.wasd.D.isDown) vx += 1;
+      if (this.cursors.up.isDown || this.wasd.W.isDown) vy -= 1;
+      if (this.cursors.down.isDown || this.wasd.S.isDown) vy += 1;
 
-    if (vx !== 0 && vy !== 0) {
-      const inv = Math.SQRT1_2;
-      vx *= inv;
-      vy *= inv;
+      if (vx !== 0 && vy !== 0) {
+        const inv = Math.SQRT1_2;
+        vx *= inv;
+        vy *= inv;
+      }
+
+      this.player.setVelocity(vx * speed, vy * speed);
+      if (vx < 0) this.facing = -1;
+      if (vx > 0) this.facing = 1;
     }
 
-    this.player.setVelocity(vx * speed, vy * speed);
-    if (vx < 0) this.facing = -1;
-    if (vx > 0) this.facing = 1;
     this.player.setFlipX(this.facing < 0);
     this.playerLabel.setPosition(this.player.x, this.player.y - 28);
 
-    this.channel.publishMove({
-      x: this.player.x,
-      y: this.player.y,
-      facing: this.facing,
-    });
+    if (!typing) {
+      this.channel.publishMove({
+        x: this.player.x,
+        y: this.player.y,
+        facing: this.facing,
+      });
+    }
 
     for (const remote of this.remotes.values()) {
       remote.sprite.x = Phaser.Math.Linear(

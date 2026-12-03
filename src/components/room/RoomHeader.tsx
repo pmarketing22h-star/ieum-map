@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { Room } from "@/lib/rooms/types";
 
 interface RoomHeaderProps {
@@ -16,6 +16,13 @@ export function RoomHeader({
   nickname,
   transport,
 }: RoomHeaderProps) {
+  const router = useRouter();
+
+  function handleLeave() {
+    // Soft App Router nav — no full document reload / beforeunload prompt.
+    router.push("/", { scroll: false });
+  }
+
   return (
     <header className="room-header">
       <div className="room-header__identity">
@@ -38,9 +45,13 @@ export function RoomHeader({
 
       <div className="room-header__actions">
         <span className="room-header__you">you · {nickname}</span>
-        <Link href="/" className="room-header__leave">
+        <button
+          type="button"
+          className="room-header__leave"
+          onClick={handleLeave}
+        >
           ← 맵으로
-        </Link>
+        </button>
       </div>
     </header>
   );

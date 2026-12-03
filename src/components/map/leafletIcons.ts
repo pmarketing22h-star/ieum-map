@@ -38,6 +38,40 @@ export function createDraftDivIcon(): L.DivIcon {
   });
 }
 
+/** Blue pulsing GPS marker — separate from room / draft pins. */
+export function createUserLocationDivIcon(): L.DivIcon {
+  return L.divIcon({
+    className: "ieum-marker ieum-marker--user",
+    html: `
+      <div class="ieum-user-loc" aria-hidden="true">
+        <span class="ieum-user-loc__pulse"></span>
+        <span class="ieum-user-loc__dot"></span>
+      </div>
+    `,
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+  });
+}
+
+/** Search highlight pin — separate from room / draft / GPS. */
+export function createSearchResultDivIcon(label: string): L.DivIcon {
+  const safeLabel = escapeHtml(label);
+  return L.divIcon({
+    className: "ieum-marker ieum-marker--search",
+    html: `
+      <div class="ieum-marker__pin ieum-marker__pin--search">
+        <span class="ieum-marker__glyph">◎</span>
+        <div class="ieum-marker__label">
+          <strong>${safeLabel}</strong>
+          <span>검색 결과</span>
+        </div>
+      </div>
+    `,
+    iconSize: [180, 54],
+    iconAnchor: [20, 48],
+  });
+}
+
 function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")

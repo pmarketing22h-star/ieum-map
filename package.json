@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:smoke": "npx --yes tsx scripts/smoke-vercel-file-store.mts && npx --yes tsx scripts/smoke-geo-search.mts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

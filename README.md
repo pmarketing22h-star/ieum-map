@@ -27,4 +27,10 @@ Open [http://localhost:3000](http://localhost:3000). Click **+ 방 만들기**, 
 Copy `.env.example` → `.env.local` and set:
 
 - `NEXT_PUBLIC_KAKAO_MAP_APP_KEY` — Kakao Maps JavaScript key
+- `KAKAO_REST_API_KEY` — optional server-only Kakao Local key for place search (otherwise Nominatim via `/api/geo/search`)
 - `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY` (or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`) — shared DB persistence (run `supabase/migrations/001_rooms.sql` … `003_grants.sql`)
+
+## Map GPS + place search
+
+- **현재 위치**: map chrome GPS button → browser geolocation → blue pulse marker + pan (does not overwrite create-room draft)
+- **주소/장소 검색**: chrome search field → server proxy `/api/geo/search` (Nominatim by default; Kakao Local when `KAKAO_REST_API_KEY` is set). Client debounce ≥1s; server rate-limits + identifying User-Agent.

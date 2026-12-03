@@ -1,8 +1,18 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import type { MapPick } from "@/lib/map/types";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  geoErrorMessage,
+  getCurrentUserPosition,
+  isGeolocationAvailable,
+} from "@/lib/map/geolocation";
+import type {
+  GeoStatus,
+  MapFocusRequest,
+  MapPick,
+  PlaceSearchResult,
+} from "@/lib/map/types";
 import {
   DEFAULT_MAP_VIEW,
   mergeRoomLists,
@@ -58,6 +68,18 @@ function SeoulMapClient({
   );
   const [createOpen, setCreateOpen] = useState(false);
   const [draftPick, setDraftPick] = useState<MapPick | null>(null);
+  const [userLocation, setUserLocation] = useState<MapPick | null>(null);
+  const [searchHighlight, setSearchHighlight] = useState<
+    (MapPick & { label?: string }) | null
+  >(null);
+  const [focusRequest, setFocusRequest] = useState<MapFocusRequest | null>(
+    null,
+  );
+  const [geoStatus, setGeoStatus] = useState<GeoStatus>("idle");
+  const [banner, setBanner] = useState<string | null>(null);
+  const focusSeq = useRef(0);
+  const bannerTimer = useRef<number | null>(null);
+  const [geoSupported] = useState(() => isGeolocationAvailable());
 
   useEffect(() => {
     writeMapViewSession({
@@ -66,6 +88,12 @@ function SeoulMapClient({
       selectedId: null,
     });
   }, [view, rooms]);
+
+  useEffect(() => {
+    return () => {
+      if (bannerTimer.current) window.clearTimeout(bannerTimer.current);
+    };
+  }, []);
 
   const selected = useMemo(
     () => rooms.find((room) => room.id === selectedId) ?? null,
@@ -78,6 +106,21 @@ function SeoulMapClient({
   ]
     .filter(Boolean)
     .join(" · ");
+
+  function showBanner(message: string, ms = 4200) {
+    setBanner(message);
+    if (bannerTimer.current) window.clearTimeout(bannerTimer.current);
+    bannerTimer.current = window.setTimeout(() => setBanner(null), ms);
+  }
+
+  function requestFocus(target: MapPick, zoom?: number) {
+    focusSeq.current += 1;
+    setFocusRequest({
+      id: focusSeq.current,
+      target,
+      zoom,
+    });
+  }
 
   function openCreate() {
     setSelectedId(null);
@@ -110,12 +153,61 @@ function SeoulMapClient({
     });
   }
 
+  async function handleLocate() {
+    if (!geoSupported) {
+      showBanner(geoErrorMessage("unsupported"));
+      return;
+    }
+    setGeoStatus("locating");
+    const result = await getCurrentUserPosition();
+    if (!result.ok) {
+      setGeoStatus("error");
+      showBanner(result.message);
+      return;
+    }
+    // Camera + blue marker only — never overwrite draftPick in create mode.
+    setUserLocation(result.position);
+    setGeoStatus("ready");
+    requestFocus(result.position, Math.max(view.zoom, 15));
+  }
+
+  function handleSearchSelect(result: PlaceSearchResult) {
+    const target = { lat: result.lat, lng: result.lng };
+    setSearchHighlight({ ...target, label: result.label });
+    requestFocus(target, Math.max(view.zoom, 15));
+  }
+
+  function handleSearchClear() {
+    setSearchHighlight(null);
+  }
+
+  const mapSharedProps = {
+    rooms,
+    selectedId,
+    onSelect: (room: Room) => setSelectedId(room.id),
+    pickMode: createOpen,
+    draftPick,
+    onPick: setDraftPick,
+    initialView: view,
+    onViewChange: handleViewChange,
+    userLocation,
+    searchHighlight,
+    focusRequest,
+  };
+
   return (
     <div className={`seoul-map${createOpen ? " seoul-map--creating" : ""}`}>
       <MapChrome
         providerLabel={providerLabel}
         roomCount={rooms.length}
         onCreateRoom={openCreate}
+        onLocate={() => {
+          void handleLocate();
+        }}
+        geoStatus={geoStatus}
+        geoSupported={geoSupported}
+        onSearchSelect={handleSearchSelect}
+        onSearchClear={handleSearchClear}
       />
 
       {createOpen ? (
@@ -125,30 +217,17 @@ function SeoulMapClient({
         </div>
       ) : null}
 
+      {banner ? (
+        <div className="map-status-banner" role="status" aria-live="polite">
+          {banner}
+        </div>
+      ) : null}
+
       <div className="seoul-map__stage">
         {provider === "kakao" && kakaoAppKey ? (
-          <KakaoMap
-            appKey={kakaoAppKey}
-            rooms={rooms}
-            selectedId={selectedId}
-            onSelect={(room) => setSelectedId(room.id)}
-            pickMode={createOpen}
-            draftPick={draftPick}
-            onPick={setDraftPick}
-            initialView={view}
-            onViewChange={handleViewChange}
-          />
+          <KakaoMap appKey={kakaoAppKey} {...mapSharedProps} />
         ) : (
-          <LeafletMap
-            rooms={rooms}
-            selectedId={selectedId}
-            onSelect={(room) => setSelectedId(room.id)}
-            pickMode={createOpen}
-            draftPick={draftPick}
-            onPick={setDraftPick}
-            initialView={view}
-            onViewChange={handleViewChange}
-          />
+          <LeafletMap {...mapSharedProps} />
         )}
       </div>
 

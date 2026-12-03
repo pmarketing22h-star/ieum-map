@@ -20,10 +20,15 @@ import {
 } from "@react-leaflet/core";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import type { MapPick } from "@/lib/map/types";
+import type { MapFocusRequest, MapPick } from "@/lib/map/types";
 import { readMapViewSession, type MapView } from "@/lib/map/view-session";
 import type { Room } from "@/lib/rooms/types";
-import { createDraftDivIcon, createRoomDivIcon } from "./leafletIcons";
+import {
+  createDraftDivIcon,
+  createRoomDivIcon,
+  createSearchResultDivIcon,
+  createUserLocationDivIcon,
+} from "./leafletIcons";
 
 export type { MapPick };
 
@@ -37,6 +42,12 @@ interface LeafletMapProps {
   /** Restored camera from before room enter. */
   initialView: MapView;
   onViewChange?: (view: MapView) => void;
+  /** GPS blue marker (not a room / draft). */
+  userLocation?: MapPick | null;
+  /** Temporary search highlight (not a room / draft). */
+  searchHighlight?: (MapPick & { label?: string }) | null;
+  /** External pan from GPS / search — independent of room FocusSelected. */
+  focusRequest?: MapFocusRequest | null;
 }
 
 type LeafletContextValue = ReturnType<typeof createLeafletContext>;
@@ -174,6 +185,26 @@ function FocusSelected({
   return null;
 }
 
+/** GPS / search camera moves — never writes draftPick or selects a room. */
+function FocusExternal({ request }: { request?: MapFocusRequest | null }) {
+  const map = useMap();
+  const lastId = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!request) return;
+    if (lastId.current === request.id) return;
+    lastId.current = request.id;
+    const { lat, lng } = request.target;
+    if (typeof request.zoom === "number") {
+      map.setView([lat, lng], request.zoom, { animate: true });
+    } else {
+      map.panTo([lat, lng], { animate: true });
+    }
+  }, [map, request]);
+
+  return null;
+}
+
 function MapClickHandler({
   enabled,
   onPick,
@@ -211,6 +242,9 @@ export function LeafletMap({
   onPick,
   initialView,
   onViewChange,
+  userLocation = null,
+  searchHighlight = null,
+  focusRequest = null,
 }: LeafletMapProps) {
   useEffect(() => {
     // Avoid default marker asset 404s under Next bundling.
@@ -239,6 +273,7 @@ export function LeafletMap({
         selectedId={selectedId}
         pickMode={pickMode}
       />
+      <FocusExternal request={focusRequest} />
       {rooms.map((room) => (
         <Marker
           key={room.id}
@@ -261,6 +296,26 @@ export function LeafletMap({
           position={[draftPick.lat, draftPick.lng]}
           icon={createDraftDivIcon()}
           interactive={false}
+        />
+      ) : null}
+      {userLocation ? (
+        <Marker
+          position={[userLocation.lat, userLocation.lng]}
+          icon={createUserLocationDivIcon()}
+          interactive={false}
+          keyboard={false}
+          zIndexOffset={400}
+        />
+      ) : null}
+      {searchHighlight ? (
+        <Marker
+          position={[searchHighlight.lat, searchHighlight.lng]}
+          icon={createSearchResultDivIcon(
+            searchHighlight.label?.trim() || "검색 결과",
+          )}
+          interactive={false}
+          keyboard={false}
+          zIndexOffset={350}
         />
       ) : null}
     </SafeMapContainer>

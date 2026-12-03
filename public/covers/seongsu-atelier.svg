@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800" role="img" aria-label="성수 아틀리에 demo cover">
+  <defs>
+    <linearGradient id="g" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2c5a4a"/>
+      <stop offset="45%" stop-color="#7db7a5"/>
+      <stop offset="100%" stop-color="#f2efe8"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="800" fill="url(#g)"/>
+  <rect x="140" y="160" width="420" height="480" fill="rgba(16,37,50,0.18)"/>
+  <rect x="620" y="220" width="480" height="360" fill="rgba(255,255,255,0.28)"/>
+  <text x="72" y="700" fill="#102532" font-family="Arial Black, sans-serif" font-size="64" font-weight="800">ATELIER</text>
+  <text x="76" y="748" fill="#305060" font-family="Arial, sans-serif" font-size="26">성수 · IEUM demo cover</text>
+</svg>

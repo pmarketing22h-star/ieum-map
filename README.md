@@ -28,7 +28,14 @@ Copy `.env.example` → `.env.local` and set:
 
 - `NEXT_PUBLIC_KAKAO_MAP_APP_KEY` — Kakao Maps JavaScript key
 - `KAKAO_REST_API_KEY` — optional server-only Kakao Local key for place search (otherwise Nominatim via `/api/geo/search`)
-- `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY` (or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`) — shared DB persistence (run `supabase/migrations/001_rooms.sql` … `003_grants.sql`)
+- `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY` (or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`) — shared DB persistence (run `supabase/migrations/001_rooms.sql` … `004_room_cover.sql`)
+
+### Room cover photos (optional)
+
+1. Apply `supabase/migrations/004_room_cover.sql` (`rooms.cover_url` nullable text).
+2. Create public Storage bucket **`room-covers`** and policies documented in that migration (anon insert under `draft/`, public read).
+3. Create flow: optional cover → client compress (≤500KB, long edge ≤1280) → upload to Storage → `POST /api/rooms` with `coverUrl` (no UPDATE grant).
+4. Without Supabase env, create still works; cover picker is hidden and preview uses the wave placeholder (sample rooms may use `/covers/*.svg`).
 
 ## Map GPS + place search
 

@@ -14,6 +14,7 @@ interface RoomRow {
   created_at: string;
   created_by_nickname: string;
   occupant_count: number | null;
+  cover_url?: string | null;
 }
 
 function rowToRoom(row: RoomRow): Room {
@@ -28,6 +29,7 @@ function rowToRoom(row: RoomRow): Room {
     createdAt: row.created_at,
     createdByNickname: row.created_by_nickname,
     occupantCount: row.occupant_count ?? 1,
+    coverUrl: row.cover_url ?? null,
   };
 }
 
@@ -52,7 +54,7 @@ export class SupabaseRoomRepository implements RoomRepository {
   }
 
   async createRoom(input: CreateRoomInput): Promise<Room> {
-    const payload = {
+    const payload: Record<string, unknown> = {
       name: input.name.trim(),
       topic: input.topic.trim(),
       category: input.category,
@@ -63,6 +65,9 @@ export class SupabaseRoomRepository implements RoomRepository {
         (input.createdByNickname ?? "게스트").trim() || "게스트",
       occupant_count: 1,
     };
+    if (input.coverUrl) {
+      payload.cover_url = input.coverUrl;
+    }
     const { data, error } = await getSupabaseAnonClient()
       .from("rooms")
       .insert(payload)

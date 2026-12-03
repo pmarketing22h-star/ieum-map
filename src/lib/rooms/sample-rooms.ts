@@ -13,6 +13,7 @@ export const SAMPLE_ROOMS: Room[] = [
     createdAt: "2026-03-01T10:00:00+09:00",
     createdByNickname: "pixel_mina",
     occupantCount: 7,
+    coverUrl: "/covers/hongdae-wave.svg",
   },
   {
     id: "seongsu-atelier",
@@ -25,6 +26,7 @@ export const SAMPLE_ROOMS: Room[] = [
     createdAt: "2026-03-02T14:20:00+09:00",
     createdByNickname: "thread_jun",
     occupantCount: 4,
+    coverUrl: "/covers/seongsu-atelier.svg",
   },
   {
     id: "gangnam-runway",
@@ -37,6 +39,7 @@ export const SAMPLE_ROOMS: Room[] = [
     createdAt: "2026-03-03T09:10:00+09:00",
     createdByNickname: "fit_aria",
     occupantCount: 11,
+    coverUrl: null,
   },
   {
     id: "itaewon-frame",
@@ -49,18 +52,20 @@ export const SAMPLE_ROOMS: Room[] = [
     createdAt: "2026-03-01T19:40:00+09:00",
     createdByNickname: "reel_hao",
     occupantCount: 5,
+    coverUrl: null,
   },
   {
     id: "jamsil-court",
     name: "잠실 코트",
     topic: "농구·러닝 메이트",
     category: "스포츠",
-    intro: "한강·잠실 쪽 운동 메이트 구해요. 땀하면 바로 합류.",
+    intro: "한강·잠실 쪽 운동 메이트 구해요. 택하면 바로 합류.",
     lat: 37.5133,
     lng: 127.1001,
     createdAt: "2026-03-04T07:30:00+09:00",
     createdByNickname: "sprint_leo",
     occupantCount: 3,
+    coverUrl: null,
   },
   {
     id: "yeouido-breeze",
@@ -73,6 +78,7 @@ export const SAMPLE_ROOMS: Room[] = [
     createdAt: "2026-03-02T18:00:00+09:00",
     createdByNickname: "soft_yoon",
     occupantCount: 6,
+    coverUrl: null,
   },
   {
     id: "bukchon-echo",
@@ -85,6 +91,7 @@ export const SAMPLE_ROOMS: Room[] = [
     createdAt: "2026-03-05T11:15:00+09:00",
     createdByNickname: "echo_kim",
     occupantCount: 2,
+    coverUrl: null,
   },
   {
     id: "dongdaemun-pulse",
@@ -97,6 +104,7 @@ export const SAMPLE_ROOMS: Room[] = [
     createdAt: "2026-03-03T22:05:00+09:00",
     createdByNickname: "pulse_sue",
     occupantCount: 9,
+    coverUrl: null,
   },
 ];
 

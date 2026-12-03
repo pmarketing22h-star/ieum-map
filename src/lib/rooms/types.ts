@@ -27,6 +27,8 @@ export interface Room {
   createdByNickname: string;
   /** Mock occupant count until Supabase presence lands */
   occupantCount: number;
+  /** Public cover image URL; null/undefined = wave placeholder */
+  coverUrl?: string | null;
 }
 
 export interface CreateRoomInput {
@@ -37,6 +39,8 @@ export interface CreateRoomInput {
   lat: number;
   lng: number;
   createdByNickname?: string;
+  /** Optional cover set at create (option B — no UPDATE grant needed) */
+  coverUrl?: string | null;
 }
 
 export interface RoomRepository {

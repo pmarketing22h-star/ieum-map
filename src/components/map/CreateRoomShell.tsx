@@ -1,13 +1,20 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import type { MapPick } from "@/lib/map/types";
+import { compressCoverImage } from "@/lib/rooms/compress-cover";
 import { getGuestNickname, postRoom } from "@/lib/rooms/client";
 import {
   ROOM_CATEGORIES,
   type Room,
   type RoomCategory,
 } from "@/lib/rooms/types";
+import {
+  canUploadRoomCover,
+  COVER_PICK_MAX_BYTES,
+  isCoverMime,
+  uploadRoomCoverDraft,
+} from "@/lib/supabase/storage";
 
 interface CreateRoomShellProps {
   open: boolean;
@@ -28,6 +35,14 @@ export function CreateRoomShell({
   const [intro, setIntro] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [coverPreview, setCoverPreview] = useState<string | null>(null);
+  const [coverBlob, setCoverBlob] = useState<Blob | null>(null);
+  const [coverMime, setCoverMime] = useState<"image/jpeg" | "image/png" | "image/webp" | null>(
+    null,
+  );
+  const [coverBusy, setCoverBusy] = useState(false);
+  const coverPreviewRef = useRef<string | null>(null);
+  const storageReady = canUploadRoomCover();
 
   useEffect(() => {
     if (!open) return;
@@ -37,9 +52,67 @@ export function CreateRoomShell({
     setIntro("");
     setError(null);
     setSubmitting(false);
+    setCoverBusy(false);
+    setCoverBlob(null);
+    setCoverMime(null);
+    if (coverPreviewRef.current) {
+      URL.revokeObjectURL(coverPreviewRef.current);
+      coverPreviewRef.current = null;
+    }
+    setCoverPreview(null);
   }, [open]);
 
+  useEffect(() => {
+    return () => {
+      if (coverPreviewRef.current) {
+        URL.revokeObjectURL(coverPreviewRef.current);
+      }
+    };
+  }, []);
+
   if (!open) return null;
+
+  async function handleCoverChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    if (!isCoverMime(file.type)) {
+      setError("JPEG, PNG, WebP 이미지만 올릴 수 있습니다.");
+      return;
+    }
+    if (file.size > COVER_PICK_MAX_BYTES) {
+      setError("원본은 3MB 이하만 선택할 수 있습니다.");
+      return;
+    }
+
+    setCoverBusy(true);
+    setError(null);
+    try {
+      const compressed = await compressCoverImage(file);
+      if (coverPreviewRef.current) {
+        URL.revokeObjectURL(coverPreviewRef.current);
+      }
+      coverPreviewRef.current = compressed.previewUrl;
+      setCoverPreview(compressed.previewUrl);
+      setCoverBlob(compressed.blob);
+      setCoverMime(compressed.mime);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "이미지 처리에 실패했습니다.");
+    } finally {
+      setCoverBusy(false);
+    }
+  }
+
+  function clearCover() {
+    if (coverPreviewRef.current) {
+      URL.revokeObjectURL(coverPreviewRef.current);
+      coverPreviewRef.current = null;
+    }
+    setCoverPreview(null);
+    setCoverBlob(null);
+    setCoverMime(null);
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -50,6 +123,14 @@ export function CreateRoomShell({
     setSubmitting(true);
     setError(null);
     try {
+      let coverUrl: string | null = null;
+      if (coverBlob && coverMime) {
+        if (!storageReady) {
+          throw new Error("Supabase가 없어 커버를 올릴 수 없습니다. 사진 없이 만들어 주세요.");
+        }
+        coverUrl = await uploadRoomCoverDraft(coverBlob, coverMime);
+      }
+
       const room = await postRoom({
         name,
         topic,
@@ -58,6 +139,7 @@ export function CreateRoomShell({
         lat: draftPick.lat,
         lng: draftPick.lng,
         createdByNickname: getGuestNickname(),
+        coverUrl,
       });
       onCreated(room);
     } catch (err) {
@@ -139,6 +221,54 @@ export function CreateRoomShell({
           />
         </label>
 
+        <div className="create-field create-field--cover">
+          <span>커버 사진 (선택)</span>
+          {storageReady ? (
+            <>
+              <div className="create-cover">
+                {coverPreview ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    className="create-cover__preview"
+                    src={coverPreview}
+                    alt="선택한 커버 미리보기"
+                  />
+                ) : (
+                  <div className="create-cover__placeholder">사진 없음 · wave 배경</div>
+                )}
+                <div className="create-cover__actions">
+                  <label className="create-cover__pick">
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleCoverChange}
+                      disabled={coverBusy || submitting}
+                    />
+                    {coverBusy ? "압축 중…" : coverPreview ? "다시 고르기" : "사진 고르기"}
+                  </label>
+                  {coverPreview ? (
+                    <button
+                      type="button"
+                      className="create-cover__clear"
+                      onClick={clearCover}
+                      disabled={coverBusy || submitting}
+                    >
+                      제거
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              <p className="create-field__hint">
+                JPEG/PNG/WebP · 원본 3MB 이하 · 업로드 전 자동 압축(≤500KB)
+              </p>
+            </>
+          ) : (
+            <p className="create-field__hint">
+              Supabase가 연결되면 커버 사진을 올릴 수 있습니다. 지금은 사진 없이 만들 수 있어요.
+            </p>
+          )}
+        </div>
+
         {error ? <p className="create-panel__error">{error}</p> : null}
 
         <div className="create-panel__actions">
@@ -148,7 +278,7 @@ export function CreateRoomShell({
           <button
             type="submit"
             className="create-panel__submit"
-            disabled={submitting || !draftPick}
+            disabled={submitting || coverBusy || !draftPick}
           >
             {submitting ? "만드는 중…" : "방 만들기"}
           </button>

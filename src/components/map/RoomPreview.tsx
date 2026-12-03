@@ -9,13 +9,29 @@ interface RoomPreviewProps {
 }
 
 export function RoomPreview({ room, onClose }: RoomPreviewProps) {
+  const coverUrl = room.coverUrl?.trim() || null;
+
   return (
     <aside
       className="room-preview"
       role="dialog"
       aria-label={`${room.name} 미리보기`}
     >
-      <div className="room-preview__wave" aria-hidden />
+      <div className="room-preview__cover" aria-hidden={!coverUrl}>
+        {coverUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- remote Storage + static demo covers
+          <img
+            className="room-preview__cover-img"
+            src={coverUrl}
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
+        ) : (
+          <div className="room-preview__wave" />
+        )}
+      </div>
+
       <button
         type="button"
         className="room-preview__close"
@@ -25,31 +41,26 @@ export function RoomPreview({ room, onClose }: RoomPreviewProps) {
         ✕
       </button>
 
-      <p className="room-preview__category">{room.category}</p>
-      <h2 className="room-preview__name">{room.name}</h2>
-      <p className="room-preview__topic">{room.topic}</p>
-      <p className="room-preview__intro">{room.intro}</p>
+      <div className="room-preview__body">
+        <p className="room-preview__category">{room.category}</p>
+        <h2 className="room-preview__name">{room.name}</h2>
+        <p className="room-preview__topic">{room.topic}</p>
+        <p className="room-preview__intro">{room.intro}</p>
 
-      <div className="room-preview__meta">
-        <span className="room-preview__pixel" aria-hidden>
-          ▦
-        </span>
-        <span>
-          접속 중 <strong>{room.occupantCount}</strong>명
-        </span>
-        <span className="room-preview__dot" aria-hidden>
-          ·
-        </span>
-        <span>by {room.createdByNickname}</span>
+        <div className="room-preview__meta">
+          <span className="room-preview__host">
+            by <strong>{room.createdByNickname}</strong>
+          </span>
+        </div>
+
+        <Link
+          href={`/room/${room.id}`}
+          scroll={false}
+          className="room-preview__enter"
+        >
+          방 입장하기
+        </Link>
       </div>
-
-      <Link
-        href={`/room/${room.id}`}
-        scroll={false}
-        className="room-preview__enter"
-      >
-        방 입장하기
-      </Link>
     </aside>
   );
 }

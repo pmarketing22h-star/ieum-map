@@ -26,6 +26,7 @@ export class FileRoomRepository implements RoomRepository {
       createdAt: new Date().toISOString(),
       createdByNickname: (input.createdByNickname ?? "게스트").trim() || "게스트",
       occupantCount: 1,
+      coverUrl: input.coverUrl ?? null,
     };
     rooms.push(room);
     await writeRoomsFile(rooms);

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800" role="img" aria-label="홍대 WAVE demo cover">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1494c2"/>
+      <stop offset="55%" stop-color="#1fbf9a"/>
+      <stop offset="100%" stop-color="#0f2a36"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="800" fill="url(#g)"/>
+  <circle cx="980" cy="180" r="120" fill="rgba(255,255,255,0.12)"/>
+  <circle cx="220" cy="620" r="180" fill="rgba(255,255,255,0.08)"/>
+  <text x="72" y="420" fill="#fff" font-family="Arial Black, sans-serif" font-size="92" font-weight="800">WAVE</text>
+  <text x="76" y="480" fill="rgba(255,255,255,0.85)" font-family="Arial, sans-serif" font-size="28">홍대 · IEUM demo cover</text>
+</svg>

@@ -4,13 +4,13 @@ async function main() {
   process.env.VERCEL = "1";
 
   const { canUseFileRoomStore, readRoomsFile, writeRoomsFile } = await import(
-    "../src/lib/rooms/file-store.ts"
+    "../src/lib/rooms/file-store"
   );
   const { MemoryRoomRepository } = await import(
-    "../src/lib/rooms/memory-repository.ts"
+    "../src/lib/rooms/memory-repository"
   );
   const { HybridRoomRepository } = await import(
-    "../src/lib/rooms/hybrid-repository.ts"
+    "../src/lib/rooms/hybrid-repository"
   );
 
   assert.strictEqual(canUseFileRoomStore(), false, "Vercel must disable file store");

@@ -57,6 +57,9 @@ async function main() {
     createRoom: async () => {
       throw new Error("primary down");
     },
+    deleteRoom: async () => {
+      throw new Error("primary down");
+    },
   };
 
   const hybrid = new HybridRoomRepository(boom as never, mem);

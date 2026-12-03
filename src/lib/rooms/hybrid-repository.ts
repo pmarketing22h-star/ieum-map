@@ -1,4 +1,10 @@
-import type { CreateRoomInput, Room, RoomRepository } from "./types";
+import type {
+  CreateRoomInput,
+  CreateRoomResult,
+  DeleteRoomResult,
+  Room,
+  RoomRepository,
+} from "./types";
 
 /**
  * Prefer primary (Supabase); on failure fall back to secondary
@@ -42,12 +48,37 @@ export class HybridRoomRepository implements RoomRepository {
     }
   }
 
-  async createRoom(input: CreateRoomInput): Promise<Room> {
+  async createRoom(input: CreateRoomInput): Promise<CreateRoomResult> {
     try {
       return await this.primary.createRoom(input);
     } catch (error) {
       console.error("Primary createRoom failed; using fallback", error);
       return this.secondary.createRoom(input);
+    }
+  }
+
+  async deleteRoom(id: string, hostToken: string): Promise<DeleteRoomResult> {
+    // Prefer primary. Only fall through to secondary on not_found / primary outage.
+    try {
+      const result = await this.primary.deleteRoom(id, hostToken);
+      if (result.ok) return result;
+      if (result.reason !== "not_found" && result.reason !== "unavailable") {
+        return result;
+      }
+      if (result.reason === "unavailable") {
+        console.error(
+          "Primary delete unavailable (need SUPABASE_SERVICE_ROLE_KEY); trying fallback",
+        );
+      }
+    } catch (error) {
+      console.error("Primary deleteRoom failed; trying fallback", error);
+    }
+
+    try {
+      return await this.secondary.deleteRoom(id, hostToken);
+    } catch (fallbackError) {
+      console.error("Fallback deleteRoom failed", fallbackError);
+      return { ok: false, reason: "unavailable" };
     }
   }
 }

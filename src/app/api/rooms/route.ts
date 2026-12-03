@@ -22,8 +22,9 @@ export async function POST(request: Request) {
     if ("error" in parsed) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
-    const room = await createRoom(parsed);
-    return NextResponse.json({ room }, { status: 201 });
+    const { room, hostToken } = await createRoom(parsed);
+    // hostToken only on create — never included in Room or subsequent GETs.
+    return NextResponse.json({ room, hostToken }, { status: 201 });
   } catch (error) {
     console.error(error);
     return NextResponse.json(

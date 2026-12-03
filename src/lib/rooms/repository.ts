@@ -4,7 +4,13 @@ import { FileRoomRepository } from "./file-repository";
 import { HybridRoomRepository } from "./hybrid-repository";
 import { MemoryRoomRepository } from "./memory-repository";
 import { SupabaseRoomRepository } from "./supabase-repository";
-import type { CreateRoomInput, Room, RoomRepository } from "./types";
+import type {
+  CreateRoomInput,
+  CreateRoomResult,
+  DeleteRoomResult,
+  Room,
+  RoomRepository,
+} from "./types";
 
 let cached: RoomRepository | null = null;
 
@@ -29,6 +35,11 @@ export function getRoomRepository(): RoomRepository {
   return cached;
 }
 
+/** Test helper — clear singleton between smoke runs. */
+export function resetRoomRepositoryCache(): void {
+  cached = null;
+}
+
 export function getRoomsPersistenceMode(): "supabase" | "file" | "hybrid" {
   return hasSupabaseEnv() ? "hybrid" : "file";
 }
@@ -41,6 +52,15 @@ export async function getRoom(id: string): Promise<Room | null> {
   return getRoomRepository().getRoom(id);
 }
 
-export async function createRoom(input: CreateRoomInput): Promise<Room> {
+export async function createRoom(
+  input: CreateRoomInput,
+): Promise<CreateRoomResult> {
   return getRoomRepository().createRoom(input);
+}
+
+export async function deleteRoom(
+  id: string,
+  hostToken: string,
+): Promise<DeleteRoomResult> {
+  return getRoomRepository().deleteRoom(id, hostToken);
 }

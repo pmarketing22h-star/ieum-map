@@ -1,15 +1,45 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import {
+  deleteRoomRequest,
+  getHostToken,
+  hasHostToken,
+} from "@/lib/rooms/client";
 import type { Room } from "@/lib/rooms/types";
 
 interface RoomPreviewProps {
   room: Room;
   onClose: () => void;
+  onDeleted?: (roomId: string) => void;
 }
 
-export function RoomPreview({ room, onClose }: RoomPreviewProps) {
+export function RoomPreview({ room, onClose, onDeleted }: RoomPreviewProps) {
   const coverUrl = room.coverUrl?.trim() || null;
+  const [isHost] = useState(() => hasHostToken(room.id));
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleDelete() {
+    const token = getHostToken(room.id);
+    if (!token) {
+      setError("이 기기에서 방장 토큰을 찾을 수 없습니다.");
+      setConfirming(false);
+      return;
+    }
+    setDeleting(true);
+    setError(null);
+    try {
+      await deleteRoomRequest(room.id, token);
+      onDeleted?.(room.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "방 삭제에 실패했습니다.");
+      setDeleting(false);
+      setConfirming(false);
+    }
+  }
 
   return (
     <aside
@@ -53,13 +83,50 @@ export function RoomPreview({ room, onClose }: RoomPreviewProps) {
           </span>
         </div>
 
-        <Link
-          href={`/room/${room.id}`}
-          scroll={false}
-          className="room-preview__enter"
-        >
-          방 입장하기
-        </Link>
+        {error ? <p className="room-preview__error">{error}</p> : null}
+
+        <div className="room-preview__actions">
+          <Link
+            href={`/room/${room.id}`}
+            scroll={false}
+            className="room-preview__enter"
+          >
+            방 입장하기
+          </Link>
+          {isHost ? (
+            confirming ? (
+              <div className="room-preview__confirm">
+                <p>정말 삭제할까요? 되돌릴 수 없습니다.</p>
+                <button
+                  type="button"
+                  className="room-preview__delete room-preview__delete--danger"
+                  onClick={() => {
+                    void handleDelete();
+                  }}
+                  disabled={deleting}
+                >
+                  {deleting ? "삭제 중…" : "삭제 확정"}
+                </button>
+                <button
+                  type="button"
+                  className="room-preview__delete-cancel"
+                  onClick={() => setConfirming(false)}
+                  disabled={deleting}
+                >
+                  취소
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="room-preview__delete"
+                onClick={() => setConfirming(true)}
+              >
+                방 삭제
+              </button>
+            )
+          ) : null}
+        </div>
       </div>
     </aside>
   );

@@ -1,6 +1,18 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useState } from "react";
+import {
+  mergeRoomLists,
+  readMapViewSession,
+  writeMapViewSession,
+} from "@/lib/map/view-session";
+import {
+  clearHostToken,
+  deleteRoomRequest,
+  getHostToken,
+  hasHostToken,
+} from "@/lib/rooms/client";
 import type { Room } from "@/lib/rooms/types";
 
 interface RoomHeaderProps {
@@ -17,10 +29,45 @@ export function RoomHeader({
   transport,
 }: RoomHeaderProps) {
   const router = useRouter();
+  const [isHost] = useState(() => hasHostToken(room.id));
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   function handleLeave() {
     // Soft App Router nav — no full document reload / beforeunload prompt.
     router.push("/", { scroll: false });
+  }
+
+  async function handleDelete() {
+    const token = getHostToken(room.id);
+    if (!token) {
+      setError("이 기기에서 방장 토큰을 찾을 수 없습니다.");
+      setConfirming(false);
+      return;
+    }
+    setDeleting(true);
+    setError(null);
+    try {
+      await deleteRoomRequest(room.id, token);
+      clearHostToken(room.id);
+      const session = readMapViewSession();
+      if (session) {
+        writeMapViewSession({
+          ...session,
+          rooms: mergeRoomLists(
+            session.rooms.filter((item) => item.id !== room.id),
+            undefined,
+          ),
+          selectedId: null,
+        });
+      }
+      router.push("/", { scroll: false });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "방 삭제에 실패했습니다.");
+      setDeleting(false);
+      setConfirming(false);
+    }
   }
 
   return (
@@ -41,10 +88,46 @@ export function RoomHeader({
             </>
           ) : null}
         </p>
+        {error ? <p className="room-header__error">{error}</p> : null}
       </div>
 
       <div className="room-header__actions">
         <span className="room-header__you">you · {nickname}</span>
+        {isHost ? (
+          confirming ? (
+            <div className="room-header__confirm">
+              <p className="room-header__confirm-text">
+                정말 삭제할까요? 되돌릴 수 없습니다.
+              </p>
+              <button
+                type="button"
+                className="room-header__delete room-header__delete--danger"
+                onClick={() => {
+                  void handleDelete();
+                }}
+                disabled={deleting}
+              >
+                {deleting ? "삭제 중…" : "삭제 확정"}
+              </button>
+              <button
+                type="button"
+                className="room-header__leave"
+                onClick={() => setConfirming(false)}
+                disabled={deleting}
+              >
+                취소
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="room-header__delete"
+              onClick={() => setConfirming(true)}
+            >
+              방 삭제
+            </button>
+          )
+        ) : null}
         <button
           type="button"
           className="room-header__leave"

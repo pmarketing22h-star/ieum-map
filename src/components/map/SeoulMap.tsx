@@ -143,6 +143,20 @@ function SeoulMapClient({
     setSelectedId(room.id);
   }
 
+  function handleDeleted(roomId: string) {
+    setRooms((prev) => {
+      const next = prev.filter((room) => room.id !== roomId);
+      writeMapViewSession({
+        view,
+        rooms: next,
+        selectedId: null,
+      });
+      return next;
+    });
+    setSelectedId(null);
+    showBanner("방이 삭제되었습니다.");
+  }
+
   function handleViewChange(next: MapView) {
     setView(next);
     // Sync write so a fast enter-room click cannot race the effect.
@@ -232,7 +246,11 @@ function SeoulMapClient({
       </div>
 
       {!createOpen && selected ? (
-        <RoomPreview room={selected} onClose={() => setSelectedId(null)} />
+        <RoomPreview
+          room={selected}
+          onClose={() => setSelectedId(null)}
+          onDeleted={handleDeleted}
+        />
       ) : null}
 
       <CreateRoomShell

@@ -1,3 +1,4 @@
+import { clearHostToken, saveHostToken } from "./host-token";
 import type { CreateRoomInput, Room } from "./types";
 
 export async function fetchRooms(): Promise<Room[]> {
@@ -13,11 +14,43 @@ export async function postRoom(input: CreateRoomInput): Promise<Room> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
-  const data = (await res.json()) as { room?: Room; error?: string };
+  const data = (await res.json()) as {
+    room?: Room;
+    hostToken?: string;
+    error?: string;
+  };
   if (!res.ok || !data.room) {
     throw new Error(data.error ?? "방 만들기에 실패했습니다.");
+  }
+  if (typeof data.hostToken === "string" && data.hostToken) {
+    saveHostToken(data.room.id, data.hostToken);
   }
   return data.room;
 }
 
+export async function deleteRoomRequest(
+  roomId: string,
+  hostToken: string,
+): Promise<void> {
+  const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}`, {
+    method: "DELETE",
+    headers: {
+      "Content-Type": "application/json",
+      "x-host-token": hostToken,
+    },
+    body: JSON.stringify({ hostToken }),
+  });
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) {
+    throw new Error(data.error ?? "방 삭제에 실패했습니다.");
+  }
+  clearHostToken(roomId);
+}
+
 export { getOrCreateNickname as getGuestNickname } from "@/lib/guest/identity";
+export {
+  clearHostToken,
+  getHostToken,
+  hasHostToken,
+  saveHostToken,
+} from "./host-token";

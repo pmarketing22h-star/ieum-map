@@ -52,10 +52,15 @@ export interface CreateRoomInput {
   coverUrl?: string | null;
 }
 
+/** Why create omitted a host token (delete UI stays hidden until schema is ready). */
+export type HostTokenOmitReason = "missing_host_token_hash_column";
+
 /** Create returns plaintext host token once; never again on GET. */
 export interface CreateRoomResult {
   room: Room;
   hostToken: string;
+  /** Set when hostToken is empty because Preview DB lacks migration 005. */
+  hostTokenOmitReason?: HostTokenOmitReason;
 }
 
 export type DeleteRoomFailureReason =

@@ -11,9 +11,9 @@ import {
   clearHostToken,
   deleteRoomRequest,
   getHostToken,
-  hasHostToken,
 } from "@/lib/rooms/client";
 import type { Room } from "@/lib/rooms/types";
+import { useIsRoomHost } from "@/lib/rooms/use-is-room-host";
 
 interface RoomHeaderProps {
   room: Room;
@@ -29,7 +29,7 @@ export function RoomHeader({
   transport,
 }: RoomHeaderProps) {
   const router = useRouter();
-  const [isHost] = useState(() => hasHostToken(room.id));
+  const isHost = useIsRoomHost(room.id);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);

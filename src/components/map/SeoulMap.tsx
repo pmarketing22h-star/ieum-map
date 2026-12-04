@@ -67,6 +67,10 @@ function SeoulMapClient({
     () => boot?.view ?? DEFAULT_MAP_VIEW,
   );
   const [createOpen, setCreateOpen] = useState(false);
+  /** Room ids created in this tab — host-token UI hint (not authorization). */
+  const [createdHostIds, setCreatedHostIds] = useState<Record<string, true>>(
+    {},
+  );
   const [draftPick, setDraftPick] = useState<MapPick | null>(null);
   const [userLocation, setUserLocation] = useState<MapPick | null>(null);
   const [searchHighlight, setSearchHighlight] = useState<
@@ -138,6 +142,7 @@ function SeoulMapClient({
       if (prev.some((item) => item.id === room.id)) return prev;
       return [...prev, room];
     });
+    setCreatedHostIds((prev) => ({ ...prev, [room.id]: true }));
     setCreateOpen(false);
     setDraftPick(null);
     setSelectedId(room.id);
@@ -151,6 +156,12 @@ function SeoulMapClient({
         rooms: next,
         selectedId: null,
       });
+      return next;
+    });
+    setCreatedHostIds((prev) => {
+      if (!prev[roomId]) return prev;
+      const next = { ...prev };
+      delete next[roomId];
       return next;
     });
     setSelectedId(null);
@@ -247,7 +258,9 @@ function SeoulMapClient({
 
       {!createOpen && selected ? (
         <RoomPreview
+          key={selected.id}
           room={selected}
+          assumeHost={Boolean(createdHostIds[selected.id])}
           onClose={() => setSelectedId(null)}
           onDeleted={handleDeleted}
         />

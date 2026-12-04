@@ -1,26 +1,40 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   deleteRoomRequest,
   getHostToken,
-  hasHostToken,
 } from "@/lib/rooms/client";
 import type { Room } from "@/lib/rooms/types";
+import { useIsRoomHost } from "@/lib/rooms/use-is-room-host";
 
 interface RoomPreviewProps {
   room: Room;
   onClose: () => void;
   onDeleted?: (roomId: string) => void;
+  /** Same-tab creator hint when localStorage read would otherwise lag. */
+  assumeHost?: boolean;
 }
 
-export function RoomPreview({ room, onClose, onDeleted }: RoomPreviewProps) {
+export function RoomPreview({
+  room,
+  onClose,
+  onDeleted,
+  assumeHost = false,
+}: RoomPreviewProps) {
   const coverUrl = room.coverUrl?.trim() || null;
-  const [isHost] = useState(() => hasHostToken(room.id));
+  const isHost = useIsRoomHost(room.id, assumeHost);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Reset confirm UI when switching pins without unmounting the preview shell.
+  useEffect(() => {
+    setConfirming(false);
+    setDeleting(false);
+    setError(null);
+  }, [room.id]);
 
   async function handleDelete() {
     const token = getHostToken(room.id);

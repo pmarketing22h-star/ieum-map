@@ -24,6 +24,12 @@ export async function postRoom(input: CreateRoomInput): Promise<Room> {
   }
   if (typeof data.hostToken === "string" && data.hostToken) {
     saveHostToken(data.room.id, data.hostToken);
+  } else if (typeof window !== "undefined") {
+    // Create succeeded but no host token → delete button will never appear.
+    console.warn(
+      "[ieum-rooms] create response missing hostToken; room delete UI will stay hidden",
+      data.room.id,
+    );
   }
   return data.room;
 }

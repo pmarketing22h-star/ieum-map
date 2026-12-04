@@ -57,12 +57,34 @@ async function main() {
     createRoom: async () => {
       throw new Error("primary down");
     },
+    deleteRoom: async () => {
+      throw new Error("primary down");
+    },
   };
 
   const hybrid = new HybridRoomRepository(boom as never, mem);
   const soft = await hybrid.listRooms();
   assert.ok(soft.length > 0, "hybrid falls back without throwing");
   assert.strictEqual(await hybrid.getRoom("no-such-room"), null);
+
+  let createRethrewPrimary = false;
+  try {
+    await hybrid.createRoom({
+      name: "x",
+      topic: "y",
+      category: "자유 주제",
+      intro: "z",
+      lat: 1,
+      lng: 2,
+    });
+  } catch (error) {
+    createRethrewPrimary = true;
+    assert.match(String((error as Error).message), /primary down/);
+  }
+  assert.ok(
+    createRethrewPrimary,
+    "hybrid create must rethrow primary when Memory fallback refuses",
+  );
 
   const hybridEmpty = new HybridRoomRepository(boom as never, boom as never);
   assert.deepStrictEqual(await hybridEmpty.listRooms(), []);

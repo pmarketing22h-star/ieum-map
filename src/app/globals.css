@@ -557,12 +557,21 @@ button {
   font-weight: 750;
 }
 
+.room-preview__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-top: 1.1rem;
+}
+
 .room-preview__enter {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-top: 1.1rem;
+  width: 100%;
   padding: 0.85rem 1rem;
+  border: 0;
+  cursor: pointer;
   background: linear-gradient(90deg, var(--ieum-wave-deep), var(--ieum-mint));
   color: white;
   font-family: var(--font-display), sans-serif;
@@ -571,9 +580,56 @@ button {
   transition: filter 160ms ease, transform 160ms ease;
 }
 
-.room-preview__enter:hover {
+.room-preview__enter:hover:not(:disabled) {
   filter: brightness(1.05);
   transform: translateY(-1px);
+}
+
+.room-preview__enter:disabled {
+  cursor: progress;
+  opacity: 0.85;
+}
+
+.room-preview__delete {
+  padding: 0.7rem 0.9rem;
+  border: 1px solid color-mix(in srgb, #b42318 50%, transparent);
+  background: white;
+  color: #b42318;
+  cursor: pointer;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 750;
+}
+
+.room-preview__delete--danger,
+.room-preview__delete:hover {
+  background: #b42318;
+  color: white;
+}
+
+.room-preview__delete-cancel {
+  padding: 0.55rem 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--ieum-ink) 14%, transparent);
+  background: white;
+  cursor: pointer;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 650;
+}
+
+.room-preview__confirm {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.room-preview__confirm p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #b42318;
+}
+
+.room-preview__error {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  color: #b42318;
 }
 
 /* —— Create panel (map stays visible) —— */
@@ -972,6 +1028,45 @@ button {
 
 .room-header__leave:hover {
   background: var(--ieum-wave-deep);
+}
+
+.room-header__delete {
+  padding: 0.65rem 0.9rem;
+  border: 1px solid color-mix(in srgb, #b42318 55%, transparent);
+  cursor: pointer;
+  background: white;
+  color: #b42318;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 750;
+  transition: background 160ms ease, color 160ms ease;
+}
+
+.room-header__delete:hover,
+.room-header__delete--danger {
+  background: #b42318;
+  color: white;
+}
+
+.room-header__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  justify-content: flex-end;
+}
+
+.room-header__confirm-text {
+  margin: 0;
+  width: 100%;
+  text-align: right;
+  font-size: 0.78rem;
+  color: #b42318;
+}
+
+.room-header__error {
+  margin: 0.4rem 0 0;
+  font-size: 0.8rem;
+  color: #b42318;
 }
 
 .room-experience__stage {

@@ -52,6 +52,8 @@ export function createSseRoomChannel(
       if (!messages.some((item) => item.id === event.message.id)) {
         messages = [...messages, event.message].slice(-40);
       }
+    } else if (event.type === "room_closed") {
+      // Handled by RoomExperience — leave peer state as-is until disconnect.
     }
   }
 

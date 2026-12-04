@@ -147,14 +147,26 @@ function SeoulMapClient({
     setDraftPick(null);
   }
 
-  function handleCreated(room: Room, isHost: boolean) {
+  function handleCreated(
+    room: Room,
+    isHost: boolean,
+    meta?: { hostDeleteSetupRequired: boolean; hostDeleteSetupHint: string | null },
+  ) {
     setRooms((prev) => {
       if (prev.some((item) => item.id === room.id)) return prev;
       return [...prev, room];
     });
     // Only mark host when plaintext token was stored — avoids fake delete UI.
+    // Display is client-token only; server DELETE auth is separate.
     if (isHost) {
       setCreatedHostIds((prev) => ({ ...prev, [room.id]: true }));
+    } else if (meta?.hostDeleteSetupRequired) {
+      // Legacy create (Preview missing 005): no hostToken → no 「방 삭제」.
+      showBanner(
+        meta.hostDeleteSetupHint ??
+          "방 삭제가 비활성입니다. Preview DB에 005_room_host_token.sql 적용 후 새 방을 만들어 주세요.",
+        10000,
+      );
     }
     setCreateOpen(false);
     setDraftPick(null);

@@ -57,6 +57,10 @@ async function main() {
       message: "random failure mentioning host_token_hash without column code",
     }),
   );
+  const { HOST_DELETE_SCHEMA_HINT } = await import(
+    "../src/lib/rooms/host-token-schema"
+  );
+  assert.ok(HOST_DELETE_SCHEMA_HINT.includes("005_room_host_token.sql"));
 
   // --- token helpers ---
   const token = generateHostToken();
@@ -92,6 +96,7 @@ async function main() {
   });
 
   assert.ok(created.hostToken);
+  assert.equal(created.hostTokenOmitReason, undefined);
   assert.ok(!("hostToken" in created.room));
   assert.ok(!("hostTokenHash" in created.room));
 

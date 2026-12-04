@@ -53,7 +53,17 @@ export class HybridRoomRepository implements RoomRepository {
       return await this.primary.createRoom(input);
     } catch (error) {
       console.error("Primary createRoom failed; using fallback", error);
-      return this.secondary.createRoom(input);
+      try {
+        return await this.secondary.createRoom(input);
+      } catch (fallbackError) {
+        // On Vercel, Memory secondary always refuses create — surface the
+        // primary (Supabase) failure so Preview logs/API are diagnosable.
+        console.error(
+          "Fallback createRoom failed; rethrowing primary error",
+          fallbackError,
+        );
+        throw error;
+      }
     }
   }
 

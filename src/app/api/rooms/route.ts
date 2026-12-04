@@ -24,9 +24,21 @@ export async function POST(request: Request) {
     }
     const { room, hostToken } = await createRoom(parsed);
     // hostToken only on create — never included in Room or subsequent GETs.
-    return NextResponse.json({ room, hostToken }, { status: 201 });
+    // Empty string when Preview DB lacks host_token_hash (legacy create).
+    return NextResponse.json(
+      { room, ...(hostToken ? { hostToken } : {}) },
+      { status: 201 },
+    );
   } catch (error) {
     console.error(error);
+    const detail = error instanceof Error ? error.message : "";
+    // Keep generic default; surface known setup failures without leaking secrets.
+    if (
+      detail.includes("Supabase 연결이 필요합니다") ||
+      detail.includes("host_token_hash")
+    ) {
+      return NextResponse.json({ error: detail }, { status: 503 });
+    }
     return NextResponse.json(
       { error: "방을 만들지 못했습니다." },
       { status: 500 },

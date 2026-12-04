@@ -8,6 +8,7 @@ import {
   hashHostToken,
   verifyHostToken,
 } from "./host-token-crypto";
+import { isMissingHostTokenHashColumnError } from "./host-token-schema";
 import type {
   CreateRoomInput,
   CreateRoomResult,
@@ -19,6 +20,7 @@ import type {
 import { toPublicRoom } from "./types";
 
 export { hasSupabaseEnv };
+export { isMissingHostTokenHashColumnError } from "./host-token-schema";
 
 /** Public columns only — never select host_token_hash for list/get. */
 const PUBLIC_ROOM_COLUMNS =
@@ -54,6 +56,30 @@ function rowToRoom(row: RoomRow): Room {
   });
 }
 
+function buildCreatePayload(
+  input: CreateRoomInput,
+  hostTokenHash: string | null,
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    name: input.name.trim(),
+    topic: input.topic.trim(),
+    category: input.category,
+    intro: input.intro.trim(),
+    lat: input.lat,
+    lng: input.lng,
+    created_by_nickname:
+      (input.createdByNickname ?? "게스트").trim() || "게스트",
+    occupant_count: 1,
+  };
+  if (hostTokenHash) {
+    payload.host_token_hash = hostTokenHash;
+  }
+  if (input.coverUrl) {
+    payload.cover_url = input.coverUrl;
+  }
+  return payload;
+}
+
 export class SupabaseRoomRepository implements RoomRepository {
   async listRooms(): Promise<Room[]> {
     const { data, error } = await getSupabaseAnonClient()
@@ -77,31 +103,43 @@ export class SupabaseRoomRepository implements RoomRepository {
   async createRoom(input: CreateRoomInput): Promise<CreateRoomResult> {
     const hostToken = generateHostToken();
     const hostTokenHash = hashHostToken(hostToken);
-    const payload: Record<string, unknown> = {
-      name: input.name.trim(),
-      topic: input.topic.trim(),
-      category: input.category,
-      intro: input.intro.trim(),
-      lat: input.lat,
-      lng: input.lng,
-      created_by_nickname:
-        (input.createdByNickname ?? "게스트").trim() || "게스트",
-      occupant_count: 1,
-      host_token_hash: hostTokenHash,
-    };
-    if (input.coverUrl) {
-      payload.cover_url = input.coverUrl;
-    }
-    // Insert may return host_token_hash if select("*"); use public columns only.
-    const { data, error } = await getSupabaseAnonClient()
+    const client = getSupabaseAnonClient();
+
+    // Prefer issuing a host token. If Preview DB lacks migration 005, retry
+    // without the column so room create keeps working (delete needs SQL).
+    const withHash = await client
       .from("rooms")
-      .insert(payload)
+      .insert(buildCreatePayload(input, hostTokenHash))
       .select(PUBLIC_ROOM_COLUMNS)
       .single();
-    if (error) throw error;
+
+    if (!withHash.error) {
+      return {
+        room: rowToRoom(withHash.data as RoomRow),
+        hostToken,
+      };
+    }
+
+    if (!isMissingHostTokenHashColumnError(withHash.error)) {
+      throw withHash.error;
+    }
+
+    console.error(
+      "[ieum-rooms] host_token_hash column missing; creating room without host token. Apply supabase/migrations/005_room_host_token.sql on this Supabase project to enable host delete.",
+      withHash.error,
+    );
+
+    const legacy = await client
+      .from("rooms")
+      .insert(buildCreatePayload(input, null))
+      .select(PUBLIC_ROOM_COLUMNS)
+      .single();
+    if (legacy.error) throw legacy.error;
+
     return {
-      room: rowToRoom(data as RoomRow),
-      hostToken,
+      room: rowToRoom(legacy.data as RoomRow),
+      // No hash stored → delete cannot verify; omit plaintext token.
+      hostToken: "",
     };
   }
 

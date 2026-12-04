@@ -19,6 +19,9 @@ async function main() {
   const { MemoryRoomRepository } = await import(
     "../src/lib/rooms/memory-repository"
   );
+  const { isMissingHostTokenHashColumnError } = await import(
+    "../src/lib/rooms/host-token-schema"
+  );
   const {
     generateHostToken,
     hashHostToken,
@@ -28,6 +31,32 @@ async function main() {
     "../src/lib/rooms/cover-url"
   );
   const { toPublicRoom } = await import("../src/lib/rooms/types");
+
+  // --- missing host_token_hash column detector (Preview schema lag) ---
+  assert.ok(
+    isMissingHostTokenHashColumnError({
+      code: "PGRST204",
+      message:
+        "Could not find the 'host_token_hash' column of 'rooms' in the schema cache",
+    }),
+  );
+  assert.ok(
+    isMissingHostTokenHashColumnError({
+      code: "42703",
+      message: 'column "host_token_hash" of relation "rooms" does not exist',
+    }),
+  );
+  assert.ok(
+    !isMissingHostTokenHashColumnError({
+      code: "42501",
+      message: "permission denied for table rooms",
+    }),
+  );
+  assert.ok(
+    !isMissingHostTokenHashColumnError({
+      message: "random failure mentioning host_token_hash without column code",
+    }),
+  );
 
   // --- token helpers ---
   const token = generateHostToken();

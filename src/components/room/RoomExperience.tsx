@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import {
   peekNickname,
   readGuestIdentity,
+  saveGuestIdentity,
   type GuestIdentity,
 } from "@/lib/guest/identity";
 import {
@@ -26,22 +27,43 @@ interface RoomExperienceProps {
   room: Room;
 }
 
+/**
+ * Prefer an existing full identity; if create already stored a nickname but no
+ * avatar yet, complete with the default avatar so the first enter shows the
+ * room screen instead of a JoinGate "reload".
+ */
+function bootstrapIdentity(): {
+  identity: GuestIdentity | null;
+  nicknameHint: string;
+} {
+  if (typeof window === "undefined") {
+    return { identity: null, nicknameHint: "" };
+  }
+  const existing = readGuestIdentity();
+  if (existing) {
+    return { identity: existing, nicknameHint: existing.nickname };
+  }
+  const nick = peekNickname();
+  if (nick) {
+    return {
+      identity: saveGuestIdentity(nick, "mint"),
+      nicknameHint: nick,
+    };
+  }
+  return { identity: null, nicknameHint: "" };
+}
+
 export function RoomExperience({ room }: RoomExperienceProps) {
   const router = useRouter();
-  const [ready, setReady] = useState(false);
-  const [identity, setIdentity] = useState<GuestIdentity | null>(null);
-  const [nicknameHint, setNicknameHint] = useState("");
+  const [boot] = useState(() => bootstrapIdentity());
+  const [identity, setIdentity] = useState<GuestIdentity | null>(
+    () => boot.identity,
+  );
+  const [nicknameHint] = useState(() => boot.nicknameHint);
   const [channel, setChannel] = useState<RoomSyncChannel | null>(null);
   const [spawn, setSpawn] = useState<LocalPose | null>(null);
   const [occupancy, setOccupancy] = useState(1);
   const [closedNotice, setClosedNotice] = useState(false);
-
-  useEffect(() => {
-    const existing = readGuestIdentity();
-    setIdentity(existing);
-    setNicknameHint(existing?.nickname || peekNickname());
-    setReady(true);
-  }, []);
 
   useEffect(() => {
     if (!identity) {
@@ -91,19 +113,6 @@ export function RoomExperience({ room }: RoomExperienceProps) {
             <p className="join-gate__eyebrow">ROOM CLOSED</p>
             <h1 className="join-gate__title">방이 삭제되었습니다</h1>
             <p className="join-gate__copy">맵으로 돌아가는 중…</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (!ready) {
-    return (
-      <div className="room-experience room-experience--gate">
-        <div className="join-gate">
-          <div className="join-gate__panel">
-            <p className="join-gate__eyebrow">LOADING…</p>
-            <h1 className="join-gate__title">{room.name}</h1>
           </div>
         </div>
       </div>

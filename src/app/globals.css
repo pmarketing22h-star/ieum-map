@@ -568,7 +568,10 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 100%;
   padding: 0.85rem 1rem;
+  border: 0;
+  cursor: pointer;
   background: linear-gradient(90deg, var(--ieum-wave-deep), var(--ieum-mint));
   color: white;
   font-family: var(--font-display), sans-serif;
@@ -577,9 +580,14 @@ button {
   transition: filter 160ms ease, transform 160ms ease;
 }
 
-.room-preview__enter:hover {
+.room-preview__enter:hover:not(:disabled) {
   filter: brightness(1.05);
   transform: translateY(-1px);
+}
+
+.room-preview__enter:disabled {
+  cursor: progress;
+  opacity: 0.85;
 }
 
 .room-preview__delete {

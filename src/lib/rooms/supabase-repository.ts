@@ -105,19 +105,54 @@ export class SupabaseRoomRepository implements RoomRepository {
     const hostTokenHash = hashHostToken(hostToken);
     const client = getSupabaseAnonClient();
 
+    async function insertReturning(
+      hash: string | null,
+    ): Promise<{ room: Room; error?: undefined } | { room?: undefined; error: unknown }> {
+      const payload = buildCreatePayload(input, hash);
+      const primary = await client
+        .from("rooms")
+        .insert(payload)
+        .select(PUBLIC_ROOM_COLUMNS)
+        .single();
+      if (!primary.error) {
+        return { room: rowToRoom(primary.data as RoomRow) };
+      }
+
+      // Schema lag: select listed cover_url before migration 004 — retry leaner.
+      const errText = [
+        (primary.error as { message?: string }).message,
+        (primary.error as { details?: string }).details,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      if (errText.includes("cover_url")) {
+        const lean = await client
+          .from("rooms")
+          .insert(payload)
+          .select(
+            "id, name, topic, category, intro, lat, lng, created_at, created_by_nickname, occupant_count",
+          )
+          .single();
+        if (!lean.error) {
+          return {
+            room: rowToRoom({
+              ...(lean.data as RoomRow),
+              cover_url: null,
+            }),
+          };
+        }
+        return { error: lean.error };
+      }
+
+      return { error: primary.error };
+    }
+
     // Prefer issuing a host token. If Preview DB lacks migration 005, retry
     // without the column so room create keeps working (delete needs SQL).
-    const withHash = await client
-      .from("rooms")
-      .insert(buildCreatePayload(input, hostTokenHash))
-      .select(PUBLIC_ROOM_COLUMNS)
-      .single();
-
-    if (!withHash.error) {
-      return {
-        room: rowToRoom(withHash.data as RoomRow),
-        hostToken,
-      };
+    const withHash = await insertReturning(hostTokenHash);
+    if (withHash.room) {
+      return { room: withHash.room, hostToken };
     }
 
     if (!isMissingHostTokenHashColumnError(withHash.error)) {
@@ -129,15 +164,11 @@ export class SupabaseRoomRepository implements RoomRepository {
       withHash.error,
     );
 
-    const legacy = await client
-      .from("rooms")
-      .insert(buildCreatePayload(input, null))
-      .select(PUBLIC_ROOM_COLUMNS)
-      .single();
-    if (legacy.error) throw legacy.error;
+    const legacy = await insertReturning(null);
+    if (!legacy.room) throw legacy.error;
 
     return {
-      room: rowToRoom(legacy.data as RoomRow),
+      room: legacy.room,
       // No hash stored → delete cannot verify; omit plaintext token.
       hostToken: "",
     };

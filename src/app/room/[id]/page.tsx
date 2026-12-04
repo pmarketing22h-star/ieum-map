@@ -1,34 +1,19 @@
-import { notFound } from "next/navigation";
-import { Suspense } from "react";
-import { RoomExperience } from "@/components/room/RoomExperience";
-import { getRoom } from "@/lib/rooms/repository";
+import { RoomPageClient } from "@/components/room/RoomPageClient";
 
 interface RoomPageProps {
   params: Promise<{ id: string }>;
 }
 
-async function RoomContent({ params }: RoomPageProps) {
-  const { id } = await params;
-  const room = await getRoom(id);
-  if (!room) notFound();
-  return <RoomExperience room={room} />;
-}
-
+/**
+ * Client-bootstrapped room route: uses enter/map session snapshot for the first
+ * paint so soft-nav from the map does not flash a full-page Suspense reload.
+ * Server getRoom is intentionally not awaited here — confirmation is via
+ * GET /api/rooms/[id] inside RoomPageClient.
+ */
 export default function RoomPage({ params }: RoomPageProps) {
   return (
     <main className="room-page">
-      <Suspense
-        fallback={
-          <div className="join-gate">
-            <div className="join-gate__panel">
-              <p className="join-gate__eyebrow">LOADING…</p>
-              <h1 className="join-gate__title">픽셀 룸</h1>
-            </div>
-          </div>
-        }
-      >
-        <RoomContent params={params} />
-      </Suspense>
+      <RoomPageClient params={params} />
     </main>
   );
 }

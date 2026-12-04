@@ -137,6 +137,16 @@ async function main() {
   });
   assert.ok(!("hostTokenHash" in stripped));
 
+  // --- enter-session snapshot (soft-nav bootstrap) ---
+  const { writeEnterRoom, readEnterRoom, clearEnterRoom } = await import(
+    "../src/lib/rooms/enter-session"
+  );
+  // jsdom-less: enter-session no-ops without window — just ensure exports resolve.
+  assert.equal(typeof writeEnterRoom, "function");
+  assert.equal(typeof readEnterRoom, "function");
+  assert.equal(typeof clearEnterRoom, "function");
+  assert.equal(readEnterRoom("no-window"), null);
+
   process.chdir(prevCwd);
   await fs.rm(tmpRoot, { recursive: true, force: true });
   console.log("smoke-host-room-delete: ok");

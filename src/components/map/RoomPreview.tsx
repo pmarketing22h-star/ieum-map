@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { writeEnterRoom } from "@/lib/rooms/enter-session";
 import {
   deleteRoomRequest,
   getHostToken,
@@ -23,18 +24,34 @@ export function RoomPreview({
   onDeleted,
   assumeHost = false,
 }: RoomPreviewProps) {
+  const router = useRouter();
   const coverUrl = room.coverUrl?.trim() || null;
   const isHost = useIsRoomHost(room.id, assumeHost);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [entering, setEntering] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Reset confirm UI when switching pins without unmounting the preview shell.
   useEffect(() => {
     setConfirming(false);
     setDeleting(false);
+    setEntering(false);
     setError(null);
   }, [room.id]);
+
+  // Warm the room route while the preview is open.
+  useEffect(() => {
+    router.prefetch(`/room/${room.id}`);
+  }, [router, room.id]);
+
+  function handleEnter() {
+    if (entering) return;
+    setEntering(true);
+    // Snapshot so /room/[id] can paint the room immediately (no Suspense blank).
+    writeEnterRoom(room);
+    router.push(`/room/${room.id}`, { scroll: false });
+  }
 
   async function handleDelete() {
     const token = getHostToken(room.id);
@@ -100,13 +117,14 @@ export function RoomPreview({
         {error ? <p className="room-preview__error">{error}</p> : null}
 
         <div className="room-preview__actions">
-          <Link
-            href={`/room/${room.id}`}
-            scroll={false}
+          <button
+            type="button"
             className="room-preview__enter"
+            onClick={handleEnter}
+            disabled={entering}
           >
-            방 입장하기
-          </Link>
+            {entering ? "입장 중…" : "방 입장하기"}
+          </button>
           {isHost ? (
             confirming ? (
               <div className="room-preview__confirm">

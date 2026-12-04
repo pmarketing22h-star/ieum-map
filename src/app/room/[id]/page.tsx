@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { RoomPageClient } from "@/components/room/RoomPageClient";
 
 interface RoomPageProps {
@@ -5,15 +6,16 @@ interface RoomPageProps {
 }
 
 /**
- * Client-bootstrapped room route: uses enter/map session snapshot for the first
- * paint so soft-nav from the map does not flash a full-page Suspense reload.
- * Server getRoom is intentionally not awaited here — confirmation is via
- * GET /api/rooms/[id] inside RoomPageClient.
+ * Soft enter: RoomPageClient paints from the enter/map snapshot as soon as
+ * params resolve. Suspense is required by Cache Components for runtime params;
+ * fallback stays empty so soft-nav does not flash a full-page "LOADING" reload.
  */
 export default function RoomPage({ params }: RoomPageProps) {
   return (
     <main className="room-page">
-      <RoomPageClient params={params} />
+      <Suspense fallback={null}>
+        <RoomPageClient params={params} />
+      </Suspense>
     </main>
   );
 }

@@ -1,10 +1,18 @@
 import { clearHostToken, hasHostToken, saveHostToken } from "./host-token";
-import type { CreateRoomInput, Room } from "./types";
+import { HOST_DELETE_SCHEMA_HINT } from "./host-token-schema";
+import type { CreateRoomInput, HostTokenOmitReason, Room } from "./types";
 
 export interface PostRoomResult {
   room: Room;
   /** True when plaintext host token was stored for this room on this device. */
   isHost: boolean;
+  /**
+   * True when the server created the room but omitted hostToken
+   * (typically Preview DB missing migration 005). Delete button stays hidden.
+   */
+  hostDeleteSetupRequired: boolean;
+  /** User-facing setup hint when hostDeleteSetupRequired. */
+  hostDeleteSetupHint: string | null;
 }
 
 function isRetryableCreateStatus(status: number): boolean {
@@ -18,6 +26,9 @@ async function postRoomOnce(input: CreateRoomInput): Promise<{
   status: number;
   room?: Room;
   hostToken?: string;
+  hostDeleteIssued?: boolean;
+  hostDeleteReason?: HostTokenOmitReason;
+  hostDeleteHint?: string;
   error?: string;
   retryable: boolean;
 }> {
@@ -35,6 +46,11 @@ async function postRoomOnce(input: CreateRoomInput): Promise<{
   const data = (await res.json().catch(() => ({}))) as {
     room?: Room;
     hostToken?: string;
+    hostDelete?: {
+      issued?: boolean;
+      reason?: HostTokenOmitReason;
+      hint?: string;
+    };
     error?: string;
   };
 
@@ -52,6 +68,9 @@ async function postRoomOnce(input: CreateRoomInput): Promise<{
     status: res.status,
     room: data.room,
     hostToken: data.hostToken,
+    hostDeleteIssued: data.hostDelete?.issued,
+    hostDeleteReason: data.hostDelete?.reason,
+    hostDeleteHint: data.hostDelete?.hint,
     retryable: false,
   };
 }
@@ -83,12 +102,25 @@ export async function postRoom(input: CreateRoomInput): Promise<PostRoomResult> 
     console.warn(
       "[ieum-rooms] create response missing hostToken; room delete UI will stay hidden",
       result.room.id,
+      result.hostDeleteReason ?? "unknown",
     );
   }
 
+  const isHost = hasHostToken(result.room.id);
+  // Prefer explicit server flag; fall back when older deploy omitted hostDelete.
+  const hostDeleteSetupRequired =
+    !isHost &&
+    (result.hostDeleteIssued === false ||
+      !result.hostToken ||
+      result.hostDeleteReason === "missing_host_token_hash_column");
+
   return {
     room: result.room,
-    isHost: hasHostToken(result.room.id),
+    isHost,
+    hostDeleteSetupRequired,
+    hostDeleteSetupHint: hostDeleteSetupRequired
+      ? result.hostDeleteHint?.trim() || HOST_DELETE_SCHEMA_HINT
+      : null,
   };
 }
 

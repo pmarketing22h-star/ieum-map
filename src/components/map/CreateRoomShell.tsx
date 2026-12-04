@@ -20,7 +20,11 @@ interface CreateRoomShellProps {
   open: boolean;
   draftPick: MapPick | null;
   onClose: () => void;
-  onCreated: (room: Room, isHost: boolean) => void;
+  onCreated: (
+    room: Room,
+    isHost: boolean,
+    meta?: { hostDeleteSetupRequired: boolean; hostDeleteSetupHint: string | null },
+  ) => void;
 }
 
 export function CreateRoomShell({
@@ -136,17 +140,21 @@ export function CreateRoomShell({
         coverUrl = await uploadRoomCoverDraft(coverBlob, coverMime);
       }
 
-      const { room, isHost } = await postRoom({
-        name,
-        topic,
-        category,
-        intro,
-        lat: draftPick.lat,
-        lng: draftPick.lng,
-        createdByNickname: getGuestNickname(),
-        coverUrl,
+      const { room, isHost, hostDeleteSetupRequired, hostDeleteSetupHint } =
+        await postRoom({
+          name,
+          topic,
+          category,
+          intro,
+          lat: draftPick.lat,
+          lng: draftPick.lng,
+          createdByNickname: getGuestNickname(),
+          coverUrl,
+        });
+      onCreated(room, isHost, {
+        hostDeleteSetupRequired,
+        hostDeleteSetupHint,
       });
-      onCreated(room, isHost);
     } catch (err) {
       setError(err instanceof Error ? err.message : "방 만들기에 실패했습니다.");
       setSubmitting(false);

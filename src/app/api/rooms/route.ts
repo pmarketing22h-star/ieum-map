@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { HOST_DELETE_SCHEMA_HINT } from "@/lib/rooms/host-token-schema";
 import { createRoom, listRooms } from "@/lib/rooms/repository";
 import { parseCreateRoomBody } from "@/lib/rooms/validate";
 
@@ -22,11 +23,22 @@ export async function POST(request: Request) {
     if ("error" in parsed) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
-    const { room, hostToken } = await createRoom(parsed);
+    const { room, hostToken, hostTokenOmitReason } = await createRoom(parsed);
     // hostToken only on create — never included in Room or subsequent GETs.
-    // Empty string when Preview DB lacks host_token_hash (legacy create).
+    // Empty when Preview DB lacks host_token_hash (legacy create) → no delete UI.
+    const issued = Boolean(hostToken);
     return NextResponse.json(
-      { room, ...(hostToken ? { hostToken } : {}) },
+      {
+        room,
+        ...(issued ? { hostToken } : {}),
+        hostDelete: issued
+          ? { issued: true as const }
+          : {
+              issued: false as const,
+              reason: hostTokenOmitReason ?? "missing_host_token_hash_column",
+              hint: HOST_DELETE_SCHEMA_HINT,
+            },
+      },
       { status: 201 },
     );
   } catch (error) {

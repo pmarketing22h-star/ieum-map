@@ -170,7 +170,9 @@ export class SupabaseRoomRepository implements RoomRepository {
     return {
       room: legacy.room,
       // No hash stored → delete cannot verify; omit plaintext token.
+      // Client must NOT assumeHost / show 「방 삭제」 without a real token.
       hostToken: "",
+      hostTokenOmitReason: "missing_host_token_hash_column",
     };
   }
 

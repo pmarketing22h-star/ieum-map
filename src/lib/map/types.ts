@@ -1,3 +1,10 @@
+export type {
+  MapFeature,
+  MapFeatureHighlight,
+  MapFeatureKind,
+} from "./features";
+export { isMapFeatureKind, STATIC_MAP_FEATURES } from "./features";
+
 export interface MapPick {
   lat: number;
   lng: number;

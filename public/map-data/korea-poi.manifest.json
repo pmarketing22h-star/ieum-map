@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "capacityHint": 500,
+  "featureCount": 158,
+  "regions": [
+    {
+      "id": "busan-ulsan-gyeongnam",
+      "url": "/map-data/korea-poi/busan-ulsan-gyeongnam.geojson",
+      "count": 22
+    },
+    {
+      "id": "daegu-gyeongbuk",
+      "url": "/map-data/korea-poi/daegu-gyeongbuk.geojson",
+      "count": 15
+    },
+    {
+      "id": "daejeon-chungcheong",
+      "url": "/map-data/korea-poi/daejeon-chungcheong.geojson",
+      "count": 13
+    },
+    {
+      "id": "gangwon",
+      "url": "/map-data/korea-poi/gangwon.geojson",
+      "count": 12
+    },
+    {
+      "id": "gwangju-jeolla",
+      "url": "/map-data/korea-poi/gwangju-jeolla.geojson",
+      "count": 15
+    },
+    {
+      "id": "gyeonggi-incheon",
+      "url": "/map-data/korea-poi/gyeonggi-incheon.geojson",
+      "count": 18
+    },
+    {
+      "id": "jeju",
+      "url": "/map-data/korea-poi/jeju.geojson",
+      "count": 13
+    },
+    {
+      "id": "seoul",
+      "url": "/map-data/korea-poi/seoul.geojson",
+      "count": 50
+    }
+  ],
+  "combinedUrl": "/map-data/korea-poi.geojson",
+  "license": "Coordinates: OpenStreetMap ODbL / Wikidata. Sprites: IEUM original canvas art.",
+  "note": "MapLibre currently loads combinedUrl; regional files enable future viewport loading."
+}

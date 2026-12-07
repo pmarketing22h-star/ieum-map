@@ -2443,13 +2443,22 @@ button {
 }
 
 .event-preview__actions {
-  margin-top: 0.75rem;
+  margin-top: 0.65rem;
+  margin-bottom: 0.15rem;
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem;
   position: relative;
   z-index: 2;
   pointer-events: auto;
+}
+
+.event-preview__intro + .event-preview__actions {
+  margin-top: 0.7rem;
+}
+
+.event-preview__actions + .event-preview__source {
+  margin-top: 0.75rem;
 }
 
 .event-preview__link {

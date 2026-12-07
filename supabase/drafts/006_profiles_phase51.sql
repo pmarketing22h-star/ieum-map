@@ -1,7 +1,9 @@
 -- =============================================================================
--- IEUM MAP Phase 5.2 — profiles draft (amended from Phase 5.1)
+-- IEUM MAP Phase 5.2 — profiles (amended from Phase 5.1 draft 006)
 -- STATUS: DRAFT ONLY — DO NOT EXECUTE until the user explicitly approves.
 -- Tracker: Phase 5.2 Member Profile & Pixel Avatar
+-- Guide (full paste + soft-complete note):
+--   store docs/ieum-map-phase52-sql-apply-guide.md
 -- =============================================================================
 -- Review notes:
 --   • Single `public.profiles` table — no duplicate profile tables.
@@ -9,6 +11,8 @@
 --   • No email / Google real-name columns. Public surface = nickname, avatar*, bio.
 --   • Interest tags / profile_interests stay in Phase 5.0 Draft A — NOT in this file
 --     (Phase 5.3). Do not mark onboarding_completed from the 5.2 app.
+--   • Applying this SQL does NOT by itself fix Google→/onboarding auto-navigate.
+--     That is gated by localStorage soft-complete (see apply guide §0).
 -- Apply order (after approval, Preview project only):
 --   1) Confirm Google Auth already working on Preview
 --   2) Run THIS file in SQL editor (Preview)

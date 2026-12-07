@@ -9,13 +9,12 @@ import {
   detectNaverClientKind,
   naverDirectionsButtonLabel,
   openNaverDirections,
+  resolveNaverDestination,
+  type NaverPlaceInput,
   type NaverRouteMode,
 } from "@/lib/map/naver-directions";
 
-interface NaverDirectionsButtonProps {
-  lat: number | null | undefined;
-  lng: number | null | undefined;
-  name?: string | null;
+interface NaverDirectionsButtonProps extends NaverPlaceInput {
   /** Default public transit per Phase 4.5. */
   mode?: NaverRouteMode;
   className?: string;
@@ -23,19 +22,36 @@ interface NaverDirectionsButtonProps {
 
 /**
  * Shared Naver directions CTA — events, landmarks, future reuse.
- * Hidden when destination coords are invalid. Never used for private rooms.
+ * Hidden when coords invalid or place text insufficient (never event-title search).
+ * Never used for private rooms.
  */
 export function NaverDirectionsButton({
   lat,
   lng,
-  name,
+  title,
+  venue,
+  address,
+  roadAddress,
+  jibunAddress,
+  district,
+  placeName,
   mode = "public",
   className,
 }: NaverDirectionsButtonProps) {
-  if (typeof lat !== "number" || typeof lng !== "number") return null;
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const resolved = resolveNaverDestination({
+    lat,
+    lng,
+    title,
+    venue,
+    address,
+    roadAddress,
+    jibunAddress,
+    district,
+    placeName,
+  });
+  if (!resolved) return null;
+  const dest = resolved;
 
-  const dest = { lat, lng, name: name ?? null };
   const urls = buildNaverDirectionsUrls(dest, mode);
   if (!urls) return null;
 
@@ -75,6 +91,7 @@ export function NaverDirectionsButton({
       onPointerDown={handlePointerDown}
       onClick={handleClick}
       aria-label={label}
+      data-naver-query-source={dest.querySource ?? undefined}
     >
       <span className="naver-directions-btn__icon" aria-hidden>
         <NaverMapGlyph />

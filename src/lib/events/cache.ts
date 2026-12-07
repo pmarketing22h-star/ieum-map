@@ -362,6 +362,9 @@ function pickEnrichment(detail: IeumEvent): Partial<IeumEvent> {
     imageLicense: detail.imageLicense ?? null,
     venue: detail.venue ?? null,
     address: detail.address ?? null,
+    roadAddress: detail.roadAddress ?? null,
+    jibunAddress: detail.jibunAddress ?? null,
+    district: detail.district ?? null,
   };
 }
 

@@ -42,7 +42,14 @@ export interface IeumEvent {
   type: EventType;
   intro: string | null;
   venue: string | null;
+  /** Combined display address when provider does not split road/jibun. */
   address: string | null;
+  /** TourAPI addr1 (road) — preferred for Naver place search. */
+  roadAddress: string | null;
+  /** TourAPI addr2 (jibun / detail) — never invent. */
+  jibunAddress: string | null;
+  /** Seoul GUNAME (구) — for PLACE+GUNAME when no street address. */
+  district: string | null;
   lat: number | null;
   lng: number | null;
   coordsValidated: boolean;

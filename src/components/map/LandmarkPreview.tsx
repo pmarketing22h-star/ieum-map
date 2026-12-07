@@ -42,7 +42,7 @@ export function LandmarkPreview({ landmark, onClose }: LandmarkPreviewProps) {
           <NaverDirectionsButton
             lat={landmark.lat}
             lng={landmark.lng}
-            name={landmark.name}
+            placeName={landmark.name}
           />
         </div>
       </div>

@@ -168,9 +168,10 @@ export function normalizeFestivalItem(
   const endAt = ymdCompactToIso(item.eventenddate);
 
   const coords = validateKoreaCoords(item.mapy, item.mapx);
-  const addr1 = (item.addr1 ?? "").trim();
-  const addr2 = (item.addr2 ?? "").trim();
-  const address = [addr1, addr2].filter(Boolean).join(" ") || null;
+  const roadAddress = (item.addr1 ?? "").trim() || null;
+  const jibunAddress = (item.addr2 ?? "").trim() || null;
+  const address =
+    [roadAddress, jibunAddress].filter(Boolean).join(" ") || null;
   const venue = (item.eventplace ?? "").trim() || null;
 
   const imageUrl =
@@ -191,6 +192,9 @@ export function normalizeFestivalItem(
     intro: stripHtml(item.overview),
     venue,
     address,
+    roadAddress,
+    jibunAddress,
+    district: null,
     lat: coords?.lat ?? null,
     lng: coords?.lng ?? null,
     coordsValidated: Boolean(coords),
@@ -341,6 +345,8 @@ export async function fetchTourFestivalDetail(
   // detailCommon2 often omits festival dates — still return enrichment fields.
   const coords = validateKoreaCoords(merged.mapy, merged.mapx);
   const hours = stripHtml(merged.playtime);
+  const roadAddress = (merged.addr1 ?? "").trim() || null;
+  const jibunAddress = (merged.addr2 ?? "").trim() || null;
   return {
     event: {
       id: `tourapi:${id}`,
@@ -349,9 +355,10 @@ export async function fetchTourFestivalDetail(
       intro: stripHtml(merged.overview),
       venue: (merged.eventplace ?? "").trim() || null,
       address:
-        [(merged.addr1 ?? "").trim(), (merged.addr2 ?? "").trim()]
-          .filter(Boolean)
-          .join(" ") || null,
+        [roadAddress, jibunAddress].filter(Boolean).join(" ") || null,
+      roadAddress,
+      jibunAddress,
+      district: null,
       lat: coords?.lat ?? null,
       lng: coords?.lng ?? null,
       coordsValidated: Boolean(coords),

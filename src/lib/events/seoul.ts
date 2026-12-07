@@ -192,8 +192,9 @@ export function normalizeSeoulRow(
   if (!coords) return null;
 
   const venue = (row.PLACE ?? "").trim() || null;
-  const guname = (row.GUNAME ?? "").trim();
-  const address = guname ? `서울 ${guname}` : "서울";
+  const district = (row.GUNAME ?? "").trim() || null;
+  // Seoul OpenAPI has no street/jibun fields — do not invent "서울 …" as address.
+  const address = null;
 
   // HMPG_ADDR = 문화포털 detail; ORG_LINK = org/ticket/homepage (often different).
   const portalUrl = sanitizeExternalHttpUrl(row.HMPG_ADDR);
@@ -217,6 +218,9 @@ export function normalizeSeoulRow(
     intro: buildIntro(row),
     venue,
     address,
+    roadAddress: null,
+    jibunAddress: null,
+    district,
     lat: coords.lat,
     lng: coords.lng,
     coordsValidated: true,

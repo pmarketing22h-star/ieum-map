@@ -188,10 +188,19 @@ export function EventPreview({ event, meta, onClose }: EventPreviewProps) {
           {typeLabel(detail.type)} · {calendarLabel(detail)}
         </p>
         <h2 className="event-preview__name">{detail.title}</h2>
-        {detail.venue || detail.address ? (
-          <p className="event-preview__place">
-            {[detail.venue, detail.address].filter(Boolean).join(" · ")}
+        {detail.venue ? (
+          <p className="event-preview__venue">장소: {detail.venue}</p>
+        ) : null}
+        {detail.address || detail.roadAddress || detail.jibunAddress ? (
+          <p className="event-preview__address">
+            주소:{" "}
+            {detail.address ||
+              [detail.roadAddress, detail.jibunAddress]
+                .filter(Boolean)
+                .join(" ")}
           </p>
+        ) : detail.district ? (
+          <p className="event-preview__address">지역: 서울 {detail.district}</p>
         ) : null}
         <p className="event-preview__period">{period}</p>
         {detail.hours ? (
@@ -218,11 +227,16 @@ export function EventPreview({ event, meta, onClose }: EventPreviewProps) {
             {orgOrTicketUrl ? (
               <ExternalEventLink href={orgOrTicketUrl}>공식·예매</ExternalEventLink>
             ) : null}
-            {/* TourAPI / Seoul only — never rooms. Hidden if coords invalid. */}
+            {/* Place fields only — never title. Hidden if dest insufficient. */}
             <NaverDirectionsButton
               lat={detail.coordsValidated ? detail.lat : null}
               lng={detail.coordsValidated ? detail.lng : null}
-              name={detail.title}
+              title={detail.title}
+              venue={detail.venue}
+              address={detail.address}
+              roadAddress={detail.roadAddress}
+              jibunAddress={detail.jibunAddress}
+              district={detail.district}
             />
           </div>
         ) : null}

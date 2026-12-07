@@ -2421,6 +2421,8 @@ button {
   color: var(--ieum-ink);
 }
 
+.event-preview__venue,
+.event-preview__address,
 .event-preview__place,
 .event-preview__period,
 .event-preview__hours,

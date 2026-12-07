@@ -2851,3 +2851,46 @@ button {
 .auth-chrome__sep {
   opacity: 0.45;
 }
+
+.auth-shell__hint {
+  margin: 0.85rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--ieum-ink) 55%, transparent);
+}
+
+.auth-google-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  width: 100%;
+  margin-top: 0.35rem;
+  padding: 0.65rem 0.9rem;
+  border: 2px solid color-mix(in srgb, var(--ieum-brown) 40%, #c4a878);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fffdf8 0%, #f6efe0 100%);
+  color: var(--ieum-brown);
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 rgba(90, 52, 32, 0.1);
+}
+
+.auth-google-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.auth-google-btn__mark {
+  display: inline-flex;
+  width: 1.35rem;
+  height: 1.35rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid color-mix(in srgb, var(--ieum-brown) 25%, transparent);
+  font-family: var(--font-display), sans-serif;
+  font-size: 0.85rem;
+  color: #1f5c3a;
+}

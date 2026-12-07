@@ -42,8 +42,8 @@ async function loadProfile(user: User | null): Promise<MemberProfileStub | null>
 }
 
 /**
- * Member Auth state. Independent from guest JoinGate / hostToken storage.
- * Does not transfer guest room ownership on login.
+ * Member Auth state (Google OAuth). Independent from guest JoinGate / hostToken.
+ * Does not transfer guest room ownership on login. Never treats email as public id.
  */
 export function useAuth(): AuthState & {
   refresh: () => Promise<void>;

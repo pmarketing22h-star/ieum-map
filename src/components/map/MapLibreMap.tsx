@@ -17,17 +17,56 @@ import {
   roomMarkerClassName,
 } from "./markerMarkup";
 
-/** Apply canvas patterns + sparse tree symbols after style + images are ready. */
+function addTreeLayer(
+  map: MapLibreMapInstance,
+  id: string,
+  sourceLayer: string,
+  iconImage: string,
+  options: {
+    minzoom: number;
+    maxzoom?: number;
+    filter?: maplibregl.FilterSpecification;
+    /** Fixed padding — denser at higher zoom via separate layers / lower values. */
+    iconPadding: number;
+    iconSize: maplibregl.ExpressionSpecification;
+  },
+) {
+  if (map.getLayer(id) || !map.getSource("openmaptiles")) return;
+  map.addLayer({
+    id,
+    type: "symbol",
+    source: "openmaptiles",
+    "source-layer": sourceLayer,
+    minzoom: options.minzoom,
+    ...(options.maxzoom != null ? { maxzoom: options.maxzoom } : {}),
+    ...(options.filter ? { filter: options.filter } : {}),
+    layout: {
+      "icon-image": iconImage,
+      "icon-size": options.iconSize,
+      "icon-allow-overlap": false,
+      "icon-ignore-placement": false,
+      "icon-padding": options.iconPadding,
+      "icon-anchor": "bottom",
+      "text-optional": true,
+    },
+    paint: {
+      "icon-opacity": 0.95,
+    },
+  });
+}
+
+/** Apply cozy daytime patterns + tree sprites after style + images are ready. */
 function applyIeumPixelWorld(map: MapLibreMapInstance) {
   registerIeumPixelImages(map);
 
   const patternLayers: Array<{ layerId: string; imageId: string }> = [
     { layerId: "water", imageId: IEUM_PIXEL_IMAGE_IDS.waterWave },
-    { layerId: "landuse_park", imageId: IEUM_PIXEL_IMAGE_IDS.parkGrass },
-    { layerId: "landcover_wood", imageId: IEUM_PIXEL_IMAGE_IDS.woodPixel },
-    // Pixel-ish building fill (still driven purely by OFM building polygons).
-    { layerId: "building", imageId: IEUM_PIXEL_IMAGE_IDS.buildingBrick },
-    { layerId: "building_roof", imageId: IEUM_PIXEL_IMAGE_IDS.buildingBrick },
+    { layerId: "landuse_residential", imageId: IEUM_PIXEL_IMAGE_IDS.grassCity },
+    { layerId: "landuse_park", imageId: IEUM_PIXEL_IMAGE_IDS.grassPark },
+    { layerId: "landcover_wood", imageId: IEUM_PIXEL_IMAGE_IDS.grassForest },
+    // Soft apartment/house fills from real OFM building polygons only.
+    { layerId: "building", imageId: IEUM_PIXEL_IMAGE_IDS.buildingWall },
+    { layerId: "building_roof", imageId: IEUM_PIXEL_IMAGE_IDS.buildingWall },
   ];
 
   for (const { layerId, imageId } of patternLayers) {
@@ -39,56 +78,47 @@ function applyIeumPixelWorld(map: MapLibreMapInstance) {
     }
   }
 
-  // Sparse mountain/park trees — OMT mountain_peak only (no mass GeoJSON).
-  if (!map.getLayer("ieum-pixel-trees") && map.getSource("openmaptiles")) {
+  // Trees from real OMT features only (park/wood centroids + peaks) — no mass GeoJSON.
+  if (!map.getLayer("ieum-trees-park") && map.getSource("openmaptiles")) {
     map.addLayer({
-      id: "ieum-pixel-trees",
+      id: "ieum-trees-park",
       type: "symbol",
       source: "openmaptiles",
-      "source-layer": "mountain_peak",
-      minzoom: 9,
-      maxzoom: 14,
+      "source-layer": "park",
+      minzoom: 10,
       layout: {
-        "icon-image": IEUM_PIXEL_IMAGE_IDS.tree,
-        "icon-size": [
-          "step",
-          ["zoom"],
-          0.55,
-          10,
-          0.7,
-          12,
-          0.85,
+        // Stable mix: ~1/3 blossom by name length (deterministic, real features only).
+        "icon-image": [
+          "case",
+          [
+            "==",
+            ["%", ["length", ["coalesce", ["get", "name"], "park"]], 3],
+            0,
+          ],
+          IEUM_PIXEL_IMAGE_IDS.treeFlower,
+          IEUM_PIXEL_IMAGE_IDS.treeDeciduous,
         ],
+        "icon-size": ["step", ["zoom"], 0.7, 12, 0.9, 14, 1.05, 16, 1.15],
         "icon-allow-overlap": false,
         "icon-ignore-placement": false,
         "icon-padding": 28,
-        "symbol-sort-key": [
-          "-",
-          0,
-          ["coalesce", ["to-number", ["get", "ele"]], 0],
-        ],
-        "text-field": [
-          "step",
-          ["zoom"],
-          "",
-          12,
-          ["coalesce", ["get", "name:ko"], ["get", "name"], ""],
-        ],
-        "text-font": ["Noto Sans Regular"],
-        "text-size": 10,
-        "text-offset": [0, 1.1],
-        "text-anchor": "top",
-        "text-optional": true,
-        "text-padding": 14,
+        "icon-anchor": "bottom",
       },
-      paint: {
-        "text-color": "#f0ebe0",
-        "text-halo-color": "#1a2433",
-        "text-halo-width": 1.2,
-        "icon-opacity": 0.92,
-      },
+      paint: { "icon-opacity": 0.95 },
     });
   }
+  addTreeLayer(map, "ieum-trees-wood", "landcover", IEUM_PIXEL_IMAGE_IDS.treeConifer, {
+    minzoom: 9,
+    filter: ["==", ["get", "class"], "wood"],
+    iconPadding: 32,
+    iconSize: ["step", ["zoom"], 0.65, 11, 0.85, 13, 1, 15, 1.1],
+  });
+  addTreeLayer(map, "ieum-trees-peak", "mountain_peak", IEUM_PIXEL_IMAGE_IDS.treeConifer, {
+    minzoom: 8,
+    maxzoom: 14,
+    iconPadding: 28,
+    iconSize: ["step", ["zoom"], 0.6, 10, 0.8, 12, 0.95],
+  });
 }
 
 export type { MapPick };

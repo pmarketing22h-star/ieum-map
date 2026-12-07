@@ -14,6 +14,7 @@ import {
   writeMapViewSession,
 } from "@/lib/map/view-session";
 import { connectRoomChannel } from "@/lib/realtime/channel";
+import { publishMapPresence } from "@/lib/realtime/map-active-channel";
 import { createSpawnPose } from "@/lib/realtime/spawn";
 import type { LocalPose, RoomSyncChannel } from "@/lib/realtime/types";
 import { clearHostToken } from "@/lib/rooms/host-token";
@@ -73,12 +74,15 @@ export function RoomExperience({ room }: RoomExperienceProps) {
     }
     const pose = createSpawnPose();
     const next = connectRoomChannel(room.id, identity, pose);
+    // Phase 3: register on map-wide active hub (real presence only).
+    const mapPresence = publishMapPresence(room.id, identity.sessionId);
     setSpawn(pose);
     setChannel(next);
     setOccupancy(1);
     const unsub = next.subscribe((event) => {
       if (event.type === "room_closed") {
         clearHostToken(room.id);
+        mapPresence.disconnect();
         const session = readMapViewSession();
         if (session) {
           const rooms = mergeRoomLists(
@@ -99,6 +103,7 @@ export function RoomExperience({ room }: RoomExperienceProps) {
     });
     return () => {
       unsub();
+      mapPresence.disconnect();
       void next.disconnect();
       setChannel(null);
       setSpawn(null);

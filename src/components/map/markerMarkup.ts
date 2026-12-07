@@ -2,14 +2,19 @@
  * Shared room-marker DOM contract for Leaflet DivIcon, Kakao CustomOverlay,
  * and MapLibre HTML Marker.
  *
- * Future mint “active” glow: add `is-active` when real presence exists.
- * Do NOT drive from mock `occupantCount` — hook only.
+ * Mint “active” glow: add `is-active` when real presence ≥ 1.
+ * Do NOT drive from mock `occupantCount`.
  */
 
 export function buildRoomMarkerInnerHtml(
   nameHtml: string,
   topicHtml: string,
+  options?: { occupantBadge?: number },
 ): string {
+  const badge =
+    typeof options?.occupantBadge === "number" && options.occupantBadge >= 1
+      ? `<span class="ieum-marker__badge" aria-label="${options.occupantBadge}명 접속 중">${options.occupantBadge > 99 ? "99+" : options.occupantBadge}</span>`
+      : "";
   return `
       <div class="ieum-marker__building">
         <div class="ieum-marker__house" aria-hidden="true">
@@ -19,6 +24,7 @@ export function buildRoomMarkerInnerHtml(
             <span class="ieum-marker__window"></span>
             <span class="ieum-marker__door"></span>
           </span>
+          ${badge}
         </div>
         <div class="ieum-marker__label">
           <strong>${nameHtml}</strong>
@@ -31,7 +37,7 @@ export function buildRoomMarkerInnerHtml(
 export function roomMarkerClassName(options?: {
   selected?: boolean;
   kakao?: boolean;
-  /** Reserved for future real presence — never set from mock occupantCount. */
+  /** Real presence ≥ 1 only — never mock occupantCount. */
   active?: boolean;
 }): string {
   const parts = ["ieum-marker"];

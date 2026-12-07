@@ -75,6 +75,8 @@ interface KakaoMapProps {
   userLocation?: MapPick | null;
   searchHighlight?: (MapPick & { label?: string }) | null;
   focusRequest?: MapFocusRequest | null;
+  /** Phase 3 real presence counts — never mock occupantCount. */
+  activeCounts?: Record<string, number>;
 }
 
 function loadKakaoSdk(appKey: string): Promise<void> {
@@ -118,6 +120,7 @@ export function KakaoMap({
   onViewChange,
   userLocation = null,
   searchHighlight = null,
+  activeCounts = {},
   focusRequest = null,
 }: KakaoMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -210,13 +213,18 @@ export function KakaoMap({
     overlaysRef.current = [];
 
     rooms.forEach((room) => {
+      const live = activeCounts[room.id] ?? 0;
+      const active = live >= 1;
       const content = document.createElement("button");
       content.type = "button";
       content.className = roomMarkerClassName({
         kakao: true,
         selected: selectedId === room.id,
+        active,
       });
-      content.innerHTML = buildRoomMarkerInnerHtml("", "");
+      content.innerHTML = buildRoomMarkerInnerHtml("", "", {
+        occupantBadge: active ? live : undefined,
+      });
       content.querySelector("strong")!.textContent = room.name;
       content.querySelector(".ieum-marker__label span")!.textContent =
         room.topic;
@@ -239,7 +247,7 @@ export function KakaoMap({
       overlay.setMap(map);
       overlaysRef.current.push(overlay);
     });
-  }, [rooms, selectedId]);
+  }, [rooms, selectedId, activeCounts]);
 
   useEffect(() => {
     if (!mapRef.current || !window.kakao) return;

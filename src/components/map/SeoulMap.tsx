@@ -13,6 +13,7 @@ import type {
   MapPick,
   PlaceSearchResult,
 } from "@/lib/map/types";
+import { useMapActiveRooms } from "@/lib/map/use-map-active-rooms";
 import {
   DEFAULT_MAP_VIEW,
   mergeRoomLists,
@@ -98,6 +99,8 @@ function SeoulMapClient({
     null,
   );
   const [geoStatus, setGeoStatus] = useState<GeoStatus>("idle");
+  const { counts: activeCounts, featureLive: activeFeatureLive } =
+    useMapActiveRooms();
   const [banner, setBanner] = useState<string | null>(null);
   const focusSeq = useRef(0);
   const bannerTimer = useRef<number | null>(null);
@@ -259,6 +262,7 @@ function SeoulMapClient({
     userLocation,
     searchHighlight,
     focusRequest,
+    activeCounts,
   };
 
   return (
@@ -274,6 +278,7 @@ function SeoulMapClient({
         geoSupported={geoSupported}
         onSearchSelect={handleSearchSelect}
         onSearchClear={handleSearchClear}
+        showActiveLegend={activeFeatureLive}
       />
 
       {createOpen ? (

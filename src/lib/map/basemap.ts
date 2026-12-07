@@ -1,14 +1,15 @@
 /**
- * Basemap config for IEUM Phase 2.1.
+ * Basemap config for IEUM Phase 2.1 / 2.2.
  *
  * Phase 2 Preview: Carto Dark Matter CDN hit "API KEY REQUIRED" — do not rewire
  * without a real account/key.
  *
  * Phase 2.1: MapLibre + OpenFreeMap (keyless, $0) + in-repo custom pixel style.
+ * Phase 2.2: warmer RPG palette, chunky roads, canvas fill-patterns / tree icons.
  * Leaflet OSM remains the hard fallback when MapLibre / tiles fail.
  */
 
-/** Repo-hosted MapLibre style (navy + mint). Sources/glyphs/sprites → OpenFreeMap. */
+/** Repo-hosted MapLibre style. Tiles/glyphs → OpenFreeMap; patterns via addImage. */
 export const IEUM_MAPLIBRE_STYLE = {
   id: "ieum-pixel",
   /** Served from /public — no paid CDN style host. */

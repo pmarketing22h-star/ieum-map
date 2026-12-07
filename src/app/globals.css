@@ -80,7 +80,8 @@ button {
 }
 
 .ieum-map-canvas--maplibre {
-  background: #071422;
+  /* Phase 2.2 warmer soft navy under WebGL canvas */
+  background: #1a2433;
 }
 
 .ieum-maplibre-marker {
@@ -95,17 +96,17 @@ button {
 
 .ieum-map-canvas--maplibre .maplibregl-ctrl-attrib {
   font-size: 10px;
-  background: color-mix(in srgb, #071422 82%, transparent);
-  color: #a8f7e8;
+  background: color-mix(in srgb, #1a2433 84%, transparent);
+  color: #f0ebe0;
 }
 
 .ieum-map-canvas--maplibre .maplibregl-ctrl-attrib a {
-  color: #5eead4;
+  color: #5ecfad;
 }
 
 .ieum-map-canvas--maplibre .maplibregl-ctrl-group {
-  background: color-mix(in srgb, #0c1d33 92%, white);
-  border: 1px solid color-mix(in srgb, #5eead4 35%, #0c1d33);
+  background: color-mix(in srgb, #2a3545 92%, white);
+  border: 1px solid color-mix(in srgb, #3dbf9a 35%, #2a3545);
   box-shadow: none;
 }
 
@@ -601,10 +602,10 @@ button {
   max-width: 11.5rem;
   padding: 0.22rem 0.45rem 0.26rem;
   line-height: 1.2;
-  /* Navy + mint accents readable on light OSM */
+  /* Navy + mint UI chip — pops over warmer 2.2 basemap & desaturated OSM buildings */
   background: color-mix(in srgb, #102532 88%, #1fbf9a);
   border: 1px solid color-mix(in srgb, #1fbf9a 40%, #102532);
-  box-shadow: 2px 2px 0 rgba(16, 37, 50, 0.18);
+  box-shadow: 2px 2px 0 rgba(26, 36, 51, 0.28);
   border-radius: 2px;
 }
 

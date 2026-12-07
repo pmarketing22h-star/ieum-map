@@ -1,9 +1,17 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { IeumEventView } from "@/lib/events/types";
 import type { MapFocusRequest, MapPick } from "@/lib/map/types";
 import type { MapView } from "@/lib/map/view-session";
 import type { Room } from "@/lib/rooms/types";
+import {
+  buildEventMarkerInnerHtml,
+  EVENT_MARKER_KAKAO_X_ANCHOR,
+  EVENT_MARKER_KAKAO_Y_ANCHOR,
+  eventMarkerClassName,
+  eventSubLabel,
+} from "./eventMarkerMarkup";
 import {
   buildRoomMarkerInnerHtml,
   ROOM_MARKER_KAKAO_X_ANCHOR,
@@ -77,6 +85,10 @@ interface KakaoMapProps {
   focusRequest?: MapFocusRequest | null;
   /** Phase 3 real presence counts — never mock occupantCount. */
   activeCounts?: Record<string, number>;
+  /** Phase 4.1 TourAPI events (filtered + thinned). */
+  events?: IeumEventView[];
+  selectedEventId?: string | null;
+  onSelectEvent?: (event: IeumEventView) => void;
 }
 
 function loadKakaoSdk(appKey: string): Promise<void> {
@@ -122,12 +134,18 @@ export function KakaoMap({
   searchHighlight = null,
   activeCounts = {},
   focusRequest = null,
+  events = [],
+  selectedEventId = null,
+  onSelectEvent,
 }: KakaoMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<KakaoMapInstance | null>(null);
   const overlaysRef = useRef<{ setMap: (map: KakaoMapInstance | null) => void }[]>(
     [],
   );
+  const eventOverlaysRef = useRef<
+    { setMap: (map: KakaoMapInstance | null) => void }[]
+  >([]);
   const draftOverlayRef = useRef<{
     setMap: (map: KakaoMapInstance | null) => void;
   } | null>(null);
@@ -138,6 +156,7 @@ export function KakaoMap({
     setMap: (map: KakaoMapInstance | null) => void;
   } | null>(null);
   const onSelectRef = useRef(onSelect);
+  const onSelectEventRef = useRef(onSelectEvent);
   const onPickRef = useRef(onPick);
   const pickModeRef = useRef(pickMode);
   const onViewChangeRef = useRef(onViewChange);
@@ -147,10 +166,11 @@ export function KakaoMap({
 
   useEffect(() => {
     onSelectRef.current = onSelect;
+    onSelectEventRef.current = onSelectEvent;
     onPickRef.current = onPick;
     pickModeRef.current = pickMode;
     onViewChangeRef.current = onViewChange;
-  }, [onSelect, onPick, pickMode, onViewChange]);
+  }, [onSelect, onSelectEvent, onPick, pickMode, onViewChange]);
 
   useEffect(() => {
     let cancelled = false;
@@ -248,6 +268,58 @@ export function KakaoMap({
       overlaysRef.current.push(overlay);
     });
   }, [rooms, selectedId, activeCounts]);
+
+  useEffect(() => {
+    if (!mapRef.current || !window.kakao) return;
+    const { maps } = window.kakao;
+    const map = mapRef.current;
+
+    eventOverlaysRef.current.forEach((overlay) => overlay.setMap(null));
+    eventOverlaysRef.current = [];
+
+    for (const eventItem of events) {
+      if (
+        eventItem.lat === null ||
+        eventItem.lng === null ||
+        !eventItem.coordsValidated
+      ) {
+        continue;
+      }
+      const selected = selectedEventId === eventItem.id;
+      const content = document.createElement("button");
+      content.type = "button";
+      content.className = eventMarkerClassName({
+        kakao: true,
+        selected,
+        calendarState: eventItem.calendarState,
+      });
+      content.innerHTML = buildEventMarkerInnerHtml("", "", eventItem);
+      content.querySelector("strong")!.textContent = eventItem.title;
+      content.querySelector(".ieum-event-marker__label span")!.textContent =
+        eventSubLabel(eventItem);
+      content.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (pickModeRef.current) {
+          onPickRef.current?.({
+            lat: eventItem.lat!,
+            lng: eventItem.lng!,
+          });
+          return;
+        }
+        onSelectEventRef.current?.(eventItem);
+      });
+
+      const overlay = new maps.CustomOverlay({
+        position: new maps.LatLng(eventItem.lat, eventItem.lng),
+        content,
+        yAnchor: EVENT_MARKER_KAKAO_Y_ANCHOR,
+        xAnchor: EVENT_MARKER_KAKAO_X_ANCHOR,
+        zIndex: selected ? 18 : 4,
+      });
+      overlay.setMap(map);
+      eventOverlaysRef.current.push(overlay);
+    }
+  }, [events, selectedEventId]);
 
   useEffect(() => {
     if (!mapRef.current || !window.kakao) return;

@@ -1,4 +1,12 @@
 import L from "leaflet";
+import type { IeumEventView } from "@/lib/events/types";
+import {
+  buildEventMarkerInnerHtml,
+  EVENT_MARKER_ICON_ANCHOR,
+  EVENT_MARKER_ICON_SIZE,
+  eventMarkerClassName,
+  eventSubLabel,
+} from "./eventMarkerMarkup";
 import {
   buildRoomMarkerInnerHtml,
   ROOM_MARKER_ICON_ANCHOR,
@@ -98,4 +106,24 @@ function escapeHtml(value: string): string {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+}
+
+export function createEventDivIcon(
+  view: IeumEventView,
+  options?: { selected?: boolean },
+): L.DivIcon {
+  return L.divIcon({
+    className: eventMarkerClassName({
+      selected: options?.selected,
+      calendarState: view.calendarState,
+    }),
+    html: buildEventMarkerInnerHtml(
+      escapeHtml(view.title),
+      escapeHtml(eventSubLabel(view)),
+      view,
+    ),
+    iconSize: EVENT_MARKER_ICON_SIZE,
+    iconAnchor: EVENT_MARKER_ICON_ANCHOR,
+    popupAnchor: [40, -36],
+  });
 }

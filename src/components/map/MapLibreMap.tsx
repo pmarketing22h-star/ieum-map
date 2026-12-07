@@ -10,9 +10,16 @@ import {
   registerIeumPixelImages,
 } from "@/lib/map/pixel-sprites";
 import { registerIeumPoiSprites } from "@/lib/map/poi-sprites";
+import type { IeumEventView } from "@/lib/events/types";
 import type { MapFocusRequest, MapPick } from "@/lib/map/types";
 import { readMapViewSession, type MapView } from "@/lib/map/view-session";
 import type { Room } from "@/lib/rooms/types";
+import {
+  buildEventMarkerInnerHtml,
+  EVENT_MARKER_ICON_ANCHOR,
+  eventMarkerClassName,
+  eventSubLabel,
+} from "./eventMarkerMarkup";
 import {
   buildRoomMarkerInnerHtml,
   ROOM_MARKER_ICON_ANCHOR,
@@ -643,11 +650,15 @@ interface MapLibreMapProps {
   focusRequest?: MapFocusRequest | null;
   /** Phase 3 real presence counts — never mock occupantCount. */
   activeCounts?: Record<string, number>;
+  /** Phase 4.1 TourAPI events (already filtered + thinned). */
+  events?: IeumEventView[];
+  selectedEventId?: string | null;
+  onSelectEvent?: (event: IeumEventView) => void;
   /** Fired once when MapLibre or its style/tiles cannot start — parent falls back to Leaflet. */
   onEngineFailure?: (reason: string) => void;
 }
 
-type OverlayKind = "room" | "draft" | "user" | "search";
+type OverlayKind = "room" | "draft" | "user" | "search" | "event";
 
 interface OverlayHandle {
   kind: OverlayKind;
@@ -721,6 +732,9 @@ export function MapLibreMap({
   searchHighlight = null,
   focusRequest = null,
   activeCounts = {},
+  events = [],
+  selectedEventId = null,
+  onSelectEvent,
   onEngineFailure,
 }: MapLibreMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -730,6 +744,7 @@ export function MapLibreMap({
   const pickModeRef = useRef(pickMode);
   const onPickRef = useRef(onPick);
   const onSelectRef = useRef(onSelect);
+  const onSelectEventRef = useRef(onSelectEvent);
   const onViewChangeRef = useRef(onViewChange);
   const onEngineFailureRef = useRef(onEngineFailure);
   const roomsRef = useRef(rooms);
@@ -740,6 +755,7 @@ export function MapLibreMap({
   pickModeRef.current = pickMode;
   onPickRef.current = onPick;
   onSelectRef.current = onSelect;
+  onSelectEventRef.current = onSelectEvent;
   onViewChangeRef.current = onViewChange;
   onEngineFailureRef.current = onEngineFailure;
   roomsRef.current = rooms;
@@ -907,6 +923,7 @@ export function MapLibreMap({
       className: string,
       html: string,
       onClick?: () => void,
+      anchor: [number, number] = ROOM_MARKER_ICON_ANCHOR,
     ) => {
       nextIds.add(key);
       const existing = overlaysRef.current.get(key);
@@ -918,6 +935,7 @@ export function MapLibreMap({
         if (existing.inner.innerHTML !== html) {
           existing.inner.innerHTML = html;
         }
+        existing.inner.style.transform = `translate(${-anchor[0]}px, ${-anchor[1]}px)`;
         existing.inner.style.cursor = onClick ? "pointer" : "default";
         existing.inner.onclick = onClick
           ? (event) => {
@@ -928,6 +946,7 @@ export function MapLibreMap({
         return;
       }
       const { root, inner } = createMarkerNodes(className, html);
+      inner.style.transform = `translate(${-anchor[0]}px, ${-anchor[1]}px)`;
       inner.style.cursor = onClick ? "pointer" : "default";
       if (onClick) {
         inner.onclick = (event) => {
@@ -967,6 +986,47 @@ export function MapLibreMap({
         handle.inner.style.opacity =
           selectedId && selectedId !== room.id ? "0.88" : "1";
         handle.element.style.zIndex = selected ? "200" : "1";
+      }
+    }
+
+    for (const eventItem of events) {
+      if (
+        eventItem.lat === null ||
+        eventItem.lng === null ||
+        !eventItem.coordsValidated
+      ) {
+        continue;
+      }
+      const selected = selectedEventId === eventItem.id;
+      upsert(
+        `event:${eventItem.id}`,
+        "event",
+        eventItem.lat,
+        eventItem.lng,
+        eventMarkerClassName({
+          selected,
+          calendarState: eventItem.calendarState,
+        }),
+        buildEventMarkerInnerHtml(
+          escapeHtml(eventItem.title),
+          escapeHtml(eventSubLabel(eventItem)),
+          eventItem,
+        ),
+        () => {
+          if (pickModeRef.current) {
+            onPickRef.current?.({
+              lat: eventItem.lat!,
+              lng: eventItem.lng!,
+            });
+            return;
+          }
+          onSelectEventRef.current?.(eventItem);
+        },
+        EVENT_MARKER_ICON_ANCHOR,
+      );
+      const handle = overlaysRef.current.get(`event:${eventItem.id}`);
+      if (handle) {
+        handle.element.style.zIndex = selected ? "180" : "40";
       }
     }
 
@@ -1035,7 +1095,16 @@ export function MapLibreMap({
         overlaysRef.current.delete(key);
       }
     }
-  }, [rooms, selectedId, draftPick, userLocation, searchHighlight, activeCounts]);
+  }, [
+    rooms,
+    selectedId,
+    draftPick,
+    userLocation,
+    searchHighlight,
+    activeCounts,
+    events,
+    selectedEventId,
+  ]);
 
   // Pan to newly selected room (skip first paint — restore camera).
   useEffect(() => {

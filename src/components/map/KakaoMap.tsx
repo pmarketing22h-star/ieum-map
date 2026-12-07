@@ -4,6 +4,12 @@ import { useEffect, useRef } from "react";
 import type { MapFocusRequest, MapPick } from "@/lib/map/types";
 import type { MapView } from "@/lib/map/view-session";
 import type { Room } from "@/lib/rooms/types";
+import {
+  buildRoomMarkerInnerHtml,
+  ROOM_MARKER_KAKAO_X_ANCHOR,
+  ROOM_MARKER_KAKAO_Y_ANCHOR,
+  roomMarkerClassName,
+} from "./markerMarkup";
 
 function zoomToKakaoLevel(zoom: number): number {
   return Math.max(1, Math.min(14, 14 - zoom));
@@ -206,18 +212,11 @@ export function KakaoMap({
     rooms.forEach((room) => {
       const content = document.createElement("button");
       content.type = "button";
-      content.className = `ieum-marker ieum-marker--kakao${
-        selectedId === room.id ? " is-selected" : ""
-      }`;
-      content.innerHTML = `
-        <div class="ieum-marker__pin">
-          <span class="ieum-marker__glyph">◆</span>
-          <div class="ieum-marker__label">
-            <strong></strong>
-            <span></span>
-          </div>
-        </div>
-      `;
+      content.className = roomMarkerClassName({
+        kakao: true,
+        selected: selectedId === room.id,
+      });
+      content.innerHTML = buildRoomMarkerInnerHtml("", "");
       content.querySelector("strong")!.textContent = room.name;
       content.querySelector(".ieum-marker__label span")!.textContent =
         room.topic;
@@ -233,8 +232,9 @@ export function KakaoMap({
       const overlay = new maps.CustomOverlay({
         position: new maps.LatLng(room.lat, room.lng),
         content,
-        yAnchor: 1,
-        xAnchor: 0.12,
+        yAnchor: ROOM_MARKER_KAKAO_Y_ANCHOR,
+        xAnchor: ROOM_MARKER_KAKAO_X_ANCHOR,
+        zIndex: selectedId === room.id ? 20 : 1,
       });
       overlay.setMap(map);
       overlaysRef.current.push(overlay);

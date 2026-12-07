@@ -278,7 +278,9 @@ export function LeafletMap({
         <Marker
           key={room.id}
           position={[room.lat, room.lng]}
-          icon={createRoomDivIcon(room.name, room.topic)}
+          icon={createRoomDivIcon(room.name, room.topic, {
+            selected: selectedId === room.id,
+          })}
           eventHandlers={{
             click: () => {
               if (pickMode) {
@@ -288,7 +290,8 @@ export function LeafletMap({
               onSelect(room);
             },
           }}
-          opacity={selectedId && selectedId !== room.id ? 0.72 : 1}
+          opacity={selectedId && selectedId !== room.id ? 0.88 : 1}
+          zIndexOffset={selectedId === room.id ? 200 : 0}
         />
       ))}
       {draftPick ? (

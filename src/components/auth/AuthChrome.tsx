@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { PixelAvatar } from "@/components/avatar/PixelAvatar";
 import { publicMemberLabel } from "@/lib/auth/profile";
 import { useAuth } from "@/lib/auth/use-auth";
 
@@ -44,6 +45,14 @@ export function AuthChrome() {
 
   return (
     <span className="auth-chrome">
+      {profile?.avatar ? (
+        <PixelAvatar
+          config={profile.avatar}
+          size="xs"
+          className="auth-chrome__avatar"
+          title={label}
+        />
+      ) : null}
       <span className="auth-chrome__member" title={`uid ${userId}`}>
         {label}
       </span>

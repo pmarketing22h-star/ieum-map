@@ -4,6 +4,10 @@ import { useEffect, useRef } from "react";
 import maplibregl, { type Map as MapLibreMapInstance } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { IEUM_MAPLIBRE_STYLE } from "@/lib/map/basemap";
+import {
+  IEUM_PIXEL_IMAGE_IDS,
+  registerIeumPixelImages,
+} from "@/lib/map/pixel-sprites";
 import type { MapFocusRequest, MapPick } from "@/lib/map/types";
 import { readMapViewSession, type MapView } from "@/lib/map/view-session";
 import type { Room } from "@/lib/rooms/types";
@@ -12,6 +16,77 @@ import {
   ROOM_MARKER_ICON_ANCHOR,
   roomMarkerClassName,
 } from "./markerMarkup";
+
+/** Apply canvas patterns + sparse tree symbols after style + images are ready. */
+function applyIeumPixelWorld(map: MapLibreMapInstance) {
+  registerIeumPixelImages(map);
+
+  const patternLayers: Array<{ layerId: string; imageId: string }> = [
+    { layerId: "water", imageId: IEUM_PIXEL_IMAGE_IDS.waterWave },
+    { layerId: "landuse_park", imageId: IEUM_PIXEL_IMAGE_IDS.parkGrass },
+    { layerId: "landcover_wood", imageId: IEUM_PIXEL_IMAGE_IDS.woodPixel },
+  ];
+
+  for (const { layerId, imageId } of patternLayers) {
+    if (!map.getLayer(layerId)) continue;
+    try {
+      map.setPaintProperty(layerId, "fill-pattern", imageId);
+    } catch {
+      // Keep solid fill-color fallback from style JSON.
+    }
+  }
+
+  // Sparse mountain/park trees — OMT mountain_peak only (no mass GeoJSON).
+  if (!map.getLayer("ieum-pixel-trees") && map.getSource("openmaptiles")) {
+    map.addLayer({
+      id: "ieum-pixel-trees",
+      type: "symbol",
+      source: "openmaptiles",
+      "source-layer": "mountain_peak",
+      minzoom: 9,
+      maxzoom: 14,
+      layout: {
+        "icon-image": IEUM_PIXEL_IMAGE_IDS.tree,
+        "icon-size": [
+          "step",
+          ["zoom"],
+          0.55,
+          10,
+          0.7,
+          12,
+          0.85,
+        ],
+        "icon-allow-overlap": false,
+        "icon-ignore-placement": false,
+        "icon-padding": 28,
+        "symbol-sort-key": [
+          "-",
+          0,
+          ["coalesce", ["to-number", ["get", "ele"]], 0],
+        ],
+        "text-field": [
+          "step",
+          ["zoom"],
+          "",
+          12,
+          ["coalesce", ["get", "name:ko"], ["get", "name"], ""],
+        ],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": 10,
+        "text-offset": [0, 1.1],
+        "text-anchor": "top",
+        "text-optional": true,
+        "text-padding": 14,
+      },
+      paint: {
+        "text-color": "#f0ebe0",
+        "text-halo-color": "#1a2433",
+        "text-halo-width": 1.2,
+        "icon-opacity": 0.92,
+      },
+    });
+  }
+}
 
 export type { MapPick };
 
@@ -181,11 +256,24 @@ export function MapLibreMap({
     };
 
     map.on("error", onError);
+
+    const onStyleReady = () => {
+      if (cancelled || failedRef.current) return;
+      try {
+        applyIeumPixelWorld(map);
+      } catch (err) {
+        // Patterns are enhancement-only; do not fall back to Leaflet for sprite misses.
+        console.warn("[ieum-map] pixel world patterns skipped:", err);
+      }
+    };
+
     map.on("load", () => {
       if (cancelled) return;
+      onStyleReady();
       applyZoomTier(node, map.getZoom());
       map.resize();
     });
+    // styleimagemissing: ignore — we register images before setPaintProperty.
 
     map.on("moveend", () => {
       const center = map.getCenter();

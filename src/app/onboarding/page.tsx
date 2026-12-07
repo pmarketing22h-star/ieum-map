@@ -1,25 +1,39 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
-import { markOnboardingSoftComplete } from "@/lib/auth/onboarding";
-import { publicMemberLabel } from "@/lib/auth/profile";
+import { PixelAvatar } from "@/components/avatar/PixelAvatar";
+import { AvatarStep } from "@/components/onboarding/AvatarStep";
+import { InterestStubStep } from "@/components/onboarding/InterestStubStep";
+import { NicknameStep } from "@/components/onboarding/NicknameStep";
+import {
+  markOnboardingSoftComplete,
+  resolveOnboardingStep,
+  type OnboardingStep,
+} from "@/lib/auth/onboarding";
 import { useAuth } from "@/lib/auth/use-auth";
 import {
   getSupabaseAuthClient,
   hasSupabaseAuthEnv,
 } from "@/lib/supabase/auth-client";
 
+const STEP_TITLE: Record<OnboardingStep, string> = {
+  nickname: "닉네임",
+  avatar: "픽셀 아바타",
+  interests: "관심사 (곧)",
+};
+
 /**
- * First-login hook — profile/interests UI later (5.2+).
- * Waits for AuthProvider session (getSession + INITIAL_SESSION) before /login.
+ * Phase 5.2 — nickname → avatar → interest stub → map.
+ * Does NOT set onboarding_completed_at (Phase 5.3).
+ * Incomplete profile never blocks guest map (`/` link always open).
  */
 export default function OnboardingPage() {
   const router = useRouter();
   const { ready, user, userId, profile, refresh } = useAuth();
   const [checking, setChecking] = useState(true);
+  const [step, setStep] = useState<OnboardingStep>("nickname");
 
   useEffect(() => {
     if (!ready) return;
@@ -30,7 +44,10 @@ export default function OnboardingPage() {
           router.replace("/");
           return;
         }
-        if (!cancelled) setChecking(false);
+        if (!cancelled) {
+          setStep(resolveOnboardingStep(profile, userId));
+          setChecking(false);
+        }
         return;
       }
 
@@ -51,7 +68,13 @@ export default function OnboardingPage() {
     };
   }, [ready, user, userId, profile, router, refresh]);
 
-  function continueToMap() {
+  const eyebrow = useMemo(() => {
+    const order: OnboardingStep[] = ["nickname", "avatar", "interests"];
+    const idx = order.indexOf(step) + 1;
+    return `ONBOARDING ${idx}/3 · ${STEP_TITLE[step]}`;
+  }, [step]);
+
+  function finishToMap() {
     if (userId) markOnboardingSoftComplete(userId);
     router.replace("/");
   }
@@ -69,23 +92,43 @@ export default function OnboardingPage() {
     );
   }
 
-  const label = publicMemberLabel(profile, userId, user);
-
   return (
-    <AuthShell title="환영해요" eyebrow="FIRST STEP">
-      <p className="auth-shell__copy">
-        <strong>{label}</strong> 님, Google 로그인이 완료됐어요. 닉네임·관심사
-        온보딩은 다음 단계에서 이어져요. 지금은 지도를 둘러볼 수 있어요.
-      </p>
-      <p className="auth-shell__hint">
-        Google 이메일은 공개 프로필·채팅·Presence에 표시되지 않아요.
-      </p>
-      <button type="button" className="auth-form__submit" onClick={continueToMap}>
-        지도로 가기
-      </button>
-      <p className="auth-shell__guest">
-        <Link href="/">건너뛰고 게스트처럼 둘러보기</Link>
-      </p>
+    <AuthShell title="프로필 만들기" eyebrow={eyebrow}>
+      {profile?.avatar ? (
+        <div className="onboard-header-avatar" aria-hidden>
+          <PixelAvatar config={profile.avatar} size="sm" />
+        </div>
+      ) : null}
+
+      {step === "nickname" ? (
+        <NicknameStep
+          user={user}
+          initial={profile?.nickname ?? ""}
+          onDone={async () => {
+            await refresh();
+            setStep("avatar");
+          }}
+        />
+      ) : null}
+
+      {step === "avatar" ? (
+        <AvatarStep
+          user={user}
+          initial={profile?.avatar}
+          onBack={() => setStep("nickname")}
+          onDone={async () => {
+            await refresh();
+            setStep("interests");
+          }}
+        />
+      ) : null}
+
+      {step === "interests" ? (
+        <InterestStubStep
+          onBack={() => setStep("avatar")}
+          onContinue={finishToMap}
+        />
+      ) : null}
     </AuthShell>
   );
 }

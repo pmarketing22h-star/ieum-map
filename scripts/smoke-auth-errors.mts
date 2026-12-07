@@ -1,11 +1,19 @@
 /**
- * Phase 5.1.2 — Auth/OAuth error copy + recoverable exchange + public label.
+ * Phase 5.1.2 / 5.2 — Auth/OAuth errors, public label, onboarding path, nickname, avatar.
  */
 import assert from "node:assert/strict";
 import { mapAuthErrorMessage } from "../src/lib/auth/errors.ts";
+import { validateNickname } from "../src/lib/auth/nickname.ts";
 import { resolvePostAuthPath } from "../src/lib/auth/onboarding.ts";
 import { isRecoverableExchangeError } from "../src/lib/auth/oauth-callback.ts";
 import { publicMemberLabel } from "../src/lib/auth/profile.ts";
+import { guestAvatarIdFromConfig } from "../src/lib/avatar/palette.ts";
+import {
+  isPixelAvatarConfig,
+  normalizePixelAvatar,
+  randomPixelAvatar,
+} from "../src/lib/avatar/random.ts";
+import { DEFAULT_PIXEL_AVATAR } from "../src/lib/avatar/types.ts";
 
 assert.match(
   mapAuthErrorMessage({ message: "Unsupported provider: provider is not enabled" }),
@@ -60,7 +68,10 @@ assert.equal(
       userId: "u1",
       nickname: "a",
       avatarId: "mint",
+      avatar: DEFAULT_PIXEL_AVATAR,
+      bio: null,
       onboardingCompleted: true,
+      profileBasicsDone: true,
     },
     "u1",
   ),
@@ -72,11 +83,29 @@ assert.equal(
       userId: "u1",
       nickname: "a",
       avatarId: "mint",
+      avatar: DEFAULT_PIXEL_AVATAR,
+      bio: null,
       onboardingCompleted: false,
+      profileBasicsDone: true,
     },
     "u1",
   ),
   "/onboarding",
 );
+
+// Nickname validation
+assert.equal(validateNickname("이음민트").ok, true);
+assert.equal(validateNickname("Pixel_1").ok, true);
+assert.equal(validateNickname("a").ok, false);
+assert.equal(validateNickname("secret@gmail.com").ok, false);
+assert.equal(validateNickname("bad name!").ok, false);
+
+// Avatar JSON
+assert.equal(isPixelAvatarConfig(DEFAULT_PIXEL_AVATAR), true);
+assert.equal(isPixelAvatarConfig({ skin: "nope" }), false);
+const rnd = randomPixelAvatar();
+assert.equal(isPixelAvatarConfig(rnd), true);
+assert.equal(normalizePixelAvatar(null).outfit, DEFAULT_PIXEL_AVATAR.outfit);
+assert.equal(guestAvatarIdFromConfig({ ...DEFAULT_PIXEL_AVATAR, outfitColor: "coral" }), "coral");
 
 console.log("smoke-auth-errors: ok");

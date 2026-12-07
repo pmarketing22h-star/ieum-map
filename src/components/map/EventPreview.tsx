@@ -11,6 +11,7 @@ import { fetchEventDetail } from "@/lib/events/client";
 import { formatSeoulTimestamp } from "@/lib/events/status";
 import type { EventsSnapshotMeta, IeumEventView } from "@/lib/events/types";
 import { sanitizeExternalHttpUrl } from "@/lib/events/urls";
+import { NaverDirectionsButton } from "./NaverDirectionsButton";
 
 interface EventPreviewProps {
   event: IeumEventView;
@@ -209,9 +210,20 @@ export function EventPreview({ event, meta, onClose }: EventPreviewProps) {
           </p>
         ) : null}
 
-        {orgOrTicketUrl ? (
+        {orgOrTicketUrl ||
+        (detail.coordsValidated &&
+          detail.lat !== null &&
+          detail.lng !== null) ? (
           <div className="event-preview__actions">
-            <ExternalEventLink href={orgOrTicketUrl}>공식·예매</ExternalEventLink>
+            {orgOrTicketUrl ? (
+              <ExternalEventLink href={orgOrTicketUrl}>공식·예매</ExternalEventLink>
+            ) : null}
+            {/* TourAPI / Seoul only — never rooms. Hidden if coords invalid. */}
+            <NaverDirectionsButton
+              lat={detail.coordsValidated ? detail.lat : null}
+              lng={detail.coordsValidated ? detail.lng : null}
+              name={detail.title}
+            />
           </div>
         ) : null}
 

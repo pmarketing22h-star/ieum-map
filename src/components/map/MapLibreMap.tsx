@@ -11,9 +11,11 @@ import {
 } from "@/lib/map/pixel-sprites";
 import { registerIeumPoiSprites } from "@/lib/map/poi-sprites";
 import type { EventMapItem } from "@/lib/events/collision";
+import { validateKoreaCoords } from "@/lib/events/coords";
 import type { MapFocusRequest, MapPick } from "@/lib/map/types";
 import { readMapViewSession, type MapView } from "@/lib/map/view-session";
 import type { Room } from "@/lib/rooms/types";
+import type { LandmarkPreviewTarget } from "./LandmarkPreview";
 import {
   buildClusterMarkerInnerHtml,
   buildEventMarkerInnerHtml,
@@ -687,9 +689,16 @@ interface MapLibreMapProps {
   eventItems?: EventMapItem[];
   selectedEventId?: string | null;
   onEventItemClick?: (item: EventMapItem) => void;
+  /** Nationwide landmark tap (validated coords) — Naver directions panel. */
+  onLandmarkClick?: (landmark: LandmarkPreviewTarget) => void;
   /** Fired once when MapLibre or its style/tiles cannot start — parent falls back to Leaflet. */
   onEngineFailure?: (reason: string) => void;
 }
+
+const LANDMARK_CLICK_LAYERS = [
+  "ieum-poi-landmarks-unique",
+  "ieum-poi-landmarks-shared",
+] as const;
 
 type OverlayKind = "room" | "draft" | "user" | "search" | "event" | "cluster";
 
@@ -768,6 +777,7 @@ export function MapLibreMap({
   eventItems = [],
   selectedEventId = null,
   onEventItemClick,
+  onLandmarkClick,
   onEngineFailure,
 }: MapLibreMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -778,6 +788,7 @@ export function MapLibreMap({
   const onPickRef = useRef(onPick);
   const onSelectRef = useRef(onSelect);
   const onEventItemClickRef = useRef(onEventItemClick);
+  const onLandmarkClickRef = useRef(onLandmarkClick);
   const onViewChangeRef = useRef(onViewChange);
   const onEngineFailureRef = useRef(onEngineFailure);
   const roomsRef = useRef(rooms);
@@ -789,6 +800,7 @@ export function MapLibreMap({
   onPickRef.current = onPick;
   onSelectRef.current = onSelect;
   onEventItemClickRef.current = onEventItemClick;
+  onLandmarkClickRef.current = onLandmarkClick;
   onViewChangeRef.current = onViewChange;
   onEngineFailureRef.current = onEngineFailure;
   roomsRef.current = rooms;
@@ -870,6 +882,15 @@ export function MapLibreMap({
         // Patterns are enhancement-only; do not fall back to Leaflet for sprite misses.
         console.warn("[ieum-map] pixel world patterns skipped:", err);
       }
+      for (const layerId of LANDMARK_CLICK_LAYERS) {
+        if (!map.getLayer(layerId)) continue;
+        map.on("mouseenter", layerId, () => {
+          map.getCanvas().style.cursor = "pointer";
+        });
+        map.on("mouseleave", layerId, () => {
+          map.getCanvas().style.cursor = "";
+        });
+      }
     };
 
     map.on("load", () => {
@@ -899,8 +920,36 @@ export function MapLibreMap({
     });
 
     map.on("click", (event) => {
-      if (!pickModeRef.current || !onPickRef.current) return;
-      onPickRef.current({ lat: event.lngLat.lat, lng: event.lngLat.lng });
+      if (pickModeRef.current) {
+        onPickRef.current?.({ lat: event.lngLat.lat, lng: event.lngLat.lng });
+        return;
+      }
+
+      // Nationwide landmarks only (not stations/rooms) — Phase 4.5 directions.
+      const layers = LANDMARK_CLICK_LAYERS.filter((id) => map.getLayer(id));
+      if (layers.length === 0 || !onLandmarkClickRef.current) return;
+      const hits = map.queryRenderedFeatures(event.point, { layers: [...layers] });
+      const feature = hits[0];
+      if (!feature) return;
+      const props = feature.properties ?? {};
+      const id = typeof props.id === "string" ? props.id : null;
+      const name =
+        (typeof props.nameKo === "string" && props.nameKo) ||
+        (typeof props.name === "string" && props.name) ||
+        null;
+      const geometry = feature.geometry;
+      if (!id || !name || !geometry || geometry.type !== "Point") return;
+      const [lngRaw, latRaw] = geometry.coordinates;
+      const coords = validateKoreaCoords(latRaw, lngRaw);
+      if (!coords) return;
+      event.originalEvent?.stopPropagation?.();
+      onLandmarkClickRef.current({
+        id,
+        name,
+        lat: coords.lat,
+        lng: coords.lng,
+        kind: typeof props.kind === "string" ? props.kind : "landmark",
+      });
     });
 
     // Hard timeout if style never loads (CDN outage) → Leaflet fallback.

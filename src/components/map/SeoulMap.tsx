@@ -38,6 +38,10 @@ import type { Room } from "@/lib/rooms/types";
 import { CreateRoomShell } from "./CreateRoomShell";
 import { EventPreview } from "./EventPreview";
 import { EventStackList } from "./EventStackList";
+import {
+  LandmarkPreview,
+  type LandmarkPreviewTarget,
+} from "./LandmarkPreview";
 import { MapChrome } from "./MapChrome";
 import { RoomPreview } from "./RoomPreview";
 
@@ -131,6 +135,8 @@ function SeoulMapClient({
     title: string;
     events: IeumEventView[];
   } | null>(null);
+  const [selectedLandmark, setSelectedLandmark] =
+    useState<LandmarkPreviewTarget | null>(null);
 
   useEffect(() => {
     writeMapViewSession({
@@ -213,6 +219,7 @@ function SeoulMapClient({
     setSelectedId(null);
     setSelectedEventId(null);
     setEventStack(null);
+    setSelectedLandmark(null);
     setDraftPick(null);
     setCreateOpen(true);
   }
@@ -220,13 +227,22 @@ function SeoulMapClient({
   function handleSelectRoom(room: Room) {
     setSelectedEventId(null);
     setEventStack(null);
+    setSelectedLandmark(null);
     setSelectedId(room.id);
   }
 
   function handleSelectEvent(event: IeumEventView) {
     setSelectedId(null);
     setEventStack(null);
+    setSelectedLandmark(null);
     setSelectedEventId(event.id);
+  }
+
+  function handleSelectLandmark(landmark: LandmarkPreviewTarget) {
+    setSelectedId(null);
+    setSelectedEventId(null);
+    setEventStack(null);
+    setSelectedLandmark(landmark);
   }
 
   function handleEventItemClick(item: EventMapItem) {
@@ -239,6 +255,7 @@ function SeoulMapClient({
       }
       setSelectedId(null);
       setSelectedEventId(null);
+      setSelectedLandmark(null);
       setEventStack({
         title: `이 일대 행사 ${item.count}건`,
         events: item.events,
@@ -249,6 +266,7 @@ function SeoulMapClient({
     if (item.stack.length > 1) {
       setSelectedId(null);
       setSelectedEventId(null);
+      setSelectedLandmark(null);
       setEventStack({
         title: `같은 장소 행사 ${item.stack.length}건`,
         events: item.stack,
@@ -366,6 +384,11 @@ function SeoulMapClient({
     onEventItemClick: handleEventItemClick,
   };
 
+  const mapLibreProps = {
+    ...mapSharedProps,
+    onLandmarkClick: handleSelectLandmark,
+  };
+
   return (
     <div className={`seoul-map${createOpen ? " seoul-map--creating" : ""}`}>
       <MapChrome
@@ -406,7 +429,7 @@ function SeoulMapClient({
           <KakaoMap appKey={kakaoAppKey} {...mapSharedProps} />
         ) : mapEngine === "maplibre" ? (
           <MapLibreMap
-            {...mapSharedProps}
+            {...mapLibreProps}
             onEngineFailure={(reason) => {
               console.warn("[ieum-map] MapLibre fallback to Leaflet:", reason);
               setMapEngine("leaflet");
@@ -446,6 +469,18 @@ function SeoulMapClient({
           event={selectedEvent}
           meta={eventsMeta}
           onClose={() => setSelectedEventId(null)}
+        />
+      ) : null}
+
+      {!createOpen &&
+      !selected &&
+      !eventStack &&
+      !selectedEvent &&
+      selectedLandmark ? (
+        <LandmarkPreview
+          key={selectedLandmark.id}
+          landmark={selectedLandmark}
+          onClose={() => setSelectedLandmark(null)}
         />
       ) : null}
 

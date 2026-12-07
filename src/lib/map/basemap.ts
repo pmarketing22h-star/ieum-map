@@ -5,7 +5,8 @@
  * without a real account/key.
  *
  * Phase 2.1: MapLibre + OpenFreeMap (keyless, $0) + in-repo custom pixel style.
- * Phase 2.2: warmer RPG palette, chunky roads, canvas fill-patterns / tree icons.
+ * Phase 2.2–2.3: RPG palette / patterns.
+ * Phase 2.4: bright cozy daytime village (lime grass, beige roads, vivid water).
  * Leaflet OSM remains the hard fallback when MapLibre / tiles fail.
  */
 

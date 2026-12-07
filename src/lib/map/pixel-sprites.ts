@@ -1,18 +1,25 @@
 /**
- * Phase 2.2 — free, in-repo / canvas-generated pixel patterns for MapLibre.
- * No paid sprite CDN. Registered via map.addImage after style load.
+ * Phase 2.4 — Cozy Pixel World canvas sprites (bright daytime).
+ * Free / in-repo only. Registered via map.addImage after style load.
  */
 
 export const IEUM_PIXEL_IMAGE_IDS = {
+  grassCity: "ieum-grass-city",
+  grassPark: "ieum-grass-park",
+  grassForest: "ieum-grass-forest",
   waterWave: "ieum-water-wave",
-  parkGrass: "ieum-park-grass",
-  woodPixel: "ieum-wood-pixel",
-  buildingBrick: "ieum-building-brick",
-  tree: "ieum-tree",
+  buildingWall: "ieum-building-wall",
+  treeDeciduous: "ieum-tree-deciduous",
+  treeConifer: "ieum-tree-conifer",
+  treeFlower: "ieum-tree-flower",
+  /** Back-compat aliases used by older style metadata */
+  parkGrass: "ieum-grass-park",
+  woodPixel: "ieum-grass-forest",
+  buildingBrick: "ieum-building-wall",
+  tree: "ieum-tree-deciduous",
 } as const;
 
 function mulberry32(seed: number): () => number {
-  // Deterministic PRNG (stable across builds) for pixel dithering.
   let a = seed >>> 0;
   return () => {
     a |= 0;
@@ -31,10 +38,7 @@ function createCanvas(size: number): {
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) {
-    throw new Error("Canvas 2D unavailable for pixel sprites");
-  }
-  // Nearest-neighbor feel when scaled by GL.
+  if (!ctx) throw new Error("Canvas 2D unavailable for pixel sprites");
   ctx.imageSmoothingEnabled = false;
   return { canvas, ctx };
 }
@@ -45,195 +49,211 @@ function canvasToImageData(canvas: HTMLCanvasElement): ImageData {
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-/** 16×16 blue wave tile — staggered pixel bands. */
+/** Bright lime city grass — soft dither, not navy void. */
+export function createGrassCityImageData(): {
+  data: ImageData;
+  pixelRatio: number;
+} {
+  const size = 32;
+  const { canvas, ctx } = createCanvas(size);
+  ctx.fillStyle = "#8fd96a";
+  ctx.fillRect(0, 0, size, size);
+  const rnd = mulberry32(0x24c0a1);
+  for (let y = 0; y < size; y += 2) {
+    for (let x = 0; x < size; x += 2) {
+      const r = rnd();
+      if (r < 0.18) {
+        ctx.fillStyle = "#7ec85c";
+        ctx.fillRect(x, y, 2, 2);
+      } else if (r < 0.28) {
+        ctx.fillStyle = "#a6e87f";
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+  }
+  ctx.fillStyle = "#c5f39a";
+  for (let i = 0; i < 40; i++) {
+    ctx.fillRect(Math.floor(rnd() * size), Math.floor(rnd() * size), 1, 1);
+  }
+  return { data: canvasToImageData(canvas), pixelRatio: 1 };
+}
+
+/** Park grass — slightly deeper green. */
+export function createGrassParkImageData(): {
+  data: ImageData;
+  pixelRatio: number;
+} {
+  const size = 32;
+  const { canvas, ctx } = createCanvas(size);
+  ctx.fillStyle = "#5fbf4a";
+  ctx.fillRect(0, 0, size, size);
+  const rnd = mulberry32(0x55aa33);
+  for (let y = 0; y < size; y += 2) {
+    for (let x = 0; x < size; x += 2) {
+      const r = rnd();
+      if (r < 0.2) {
+        ctx.fillStyle = "#4aa83c";
+        ctx.fillRect(x, y, 2, 2);
+      } else if (r < 0.32) {
+        ctx.fillStyle = "#78d45c";
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+  }
+  // Tiny flower dots
+  for (let i = 0; i < 18; i++) {
+    ctx.fillStyle = rnd() > 0.5 ? "#ff9ec8" : "#ffe066";
+    ctx.fillRect(Math.floor(rnd() * size), Math.floor(rnd() * size), 1, 1);
+  }
+  return { data: canvasToImageData(canvas), pixelRatio: 1 };
+}
+
+/** Forest canopy — deep green, soft dither (less tiled). */
+export function createGrassForestImageData(): {
+  data: ImageData;
+  pixelRatio: number;
+} {
+  const size = 32;
+  const { canvas, ctx } = createCanvas(size);
+  ctx.fillStyle = "#3f9a3a";
+  ctx.fillRect(0, 0, size, size);
+  const rnd = mulberry32(0x117744);
+  for (let y = 0; y < size; y += 2) {
+    for (let x = 0; x < size; x += 2) {
+      const r = rnd();
+      if (r < 0.22) {
+        ctx.fillStyle = "#2f7a2e";
+        ctx.fillRect(x, y, 2, 2);
+      } else if (r < 0.35) {
+        ctx.fillStyle = "#52b048";
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+  }
+  return { data: canvasToImageData(canvas), pixelRatio: 1 };
+}
+
+/** Vivid blue water + white sparkle waves. */
 export function createWaterWaveImageData(): {
   data: ImageData;
   pixelRatio: number;
 } {
   const size = 32;
   const { canvas, ctx } = createCanvas(size);
-
-  // Base water.
-  ctx.fillStyle = "#2b6f9e";
+  ctx.fillStyle = "#3aa0ef";
   ctx.fillRect(0, 0, size, size);
-
-  // Deeper troughs.
-  ctx.fillStyle = "#1e4f72";
+  ctx.fillStyle = "#2b86d6";
   for (let y = 0; y < size; y += 6) {
     ctx.fillRect(0, y, size, 3);
   }
-
-  // Foam dashes with deterministic dithering.
-  const rnd = mulberry32(0x0f0a77);
-  ctx.fillStyle = "#7ec8e8";
-  for (let y = 1; y < size; y += 7) {
-    const offset = Math.floor(rnd() * 6);
+  const rnd = mulberry32(0x0a77ff);
+  // Sparkle / foam “V” dashes
+  ctx.fillStyle = "#e8f7ff";
+  for (let row = 0; row < 5; row++) {
+    const y = 2 + row * 6;
+    const offset = Math.floor(rnd() * 8);
     for (let x = offset; x < size; x += 10) {
-      const w = rnd() > 0.7 ? 4 : 3;
-      ctx.fillRect(x, y, w, 1);
+      ctx.fillRect(x, y, 2, 1);
+      ctx.fillRect(x + 1, y + 1, 2, 1);
+      ctx.fillRect(x + 3, y, 1, 1);
     }
   }
-
-  // Secondary ripple bands.
-  ctx.fillStyle = "#3f8fbe";
-  for (let y = 3; y < size; y += 8) {
-    const offset = Math.floor(rnd() * 7);
-    for (let x = offset; x < size; x += 12) {
-      const w = rnd() > 0.6 ? 3 : 2;
-      ctx.fillRect(x, y, w, 1);
-    }
+  ctx.fillStyle = "#7ec8ff";
+  for (let i = 0; i < 24; i++) {
+    ctx.fillRect(Math.floor(rnd() * size), Math.floor(rnd() * size), 1, 1);
   }
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
 }
 
-/** 32×32 warm park grass tile (higher res => less visible tiling). */
-export function createParkGrassImageData(): {
+/** Soft cream building wall (apartment/house fill) — lower emphasis than chat rooms. */
+export function createBuildingWallImageData(): {
   data: ImageData;
   pixelRatio: number;
 } {
   const size = 32;
   const { canvas, ctx } = createCanvas(size);
-
-  // Base grass.
-  ctx.fillStyle = "#4a7a52";
+  ctx.fillStyle = "#e8dcc4";
   ctx.fillRect(0, 0, size, size);
-
-  // Dither blocks.
-  const rnd = mulberry32(0x22c0ffee);
-  for (let y = 0; y < size; y += 2) {
-    for (let x = 0; x < size; x += 2) {
-      const r = rnd();
-      if (r < 0.12) {
-        ctx.fillStyle = "#3d6846";
-        ctx.fillRect(x, y, 2, 2);
-      } else if (r < 0.2) {
-        ctx.fillStyle = "#6b9a58";
-        ctx.fillRect(x, y, 2, 2);
-      } else if (r < 0.25) {
-        ctx.fillStyle = "#2f5d3b";
-        ctx.fillRect(x, y, 1, 2);
-      }
+  const rnd = mulberry32(0xb00f);
+  // Soft window dots (not heavy brick grid)
+  for (let y = 4; y < size - 2; y += 8) {
+    for (let x = 4; x < size - 2; x += 8) {
+      ctx.fillStyle = rnd() > 0.45 ? "#c5dff5" : "#d9cbb0";
+      ctx.fillRect(x, y, 3, 3);
+      ctx.fillStyle = "#b7a78c";
+      ctx.fillRect(x, y, 3, 1);
     }
   }
-
-  // Sparse bright pixels to feel like “game ground”.
-  ctx.fillStyle = "#7acb6b";
-  for (let i = 0; i < 90; i++) {
-    const x = Math.floor(rnd() * size);
-    const y = Math.floor(rnd() * size);
-    ctx.fillRect(x, y, 1, 1);
+  ctx.fillStyle = "#cfc0a4";
+  for (let i = 0; i < 50; i++) {
+    ctx.fillRect(Math.floor(rnd() * size), Math.floor(rnd() * size), 1, 1);
   }
-
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
 }
 
-/** 32×32 wood / forest canopy tile (darker green, deterministic). */
-export function createWoodPixelImageData(): {
-  data: ImageData;
-  pixelRatio: number;
-} {
-  const size = 32;
-  const { canvas, ctx } = createCanvas(size);
-
-  ctx.fillStyle = "#3a5f44";
-  ctx.fillRect(0, 0, size, size);
-
-  const rnd = mulberry32(0x99aa11cc);
-  for (let y = 0; y < size; y += 2) {
-    for (let x = 0; x < size; x += 2) {
-      const r = rnd();
-      if (r < 0.14) {
-        ctx.fillStyle = "#2f4e38";
-        ctx.fillRect(x, y, 2, 2);
-      } else if (r < 0.22) {
-        ctx.fillStyle = "#2a3f30";
-        ctx.fillRect(x, y, 2, 2);
-      } else if (r < 0.28) {
-        ctx.fillStyle = "#527a4f";
-        ctx.fillRect(x, y, 2, 2);
-      }
-    }
-  }
-
-  // Occasional canopy streaks.
-  ctx.fillStyle = "#4a7a4c";
-  for (let i = 0; i < 220; i++) {
-    const x = Math.floor(rnd() * size);
-    const y = Math.floor(rnd() * size);
-    const w = rnd() > 0.7 ? 2 : 1;
-    const h = rnd() > 0.75 ? 2 : 1;
-    ctx.fillRect(x, y, w, h);
-  }
-
-  return { data: canvasToImageData(canvas), pixelRatio: 1 };
+function drawTrunk(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.fillStyle = "#8b5a2b";
+  ctx.fillRect(x, y, 2, 5);
 }
 
-/** 16×16 sparse pixel tree icon (symbol, not fill). */
-export function createTreeImageData(): {
+/** Plump deciduous tree. */
+export function createTreeDeciduousImageData(): {
   data: ImageData;
   pixelRatio: number;
 } {
-  const size = 16;
+  const size = 20;
   const { canvas, ctx } = createCanvas(size);
-  // Transparent background
   ctx.clearRect(0, 0, size, size);
-  // Trunk
-  ctx.fillStyle = "#6b4a2e";
-  ctx.fillRect(7, 11, 2, 4);
-  // Canopy blocks
-  ctx.fillStyle = "#3f8a4a";
-  ctx.fillRect(4, 6, 8, 5);
-  ctx.fillStyle = "#56a85c";
-  ctx.fillRect(5, 3, 6, 4);
-  ctx.fillStyle = "#2e6b38";
-  ctx.fillRect(5, 9, 6, 2);
-  // Highlight pixel
-  ctx.fillStyle = "#9ad48a";
-  ctx.fillRect(6, 4, 2, 1);
+  drawTrunk(ctx, 9, 14);
+  ctx.fillStyle = "#3fbf45";
+  ctx.fillRect(4, 7, 12, 8);
+  ctx.fillStyle = "#5fd65a";
+  ctx.fillRect(6, 3, 8, 7);
+  ctx.fillStyle = "#2e9a36";
+  ctx.fillRect(5, 12, 10, 2);
+  ctx.fillStyle = "#b6f09a";
+  ctx.fillRect(7, 5, 3, 2);
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
 }
 
-/** 32×32 building brick / block tile (used for pixel-ish building fills). */
-export function createBuildingBrickImageData(): {
+/** Conifer / pine. */
+export function createTreeConiferImageData(): {
   data: ImageData;
   pixelRatio: number;
 } {
-  const size = 32;
+  const size = 20;
   const { canvas, ctx } = createCanvas(size);
+  ctx.clearRect(0, 0, size, size);
+  drawTrunk(ctx, 9, 15);
+  ctx.fillStyle = "#2f7a3a";
+  ctx.fillRect(7, 11, 6, 4);
+  ctx.fillRect(6, 8, 8, 4);
+  ctx.fillRect(7, 5, 6, 4);
+  ctx.fillRect(8, 2, 4, 4);
+  ctx.fillStyle = "#4aaa52";
+  ctx.fillRect(8, 3, 2, 2);
+  return { data: canvasToImageData(canvas), pixelRatio: 1 };
+}
 
-  // Base (tinted by fill-color in style).
-  ctx.fillStyle = "#c4b59a";
-  ctx.fillRect(0, 0, size, size);
-
-  // Brick grid.
-  const rnd = mulberry32(0x1b1e22);
-  const brick = 4; // 8×8 bricks in a 32 tile
-  for (let by = 0; by < size; by += brick) {
-    for (let bx = 0; bx < size; bx += brick) {
-      // Dark mortar border.
-      ctx.fillStyle = "#2a241c";
-      ctx.fillRect(bx, by, brick, 1);
-      ctx.fillRect(bx, by, 1, brick);
-      // Brick interior.
-      ctx.fillStyle = rnd() > 0.5 ? "#9a8368" : "#b09b7a";
-      ctx.fillRect(bx + 1, by + 1, brick - 2, brick - 2);
-
-      // Occasional highlight pixels to feel “pixel painted”.
-      if (rnd() > 0.88) {
-        ctx.fillStyle = "#efe6c8";
-        ctx.fillRect(bx + 2, by + 2, 1, 1);
-      }
-    }
-  }
-
-  // Extra small dither to break perfect grid.
-  for (let i = 0; i < 160; i++) {
-    const x = Math.floor(rnd() * size);
-    const y = Math.floor(rnd() * size);
-    ctx.fillStyle = rnd() > 0.5 ? "#2a241c" : "#efe6c8";
-    ctx.fillRect(x, y, 1, 1);
-  }
-
+/** Flower / blossom tree (pink canopy). */
+export function createTreeFlowerImageData(): {
+  data: ImageData;
+  pixelRatio: number;
+} {
+  const size = 20;
+  const { canvas, ctx } = createCanvas(size);
+  ctx.clearRect(0, 0, size, size);
+  drawTrunk(ctx, 9, 14);
+  ctx.fillStyle = "#f2a0c8";
+  ctx.fillRect(4, 7, 12, 8);
+  ctx.fillStyle = "#ffc0de";
+  ctx.fillRect(6, 3, 8, 7);
+  ctx.fillStyle = "#e078a8";
+  ctx.fillRect(5, 12, 10, 2);
+  ctx.fillStyle = "#fff0f7";
+  ctx.fillRect(7, 5, 3, 2);
+  ctx.fillStyle = "#ffe066";
+  ctx.fillRect(10, 8, 1, 1);
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
 }
 
@@ -246,20 +266,35 @@ export type IeumPixelMapLike = {
   ) => void;
 };
 
-/** Register all Phase 2.2 pixel images on a MapLibre map (idempotent). */
+/** Register Phase 2.4 cozy pixel images (idempotent). */
 export function registerIeumPixelImages(map: IeumPixelMapLike): void {
   const specs: Array<{
     id: string;
     factory: () => { data: ImageData; pixelRatio: number };
   }> = [
-    { id: IEUM_PIXEL_IMAGE_IDS.waterWave, factory: createWaterWaveImageData },
-    { id: IEUM_PIXEL_IMAGE_IDS.parkGrass, factory: createParkGrassImageData },
-    { id: IEUM_PIXEL_IMAGE_IDS.woodPixel, factory: createWoodPixelImageData },
+    { id: IEUM_PIXEL_IMAGE_IDS.grassCity, factory: createGrassCityImageData },
+    { id: IEUM_PIXEL_IMAGE_IDS.grassPark, factory: createGrassParkImageData },
     {
-      id: IEUM_PIXEL_IMAGE_IDS.buildingBrick,
-      factory: createBuildingBrickImageData,
+      id: IEUM_PIXEL_IMAGE_IDS.grassForest,
+      factory: createGrassForestImageData,
     },
-    { id: IEUM_PIXEL_IMAGE_IDS.tree, factory: createTreeImageData },
+    { id: IEUM_PIXEL_IMAGE_IDS.waterWave, factory: createWaterWaveImageData },
+    {
+      id: IEUM_PIXEL_IMAGE_IDS.buildingWall,
+      factory: createBuildingWallImageData,
+    },
+    {
+      id: IEUM_PIXEL_IMAGE_IDS.treeDeciduous,
+      factory: createTreeDeciduousImageData,
+    },
+    {
+      id: IEUM_PIXEL_IMAGE_IDS.treeConifer,
+      factory: createTreeConiferImageData,
+    },
+    {
+      id: IEUM_PIXEL_IMAGE_IDS.treeFlower,
+      factory: createTreeFlowerImageData,
+    },
   ];
 
   for (const spec of specs) {

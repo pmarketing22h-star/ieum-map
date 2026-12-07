@@ -85,6 +85,25 @@ export function MapChrome({
         <span className="map-chrome__wave">〜</span>
         <span>스크롤로 확대</span>
       </div>
+
+      {/* Phase 2.4 legend — shipped types only (stations/landmarks = Phase 2.5) */}
+      <aside className="map-legend" aria-label="맵 범례">
+        <p className="map-legend__title">범례</p>
+        <ul className="map-legend__list">
+          <li>
+            <span className="map-legend__swatch map-legend__swatch--room" aria-hidden />
+            채팅 방
+          </li>
+          <li>
+            <span className="map-legend__swatch map-legend__swatch--selected" aria-hidden />
+            선택된 방
+          </li>
+          <li>
+            <span className="map-legend__swatch map-legend__swatch--park" aria-hidden />
+            공원 · 나무
+          </li>
+        </ul>
+      </aside>
     </>
   );
 }

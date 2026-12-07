@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { PixelAvatar } from "@/components/avatar/PixelAvatar";
 import { publicMemberLabel } from "@/lib/auth/profile";
 import { useAuth } from "@/lib/auth/use-auth";
@@ -8,8 +9,10 @@ import { useAuth } from "@/lib/auth/use-auth";
 /**
  * Compact auth status for map chrome.
  * Guest CTA or member label + logout. Never shows Google email.
+ * Logout always returns to guest map `/` (no member onboarding while logged out).
  */
 export function AuthChrome() {
+  const router = useRouter();
   const { ready, configured, user, userId, profile, signOut } = useAuth();
 
   if (!ready) {
@@ -67,7 +70,10 @@ export function AuthChrome() {
         type="button"
         className="auth-chrome__logout"
         onClick={() => {
-          void signOut();
+          void (async () => {
+            await signOut();
+            router.replace("/");
+          })();
         }}
       >
         로그아웃

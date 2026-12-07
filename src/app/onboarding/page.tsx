@@ -34,7 +34,7 @@ const STEP_TITLE: Record<OnboardingStep, string> = {
  */
 export default function OnboardingPage() {
   const router = useRouter();
-  const { ready, user, userId, profile, refresh } = useAuth();
+  const { ready, user, userId, profile, profileReady, refresh } = useAuth();
   const [checking, setChecking] = useState(true);
   const [step, setStep] = useState<OnboardingStep>("nickname");
   const [finishError, setFinishError] = useState<string | null>(null);
@@ -45,15 +45,23 @@ export default function OnboardingPage() {
     let cancelled = false;
     void (async () => {
       if (user && userId) {
-        // 5.3 full completion only — soft-complete members may still edit here.
-        if (profile?.onboardingCompleted) {
+        // Wait for profiles load — loading null must not force nickname step.
+        if (!profileReady) return;
+
+        // Prefer a fresh DB row (Auth UUID) over stale React state / localStorage.
+        const remote = await fetchRemoteMemberProfile(userId);
+        if (cancelled) return;
+
+        // 5.3 full completion only — returning members may still edit here.
+        const effective = remote ?? profile;
+        if (effective?.onboardingCompleted) {
           router.replace("/");
           return;
         }
-        if (!cancelled) {
-          setStep(resolveOnboardingStep(profile, userId));
-          setChecking(false);
-        }
+        setStep(resolveOnboardingStep(effective, userId));
+        setChecking(false);
+        // Sync chrome/label in the background; do not re-enter this effect on refresh.
+        if (remote) void refresh();
         return;
       }
 
@@ -62,17 +70,19 @@ export default function OnboardingPage() {
         if (cancelled) return;
         if (data.session?.user) {
           await refresh();
-          if (!cancelled) setChecking(false);
           return;
         }
       }
 
-      if (!cancelled) router.replace("/login");
+      // Logged out → guest map (do not auto-run member onboarding).
+      if (!cancelled) router.replace("/");
     })();
     return () => {
       cancelled = true;
     };
-  }, [ready, user, userId, profile, router, refresh]);
+    // intentionally omit profile/refresh — branching uses a one-shot DB fetch
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- profileReady gates load
+  }, [ready, profileReady, user, userId, router]);
 
   const eyebrow = useMemo(() => {
     const order: OnboardingStep[] = ["nickname", "avatar", "interests"];

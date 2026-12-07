@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
+import { authLog } from "@/lib/auth/auth-log";
 import { markOnboardingSoftComplete } from "@/lib/auth/onboarding";
 import { publicMemberLabel } from "@/lib/auth/profile";
 import { useAuth } from "@/lib/auth/use-auth";
@@ -14,7 +15,7 @@ import {
 
 /**
  * First-login hook — profile/interests UI later (5.2+).
- * Re-checks persisted session before kicking to /login (post-callback race).
+ * Waits for AuthProvider session (getSession + INITIAL_SESSION) before /login.
  */
 export default function OnboardingPage() {
   const router = useRouter();
@@ -26,6 +27,9 @@ export default function OnboardingPage() {
     let cancelled = false;
     void (async () => {
       if (user && userId) {
+        authLog("ui", "onboarding_has_user", {
+          onboardingDone: Boolean(profile?.onboardingCompleted),
+        });
         if (profile?.onboardingCompleted) {
           router.replace("/");
           return;
@@ -33,16 +37,19 @@ export default function OnboardingPage() {
         if (!cancelled) setChecking(false);
         return;
       }
-      // Session may still be hydrating after callback redirect — one getSession.
+
       if (hasSupabaseAuthEnv()) {
         const { data } = await getSupabaseAuthClient().auth.getSession();
         if (cancelled) return;
         if (data.session?.user) {
+          authLog("ui", "onboarding_session_recover");
           await refresh();
           if (!cancelled) setChecking(false);
           return;
         }
       }
+
+      authLog("ui", "onboarding_no_session_to_login");
       if (!cancelled) router.replace("/login");
     })();
     return () => {

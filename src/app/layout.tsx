@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Figtree, Silkscreen, Syne } from "next/font/google";
+import { AuthProviderGate } from "@/components/auth/AuthProviderGate";
 import "./globals.css";
 
 const syne = Syne({
@@ -35,7 +36,9 @@ export default function RootLayout({
       lang="ko"
       className={`${syne.variable} ${figtree.variable} ${silkscreen.variable} h-full`}
     >
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        <AuthProviderGate>{children}</AuthProviderGate>
+      </body>
     </html>
   );
 }

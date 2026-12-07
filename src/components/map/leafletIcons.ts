@@ -18,14 +18,23 @@ export {
 export function createRoomDivIcon(
   name: string,
   topic: string,
-  options?: { selected?: boolean },
+  options?: { selected?: boolean; active?: boolean; occupantBadge?: number },
 ): L.DivIcon {
   const safeName = escapeHtml(name);
   const safeTopic = escapeHtml(topic);
+  const badge =
+    typeof options?.occupantBadge === "number" && options.occupantBadge >= 1
+      ? options.occupantBadge
+      : undefined;
 
   return L.divIcon({
-    className: roomMarkerClassName({ selected: options?.selected }),
-    html: buildRoomMarkerInnerHtml(safeName, safeTopic),
+    className: roomMarkerClassName({
+      selected: options?.selected,
+      active: options?.active,
+    }),
+    html: buildRoomMarkerInnerHtml(safeName, safeTopic, {
+      occupantBadge: badge,
+    }),
     iconSize: ROOM_MARKER_ICON_SIZE,
     iconAnchor: ROOM_MARKER_ICON_ANCHOR,
     popupAnchor: [70, -40],

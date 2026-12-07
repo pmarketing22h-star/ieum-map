@@ -484,6 +484,27 @@ button {
   box-shadow: 0 0 0 2px rgba(31, 191, 154, 0.75);
 }
 
+.map-legend__swatch--active {
+  background:
+    linear-gradient(180deg, #b86a3c 0 38%, #fff1d4 38% 100%);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ieum-mint) 55%, white),
+    0 0 8px color-mix(in srgb, var(--ieum-mint) 50%, transparent);
+  position: relative;
+}
+
+.map-legend__swatch--active::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 5px;
+  height: 5px;
+  background: color-mix(in srgb, var(--ieum-mint) 70%, #f6ff9a);
+  border: 1px solid #5a3420;
+  box-shadow: 0 0 4px color-mix(in srgb, var(--ieum-mint) 60%, transparent);
+}
+
 .map-legend__swatch--park {
   background:
     radial-gradient(circle at 50% 40%, #5fd65a 0 45%, transparent 46%),
@@ -787,16 +808,62 @@ button {
 }
 
 /*
- * Future mint active glow — CSS hook only.
- * Do not add .is-active from mock occupantCount; wait for real presence.
+ * Phase 3 mint active glow — real presence ≥ 1 only (never mock occupantCount).
+ * Selected (.is-selected) and active (.is-active) are independent.
  */
 .ieum-marker.is-active .ieum-marker__window {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ieum-mint) 70%, white);
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.45),
+    0 0 0 1px color-mix(in srgb, var(--ieum-mint) 70%, white),
+    0 0 8px color-mix(in srgb, var(--ieum-mint) 55%, transparent);
   background: color-mix(in srgb, var(--ieum-mint) 55%, #f6ff9a);
+  animation: ieum-active-window-pulse 2.5s ease-in-out infinite;
 }
 
 .ieum-marker.is-active .ieum-marker__building {
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--ieum-mint) 45%, transparent));
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--ieum-mint) 48%, transparent));
+}
+
+.ieum-marker__badge {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  z-index: 4;
+  min-width: 1.05rem;
+  height: 1.05rem;
+  padding: 0 0.2rem;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-pixel), monospace;
+  font-size: 8px;
+  line-height: 1;
+  color: #16352c;
+  background: color-mix(in srgb, var(--ieum-mint) 72%, white);
+  border: 1.5px solid var(--house-trim);
+  box-shadow: 1px 1px 0 rgba(30, 58, 47, 0.2);
+  pointer-events: none;
+}
+
+@keyframes ieum-active-window-pulse {
+  0%,
+  100% {
+    box-shadow:
+      inset 1px 1px 0 rgba(255, 255, 255, 0.45),
+      0 0 0 1px color-mix(in srgb, var(--ieum-mint) 70%, white),
+      0 0 6px color-mix(in srgb, var(--ieum-mint) 40%, transparent);
+  }
+  50% {
+    box-shadow:
+      inset 1px 1px 0 rgba(255, 255, 255, 0.55),
+      0 0 0 1px color-mix(in srgb, var(--ieum-mint) 85%, white),
+      0 0 12px color-mix(in srgb, var(--ieum-mint) 65%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ieum-marker.is-active .ieum-marker__window {
+    animation: none;
+  }
 }
 
 /* —— Preview panel —— */

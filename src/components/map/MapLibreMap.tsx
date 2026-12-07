@@ -485,6 +485,8 @@ interface MapLibreMapProps {
   userLocation?: MapPick | null;
   searchHighlight?: (MapPick & { label?: string }) | null;
   focusRequest?: MapFocusRequest | null;
+  /** Phase 3 real presence counts — never mock occupantCount. */
+  activeCounts?: Record<string, number>;
   /** Fired once when MapLibre or its style/tiles cannot start — parent falls back to Leaflet. */
   onEngineFailure?: (reason: string) => void;
 }
@@ -562,6 +564,7 @@ export function MapLibreMap({
   userLocation = null,
   searchHighlight = null,
   focusRequest = null,
+  activeCounts = {},
   onEngineFailure,
 }: MapLibreMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -782,13 +785,19 @@ export function MapLibreMap({
 
     for (const room of rooms) {
       const selected = selectedId === room.id;
+      const live = activeCounts[room.id] ?? 0;
+      const active = live >= 1;
       upsert(
         `room:${room.id}`,
         "room",
         room.lat,
         room.lng,
-        roomMarkerClassName({ selected }),
-        buildRoomMarkerInnerHtml(escapeHtml(room.name), escapeHtml(room.topic)),
+        roomMarkerClassName({ selected, active }),
+        buildRoomMarkerInnerHtml(
+          escapeHtml(room.name),
+          escapeHtml(room.topic),
+          { occupantBadge: active ? live : undefined },
+        ),
         () => {
           if (pickModeRef.current) {
             onPickRef.current?.({ lat: room.lat, lng: room.lng });
@@ -870,7 +879,7 @@ export function MapLibreMap({
         overlaysRef.current.delete(key);
       }
     }
-  }, [rooms, selectedId, draftPick, userLocation, searchHighlight]);
+  }, [rooms, selectedId, draftPick, userLocation, searchHighlight, activeCounts]);
 
   // Pan to newly selected room (skip first paint — restore camera).
   useEffect(() => {

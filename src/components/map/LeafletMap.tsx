@@ -47,6 +47,8 @@ interface LeafletMapProps {
   userLocation?: MapPick | null;
   /** Temporary search highlight (not a room / draft). */
   searchHighlight?: (MapPick & { label?: string }) | null;
+  /** Phase 3 real presence counts — never mock occupantCount. */
+  activeCounts?: Record<string, number>;
   /** External pan from GPS / search — independent of room FocusSelected. */
   focusRequest?: MapFocusRequest | null;
 }
@@ -272,6 +274,7 @@ export function LeafletMap({
   userLocation = null,
   searchHighlight = null,
   focusRequest = null,
+  activeCounts = {},
 }: LeafletMapProps) {
   useEffect(() => {
     // Avoid default marker asset 404s under Next bundling.
@@ -304,26 +307,32 @@ export function LeafletMap({
         pickMode={pickMode}
       />
       <FocusExternal request={focusRequest} />
-      {rooms.map((room) => (
-        <Marker
-          key={room.id}
-          position={[room.lat, room.lng]}
-          icon={createRoomDivIcon(room.name, room.topic, {
-            selected: selectedId === room.id,
-          })}
-          eventHandlers={{
-            click: () => {
-              if (pickMode) {
-                onPick?.({ lat: room.lat, lng: room.lng });
-                return;
-              }
-              onSelect(room);
-            },
-          }}
-          opacity={selectedId && selectedId !== room.id ? 0.88 : 1}
-          zIndexOffset={selectedId === room.id ? 200 : 0}
-        />
-      ))}
+      {rooms.map((room) => {
+        const live = activeCounts[room.id] ?? 0;
+        const active = live >= 1;
+        return (
+          <Marker
+            key={room.id}
+            position={[room.lat, room.lng]}
+            icon={createRoomDivIcon(room.name, room.topic, {
+              selected: selectedId === room.id,
+              active,
+              occupantBadge: active ? live : undefined,
+            })}
+            eventHandlers={{
+              click: () => {
+                if (pickMode) {
+                  onPick?.({ lat: room.lat, lng: room.lng });
+                  return;
+                }
+                onSelect(room);
+              },
+            }}
+            opacity={selectedId && selectedId !== room.id ? 0.88 : 1}
+            zIndexOffset={selectedId === room.id ? 200 : 0}
+          />
+        );
+      })}
       {draftPick ? (
         <Marker
           position={[draftPick.lat, draftPick.lng]}

@@ -16,14 +16,23 @@ function typeLabel(type: IeumEventView["type"]): string {
     case "festival":
       return "축제";
     case "concert":
-      return "콘서트";
+      return "콘서트·음악";
     case "performance":
-      return "공연";
+      return "뮤지컬·연극";
     case "exhibition":
       return "전시";
+    case "culture":
+      return "문화·체험";
     default:
-      return "행사";
+      return "기타 행사";
   }
+}
+
+function sourceAttribution(event: IeumEventView): string {
+  if (event.source === "seoul") {
+    return "출처: 서울 열린데이터광장 · 서울문화포털 (서울시 문화행사) — 서울 한정, 전국 데이터 아님";
+  }
+  return "출처: 한국관광공사 TourAPI (VisitKorea)";
 }
 
 function calendarLabel(event: IeumEventView): string {
@@ -70,7 +79,7 @@ export function EventPreview({ event, meta, onClose }: EventPreviewProps) {
     >
       <div className="event-preview__cover" aria-hidden={!detail.imageUrl}>
         {detail.imageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element -- TourAPI remote thumbs
+          // eslint-disable-next-line @next/next/no-img-element -- provider remote thumbs
           <img
             className="event-preview__cover-img"
             src={detail.imageUrl}
@@ -128,14 +137,24 @@ export function EventPreview({ event, meta, onClose }: EventPreviewProps) {
               target="_blank"
               rel="noopener noreferrer"
             >
-              홈페이지
+              {detail.source === "seoul" ? "문화포털" : "홈페이지"}
+            </a>
+          ) : null}
+          {detail.ticketUrl && detail.ticketUrl !== detail.homepageUrl ? (
+            <a
+              className="event-preview__link"
+              href={detail.ticketUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              예매·안내
             </a>
           ) : null}
         </div>
 
         <footer className="event-preview__source">
           <p>
-            출처: 한국관광공사 TourAPI (VisitKorea)
+            {sourceAttribution(detail)}
             {detail.imageLicense ? ` · 이미지 ${detail.imageLicense}` : ""}
           </p>
           {lastUpdated ? (

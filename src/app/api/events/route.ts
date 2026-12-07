@@ -3,8 +3,8 @@ import { NextResponse } from "next/server";
 import { listCachedEvents } from "@/lib/events/cache";
 
 /**
- * GET /api/events — TourAPI festival snapshot (server cache).
- * Missing TOUR_API_SERVICE_KEY → empty list, app otherwise healthy.
+ * GET /api/events — multi-source event snapshot (TourAPI + Seoul, server cache).
+ * Missing keys → empty or partial list; map/chat otherwise healthy.
  * Always returns map-visible events (validated coords, not ended/cancelled).
  * `connection()` keeps this dynamic so Preview env keys are read at runtime
  * (not baked empty at build).
@@ -36,7 +36,9 @@ export async function GET() {
           stale: true,
           configured: false,
           source: "none",
+          sources: { tourapi: false, seoul: false },
           callCount: 0,
+          callCounts: { tourapi: 0, seoul: 0 },
           message: "Events temporarily unavailable",
         },
       },

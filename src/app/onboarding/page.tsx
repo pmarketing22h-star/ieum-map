@@ -2,40 +2,73 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { markOnboardingSoftComplete } from "@/lib/auth/onboarding";
 import { publicMemberLabel } from "@/lib/auth/profile";
 import { useAuth } from "@/lib/auth/use-auth";
+import {
+  getSupabaseAuthClient,
+  hasSupabaseAuthEnv,
+} from "@/lib/supabase/auth-client";
 
 /**
- * Phase 5.1.1 onboarding hook — profile/interests UI comes later (5.2+).
- * First Google login lands here; returning users skip via onboarding flag.
+ * First-login hook — profile/interests UI later (5.2+).
+ * Re-checks persisted session before kicking to /login (post-callback race).
  */
 export default function OnboardingPage() {
   const router = useRouter();
-  const { ready, user, userId, profile } = useAuth();
+  const { ready, user, userId, profile, refresh } = useAuth();
+  const [checking, setChecking] = useState(true);
 
   useEffect(() => {
     if (!ready) return;
-    if (!user || !userId) {
-      router.replace("/login");
-      return;
-    }
-    if (profile?.onboardingCompleted) {
-      router.replace("/");
-    }
-  }, [ready, user, userId, profile, router]);
+    let cancelled = false;
+    void (async () => {
+      if (user && userId) {
+        if (profile?.onboardingCompleted) {
+          router.replace("/");
+          return;
+        }
+        if (!cancelled) setChecking(false);
+        return;
+      }
+      // Session may still be hydrating after callback redirect — one getSession.
+      if (hasSupabaseAuthEnv()) {
+        const { data } = await getSupabaseAuthClient().auth.getSession();
+        if (cancelled) return;
+        if (data.session?.user) {
+          await refresh();
+          if (!cancelled) setChecking(false);
+          return;
+        }
+      }
+      if (!cancelled) router.replace("/login");
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, user, userId, profile, router, refresh]);
 
   function continueToMap() {
     if (userId) markOnboardingSoftComplete(userId);
     router.replace("/");
   }
 
-  const label =
-    userId && user
-      ? publicMemberLabel(profile, userId, user)
-      : "이음 멤버";
+  if (!ready || checking || !user || !userId) {
+    return (
+      <AuthShell title="잠시만요">
+        <p className="auth-shell__copy">로그인 상태를 확인하고 있어요…</p>
+        <div className="auth-loading" aria-hidden>
+          <span className="auth-loading__dot" />
+          <span className="auth-loading__dot" />
+          <span className="auth-loading__dot" />
+        </div>
+      </AuthShell>
+    );
+  }
+
+  const label = publicMemberLabel(profile, userId, user);
 
   return (
     <AuthShell title="환영해요" eyebrow="FIRST STEP">

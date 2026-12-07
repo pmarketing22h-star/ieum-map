@@ -2894,3 +2894,39 @@ button {
   font-size: 0.85rem;
   color: #1f5c3a;
 }
+
+.auth-loading {
+  display: flex;
+  gap: 0.35rem;
+  justify-content: center;
+  margin-top: 1rem;
+}
+
+.auth-loading__dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: var(--ieum-forest);
+  opacity: 0.35;
+  animation: auth-loading-pulse 1s ease-in-out infinite;
+}
+
+.auth-loading__dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.auth-loading__dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes auth-loading-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}

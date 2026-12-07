@@ -45,6 +45,13 @@ export function mapAuthErrorMessage(error: unknown): string {
   if (blob.includes("oauth") && blob.includes("error")) {
     return "Google 로그인 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.";
   }
+  if (
+    blob.includes("pkce") ||
+    blob.includes("code verifier") ||
+    blob.includes("code_verifier")
+  ) {
+    return "로그인 확인 코드가 맞지 않아요. Google로 다시 로그인해 주세요.";
+  }
   if (blob.includes("expired") || blob.includes("otp_expired")) {
     return "로그인 세션이 만료됐어요. Google로 다시 로그인해 주세요.";
   }

@@ -6,6 +6,7 @@
 import { validateKoreaCoords } from "./coords";
 import { seoulTodayYmd, ymdCompactToIso } from "./status";
 import type { IeumEvent } from "./types";
+import { sanitizeExternalHttpUrl } from "./urls";
 
 const TOUR_BASE = "https://apis.data.go.kr/B551011/KorService2";
 const MOBILE_OS = "ETC";
@@ -97,17 +98,8 @@ function stripHtml(raw: string | null | undefined): string | null {
 }
 
 function firstHttpUrl(raw: string | null | undefined): string | null {
-  const text = stripHtml(raw);
-  if (!text) return null;
-  const match = text.match(/https?:\/\/[^\s"'<>]+/i);
-  if (!match) return null;
-  try {
-    const u = new URL(match[0]);
-    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
-    return u.toString();
-  } catch {
-    return null;
-  }
+  // Prefer shared sanitizer (handles HTML wrappers + entity decode).
+  return sanitizeExternalHttpUrl(raw) ?? sanitizeExternalHttpUrl(stripHtml(raw));
 }
 
 function addDaysYmd(ymd: string, days: number): string {

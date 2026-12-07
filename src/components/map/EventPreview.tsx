@@ -1,9 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useState,
+  type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import { fetchEventDetail } from "@/lib/events/client";
 import { formatSeoulTimestamp } from "@/lib/events/status";
 import type { EventsSnapshotMeta, IeumEventView } from "@/lib/events/types";
+import {
+  sameExternalUrl,
+  sanitizeExternalHttpUrl,
+} from "@/lib/events/urls";
 
 interface EventPreviewProps {
   event: IeumEventView;
@@ -44,6 +54,69 @@ function calendarLabel(event: IeumEventView): string {
   return event.startAt;
 }
 
+/**
+ * Open a real http(s) URL in a new tab.
+ * stopPropagation avoids MapLibre/Leaflet map hit-testing eating the gesture;
+ * window.open covers Preview iframe cases where bare target=_blank is blocked.
+ */
+function ExternalEventLink({
+  href,
+  children,
+}: {
+  href: string;
+  children: ReactNode;
+}) {
+  const sanitized = sanitizeExternalHttpUrl(href);
+  if (!sanitized) return null;
+  const url: string = sanitized;
+
+  function handlePointerDown(event: ReactPointerEvent<HTMLAnchorElement>) {
+    event.stopPropagation();
+  }
+
+  function handleClick(event: MouseEvent<HTMLAnchorElement>) {
+    event.stopPropagation();
+    // Let modified clicks use native browser behavior (new tab / download).
+    if (
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      event.button !== 0
+    ) {
+      return;
+    }
+    event.preventDefault();
+    const win = window.open(url, "_blank", "noopener,noreferrer");
+    if (!win) {
+      // Last resort when popups are fully blocked (some Preview iframes).
+      try {
+        const topWin = window.top;
+        if (topWin && topWin !== window) {
+          topWin.location.href = url;
+          return;
+        }
+      } catch {
+        // cross-origin top — fall through
+      }
+      window.location.assign(url);
+    }
+  }
+
+  return (
+    <a
+      className="event-preview__link"
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onPointerDown={handlePointerDown}
+      onClick={handleClick}
+    >
+      {children}
+    </a>
+  );
+}
+
 export function EventPreview({ event, meta, onClose }: EventPreviewProps) {
   const [detail, setDetail] = useState<IeumEventView>(event);
   const [loadingDetail, setLoadingDetail] = useState(true);
@@ -71,11 +144,25 @@ export function EventPreview({ event, meta, onClose }: EventPreviewProps) {
       ? `${detail.startAt} ~ ${detail.endAt}`
       : detail.startAt;
 
+  const homepageUrl = sanitizeExternalHttpUrl(detail.homepageUrl);
+  const ticketUrl = sanitizeExternalHttpUrl(detail.ticketUrl);
+  const showTicket =
+    Boolean(ticketUrl) && !sameExternalUrl(ticketUrl, homepageUrl);
+
+  const homepageLabel =
+    detail.source === "seoul"
+      ? homepageUrl?.includes("culture.seoul.go.kr")
+        ? "문화포털"
+        : "홈페이지"
+      : "홈페이지";
+
   return (
     <aside
       className="event-preview"
       role="dialog"
       aria-label={`${detail.title} 행사 정보`}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
     >
       <div className="event-preview__cover" aria-hidden={!detail.imageUrl}>
         {detail.imageUrl ? (
@@ -129,28 +216,18 @@ export function EventPreview({ event, meta, onClose }: EventPreviewProps) {
           </p>
         ) : null}
 
-        <div className="event-preview__actions">
-          {detail.homepageUrl ? (
-            <a
-              className="event-preview__link"
-              href={detail.homepageUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {detail.source === "seoul" ? "문화포털" : "홈페이지"}
-            </a>
-          ) : null}
-          {detail.ticketUrl && detail.ticketUrl !== detail.homepageUrl ? (
-            <a
-              className="event-preview__link"
-              href={detail.ticketUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              예매·안내
-            </a>
-          ) : null}
-        </div>
+        {homepageUrl || showTicket ? (
+          <div className="event-preview__actions">
+            {homepageUrl ? (
+              <ExternalEventLink href={homepageUrl}>
+                {homepageLabel}
+              </ExternalEventLink>
+            ) : null}
+            {showTicket && ticketUrl ? (
+              <ExternalEventLink href={ticketUrl}>공식·예매</ExternalEventLink>
+            ) : null}
+          </div>
+        ) : null}
 
         <footer className="event-preview__source">
           <p>

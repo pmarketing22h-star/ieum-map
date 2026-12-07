@@ -2262,7 +2262,8 @@ button {
   position: absolute;
   right: 1.15rem;
   bottom: 3.4rem;
-  z-index: 30;
+  z-index: 40;
+  pointer-events: auto;
   width: min(20rem, calc(100vw - 2rem));
   max-height: min(55dvh, 26rem);
   overflow: auto;
@@ -2351,7 +2352,7 @@ button {
   position: absolute;
   right: 1.15rem;
   bottom: 3.4rem;
-  z-index: 30;
+  z-index: 40;
   width: min(22rem, calc(100vw - 2rem));
   max-height: min(70dvh, 34rem);
   overflow: auto;
@@ -2359,6 +2360,8 @@ button {
   border: 2px solid color-mix(in srgb, var(--ieum-forest) 40%, #c4a878);
   border-radius: 12px;
   box-shadow: 4px 4px 0 rgba(90, 52, 32, 0.14);
+  pointer-events: auto;
+  isolation: isolate;
 }
 
 .event-preview__cover {
@@ -2441,6 +2444,12 @@ button {
 
 .event-preview__actions {
   margin-top: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
 }
 
 .event-preview__link {
@@ -2454,6 +2463,9 @@ button {
   font-size: 0.84rem;
   font-weight: 700;
   text-decoration: none;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .event-preview__link:hover {

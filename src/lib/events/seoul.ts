@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { validateSeoulLotLat } from "./coords";
 import { seoulTodayYmd } from "./status";
 import type { EventType, IeumEvent } from "./types";
+import { sanitizeExternalHttpUrl, sameExternalUrl } from "./urls";
 
 const SEOUL_BASE = "http://openapi.seoul.go.kr:8088";
 const SERVICE = "culturalEventInfo";
@@ -103,21 +104,6 @@ export function parseSeoulDate(raw: string | null | undefined): string | null {
   return `${m[1]}-${m[2]}-${m[3]}`;
 }
 
-function firstHttpUrl(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const text = String(raw).trim();
-  if (!text) return null;
-  const match = text.match(/https?:\/\/[^\s"'<>]+/i);
-  if (!match) return null;
-  try {
-    const u = new URL(match[0]);
-    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
-    return u.toString();
-  } catch {
-    return null;
-  }
-}
-
 function cultCodeFromHomepage(url: string | null): string | null {
   if (!url) return null;
   try {
@@ -130,7 +116,9 @@ function cultCodeFromHomepage(url: string | null): string | null {
 }
 
 function stableSourceId(row: SeoulRow, title: string, startAt: string): string {
-  const homepage = firstHttpUrl(row.HMPG_ADDR) ?? firstHttpUrl(row.ORG_LINK);
+  const homepage =
+    sanitizeExternalHttpUrl(row.HMPG_ADDR) ??
+    sanitizeExternalHttpUrl(row.ORG_LINK);
   const cult = cultCodeFromHomepage(homepage);
   if (cult) return cult;
   const basis = [
@@ -207,8 +195,12 @@ export function normalizeSeoulRow(
   const guname = (row.GUNAME ?? "").trim();
   const address = guname ? `서울 ${guname}` : "서울";
 
-  const homepageUrl =
-    firstHttpUrl(row.HMPG_ADDR) ?? firstHttpUrl(row.ORG_LINK);
+  // HMPG_ADDR = 문화포털 detail; ORG_LINK = org/ticket/homepage (often different).
+  const portalUrl = sanitizeExternalHttpUrl(row.HMPG_ADDR);
+  const orgUrl = sanitizeExternalHttpUrl(row.ORG_LINK);
+  const homepageUrl = portalUrl ?? orgUrl;
+  const ticketUrl =
+    orgUrl && !sameExternalUrl(orgUrl, homepageUrl) ? orgUrl : null;
   const sourceId = stableSourceId(row, title, startAt);
 
   const hours =
@@ -234,7 +226,7 @@ export function normalizeSeoulRow(
     hoursKnown: Boolean(hours),
     fee: buildFee(row),
     homepageUrl,
-    ticketUrl: homepageUrl,
+    ticketUrl,
     imageUrl,
     imageLicense: imageUrl ? "공공누리 1유형 (출처표시)" : null,
     source: "seoul",

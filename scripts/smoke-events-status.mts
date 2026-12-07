@@ -23,6 +23,10 @@ import {
 import type { IeumEvent } from "../src/lib/events/types.ts";
 import { layoutEventsForZoom } from "../src/lib/events/collision.ts";
 import { filterEvents } from "../src/lib/events/filters.ts";
+import {
+  sameExternalUrl,
+  sanitizeExternalHttpUrl,
+} from "../src/lib/events/urls.ts";
 
 assert.equal(ymdCompactToIso("20260507"), "2026-05-07");
 assert.equal(ymdCompactToIso("bad"), null);
@@ -131,5 +135,35 @@ assert.equal(festOnly.length, 1);
 const concertView = toEventView({ ...base, type: "concert" }, "2026-05-07");
 assert.equal(filterEvents([concertView], "concert", "2026-05-07").length, 1);
 assert.equal(filterEvents([concertView], "theater", "2026-05-07").length, 0);
+
+// Phase 4.3.1 external link sanitizer
+assert.equal(
+  sanitizeExternalHttpUrl(
+    "https://culture.seoul.go.kr/culture/culture/cultureEvent/view.do?cultcode=1&menuNo=2",
+  ),
+  "https://culture.seoul.go.kr/culture/culture/cultureEvent/view.do?cultcode=1&menuNo=2",
+);
+assert.equal(
+  sanitizeExternalHttpUrl(
+    '<a href="https://www.visitkorea.or.kr/detail.html">link</a>',
+  ),
+  "https://www.visitkorea.or.kr/detail.html",
+);
+assert.equal(sanitizeExternalHttpUrl("javascript:alert(1)"), null);
+assert.equal(sanitizeExternalHttpUrl("not a url"), null);
+assert.equal(
+  sameExternalUrl(
+    "https://example.com/a",
+    "https://example.com/a",
+  ),
+  true,
+);
+assert.equal(
+  sameExternalUrl(
+    "https://culture.seoul.go.kr/x",
+    "https://www.instagram.com/y",
+  ),
+  false,
+);
 
 console.log("smoke-events-status: ok");

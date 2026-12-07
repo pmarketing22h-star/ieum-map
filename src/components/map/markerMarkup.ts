@@ -1,4 +1,10 @@
-/** Shared room-marker DOM contract for Leaflet DivIcon + Kakao CustomOverlay. */
+/**
+ * Shared room-marker DOM contract for Leaflet DivIcon, Kakao CustomOverlay,
+ * and MapLibre HTML Marker.
+ *
+ * Future mint “active” glow: add `is-active` when real presence exists.
+ * Do NOT drive from mock `occupantCount` — hook only.
+ */
 
 export function buildRoomMarkerInnerHtml(
   nameHtml: string,
@@ -25,10 +31,13 @@ export function buildRoomMarkerInnerHtml(
 export function roomMarkerClassName(options?: {
   selected?: boolean;
   kakao?: boolean;
+  /** Reserved for future real presence — never set from mock occupantCount. */
+  active?: boolean;
 }): string {
   const parts = ["ieum-marker"];
   if (options?.kakao) parts.push("ieum-marker--kakao");
   if (options?.selected) parts.push("is-selected");
+  if (options?.active) parts.push("is-active");
   return parts.join(" ");
 }
 

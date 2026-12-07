@@ -1,7 +1,9 @@
 /**
  * Extensible map overlay kinds for festivals / popups / venues.
- * Phase 2: structure only — no festival API, no DB writes.
+ * Phase 2 / 2.1: structure only — no festival API, no DB writes.
  * Rooms stay on `Room` + `listRooms()`; these features are map-display only.
+ * MapLibre + Leaflet both render rooms via shared marker markup; MapFeature
+ * overlays can attach later without changing room APIs.
  */
 
 export type MapFeatureKind =

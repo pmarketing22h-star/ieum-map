@@ -1,14 +1,24 @@
 /**
- * Leaflet basemap config for IEUM Phase 2.
+ * Basemap config for IEUM Phase 2.1.
  *
- * Preview deploy showed Carto Dark Matter CDN tiles as "API KEY REQUIRED"
- * (public no-key assumption failed in real traffic). Reverted to OSM —
- * same TileLayer as Phase 1 / pre-Phase2.
+ * Phase 2 Preview: Carto Dark Matter CDN hit "API KEY REQUIRED" — do not rewire
+ * without a real account/key.
  *
- * True Korea pixel tiles / paid styled basemaps need hosting or vendor keys —
- * document cost/how-to in store docs only; do not invent env vars.
+ * Phase 2.1: MapLibre + OpenFreeMap (keyless, $0) + in-repo custom pixel style.
+ * Leaflet OSM remains the hard fallback when MapLibre / tiles fail.
  */
 
+/** Repo-hosted MapLibre style (navy + mint). Sources/glyphs/sprites → OpenFreeMap. */
+export const IEUM_MAPLIBRE_STYLE = {
+  id: "ieum-pixel",
+  /** Served from /public — no paid CDN style host. */
+  url: "/map-styles/ieum-pixel.json",
+  attribution:
+    '<a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>',
+  maxZoom: 18,
+} as const;
+
+/** Leaflet OSM fallback when MapLibre init / style / tiles fail. */
 export const IEUM_LEAFLET_BASEMAP = {
   id: "osm",
   url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -19,8 +29,8 @@ export const IEUM_LEAFLET_BASEMAP = {
 } as const;
 
 /**
- * Carto Dark Matter — NOT used in Preview (API key wall).
- * Kept as reference for a future key-backed or self-hosted style.
+ * Carto Dark Matter — NOT used (API key wall in Preview).
+ * Kept as reference only.
  */
 export const IEUM_LEAFLET_BASEMAP_CARTO_DARK_MATTER_UNAVAILABLE = {
   id: "carto-dark-matter",

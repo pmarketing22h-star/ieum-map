@@ -58,9 +58,9 @@ button {
   width: 100%;
   overflow: hidden;
   background:
-    radial-gradient(1200px 600px at 12% -10%, rgba(31, 191, 154, 0.18), transparent 55%),
-    radial-gradient(900px 500px at 90% 0%, rgba(20, 148, 194, 0.2), transparent 50%),
-    linear-gradient(180deg, #eef8fb 0%, #f7fcfd 40%, #eaf4f8 100%);
+    radial-gradient(1200px 600px at 12% -10%, rgba(31, 191, 154, 0.16), transparent 55%),
+    radial-gradient(900px 500px at 90% 0%, rgba(11, 111, 150, 0.28), transparent 50%),
+    linear-gradient(180deg, #0b1822 0%, #102532 45%, #0b2230 100%);
 }
 
 .seoul-map__stage {
@@ -72,7 +72,7 @@ button {
 .ieum-map-canvas {
   width: 100%;
   height: 100%;
-  background: #d9ecf2;
+  background: #0b1822;
 }
 
 .ieum-map-canvas--kakao {
@@ -86,18 +86,35 @@ button {
   font-family: var(--font-pixel), monospace;
   font-size: 12px;
   letter-spacing: 0.08em;
-  color: var(--ieum-wave-deep);
-  background: linear-gradient(135deg, #dff1f6, #f4fafc);
+  color: #9af0d8;
+  background: linear-gradient(135deg, #102532, #0b6f96 60%, #0b1822);
 }
 
 .leaflet-container {
   font: inherit;
-  background: #d9ecf2;
+  background: #0b1822;
 }
 
-/* Soften OSM tiles slightly toward IEUM cool foam */
+/*
+ * Phase 2 basemap is Carto Dark Matter (real styled tiles).
+ * Mild contrast only — not a CSS-filter “fake pixel map”.
+ */
 .leaflet-tile-pane {
-  filter: saturate(0.88) contrast(0.96) brightness(1.03);
+  filter: contrast(1.06) saturate(0.92) brightness(0.98);
+}
+
+.leaflet-tile-pane img {
+  image-rendering: auto;
+}
+
+.leaflet-control-attribution {
+  background: color-mix(in srgb, #102532 88%, transparent) !important;
+  color: color-mix(in srgb, white 70%, #9af0d8) !important;
+  font-size: 10px !important;
+}
+
+.leaflet-control-attribution a {
+  color: #9af0d8 !important;
 }
 
 /* —— Chrome —— */
@@ -394,9 +411,10 @@ button {
   --house-roof-deep: #7a4a2e;
   --house-trim: #5c3d2e;
   --house-door: #6e4628;
-  --house-window: #b7d9c4;
+  --house-window: #7ec9b0;
   --house-chimney: #8d6a4a;
-  --house-soft-glow: rgba(170, 196, 130, 0.55);
+  /* Selection only — not live occupant “active” (occupantCount is mock). */
+  --house-soft-glow: rgba(31, 191, 154, 0.55);
   background: transparent !important;
   border: 0 !important;
 }
@@ -407,48 +425,49 @@ button {
   cursor: pointer;
 }
 
-/* Pixel house room markers (Leaflet + Kakao shared DOM) */
+/* Pixel house room markers (Leaflet + Kakao shared DOM) — Phase 2 ~1.5× */
 .ieum-marker__building {
   display: flex;
   align-items: flex-end;
-  gap: 0.4rem;
-  max-width: 168px;
-  transform-origin: 14px bottom;
+  gap: 0.45rem;
+  max-width: 220px;
+  transform-origin: 21px bottom;
   transition: transform 180ms ease, filter 180ms ease;
-  filter: drop-shadow(1px 2px 0 rgba(92, 61, 46, 0.14));
+  filter: drop-shadow(1px 2px 0 rgba(16, 37, 50, 0.45));
 }
 
 .ieum-marker:hover .ieum-marker__building {
-  transform: translateY(-1px);
+  transform: translateY(-2px);
   filter:
-    drop-shadow(0 0 5px rgba(186, 210, 150, 0.45))
-    drop-shadow(1px 2px 0 rgba(92, 61, 46, 0.12));
+    drop-shadow(0 0 6px rgba(31, 191, 154, 0.35))
+    drop-shadow(1px 2px 0 rgba(16, 37, 50, 0.4));
 }
 
 .ieum-marker.is-selected .ieum-marker__building {
-  transform: translateY(-1px);
+  transform: translateY(-2px);
   filter:
-    drop-shadow(0 0 7px var(--house-soft-glow))
-    drop-shadow(0 0 3px rgba(244, 231, 200, 0.7))
-    drop-shadow(1px 2px 0 rgba(92, 61, 46, 0.1));
+    drop-shadow(0 0 8px var(--house-soft-glow))
+    drop-shadow(0 0 3px rgba(154, 240, 216, 0.55))
+    drop-shadow(1px 2px 0 rgba(16, 37, 50, 0.35));
 }
 
 .ieum-marker__house {
   position: relative;
   flex: 0 0 auto;
-  width: 28px;
-  height: 34px;
+  width: 42px;
+  height: 51px;
   image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
 .ieum-marker__chimney {
   position: absolute;
-  top: 4px;
-  right: 5px;
-  width: 5px;
-  height: 8px;
+  top: 6px;
+  right: 7px;
+  width: 8px;
+  height: 12px;
   background: var(--house-chimney);
-  border: 1px solid var(--house-trim);
+  border: 2px solid var(--house-trim);
   box-sizing: border-box;
   z-index: 1;
 }
@@ -456,27 +475,27 @@ button {
 .ieum-marker__chimney::after {
   content: "";
   position: absolute;
-  top: -3px;
-  left: -1px;
-  width: 7px;
-  height: 3px;
+  top: -4px;
+  left: -2px;
+  width: 10px;
+  height: 4px;
   background: var(--house-roof-deep);
-  border: 1px solid var(--house-trim);
+  border: 2px solid var(--house-trim);
   box-sizing: border-box;
 }
 
 .ieum-marker__roof {
   position: absolute;
-  top: 6px;
+  top: 9px;
   left: 0;
-  width: 28px;
-  height: 10px;
+  width: 42px;
+  height: 15px;
   background: linear-gradient(
     180deg,
     var(--house-roof) 0%,
     var(--house-roof-deep) 100%
   );
-  border: 1px solid var(--house-trim);
+  border: 2px solid var(--house-trim);
   box-sizing: border-box;
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
   z-index: 2;
@@ -484,46 +503,47 @@ button {
 
 .ieum-marker__wall {
   position: absolute;
-  left: 4px;
+  left: 6px;
   bottom: 0;
-  width: 20px;
-  height: 18px;
+  width: 30px;
+  height: 27px;
   background:
     linear-gradient(180deg, var(--house-cream) 0%, var(--house-cream-deep) 100%);
-  border: 1px solid var(--house-trim);
+  border: 2px solid var(--house-trim);
   box-sizing: border-box;
   z-index: 1;
 }
 
 .ieum-marker__window {
   position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 6px;
-  height: 6px;
+  top: 5px;
+  left: 4px;
+  width: 9px;
+  height: 9px;
   background: var(--house-window);
-  border: 1px solid var(--house-trim);
+  border: 2px solid var(--house-trim);
   box-sizing: border-box;
   box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .ieum-marker__door {
   position: absolute;
-  right: 3px;
+  right: 4px;
   bottom: 0;
-  width: 6px;
-  height: 9px;
+  width: 9px;
+  height: 14px;
   background: var(--house-door);
-  border: 1px solid var(--house-trim);
+  border: 2px solid var(--house-trim);
   border-bottom: 0;
   box-sizing: border-box;
 }
 
+/* Selection mint window glow only — not live presence */
 .ieum-marker.is-selected .ieum-marker__window {
-  background: #cfe8d4;
+  background: #9af0d8;
   box-shadow:
-    inset 1px 1px 0 rgba(255, 255, 255, 0.45),
-    0 0 4px rgba(186, 210, 150, 0.5);
+    inset 1px 1px 0 rgba(255, 255, 255, 0.5),
+    0 0 6px rgba(31, 191, 154, 0.65);
 }
 
 /* Draft / search still use chip pins */
@@ -561,11 +581,13 @@ button {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 0.15rem 0.35rem 0.2rem;
-  line-height: 1.15;
-  background: color-mix(in srgb, #fff8e8 88%, white);
-  border: 1px solid color-mix(in srgb, var(--house-trim) 35%, transparent);
-  box-shadow: 1px 1px 0 rgba(92, 61, 46, 0.08);
+  max-width: 11.5rem;
+  padding: 0.22rem 0.45rem 0.26rem;
+  line-height: 1.2;
+  background: color-mix(in srgb, #102532 92%, #1fbf9a);
+  border: 1px solid color-mix(in srgb, #9af0d8 45%, transparent);
+  box-shadow: 2px 2px 0 rgba(16, 37, 50, 0.55);
+  border-radius: 2px;
 }
 
 .ieum-marker__pin .ieum-marker__label {
@@ -573,24 +595,67 @@ button {
   background: transparent;
   border: 0;
   box-shadow: none;
+  max-width: none;
 }
 
 .ieum-marker__label strong {
   font-family: var(--font-display), sans-serif;
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   font-weight: 750;
-  color: var(--ieum-ink);
+  color: #f4fafc;
+  letter-spacing: 0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .ieum-marker__label span {
-  font-size: 0.68rem;
-  color: var(--ieum-slate);
+  font-family: var(--font-pixel), monospace;
+  font-size: 0.58rem;
+  letter-spacing: 0.04em;
+  color: #9af0d8;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Zoom readability: slightly smaller labels on narrow viewports */
+@media (max-width: 640px) {
+  .ieum-marker__label {
+    max-width: 8.5rem;
+    padding: 0.16rem 0.35rem 0.2rem;
+  }
+
+  .ieum-marker__label strong {
+    font-size: 0.72rem;
+  }
+
+  .ieum-marker__label span {
+    font-size: 0.52rem;
+  }
+}
+
+/* Leaflet zoom tiers (ZoomTier in LeafletMap) — keep lat/lng fixed, scale UI only */
+.ieum-map-canvas.ieum-map--z-far .ieum-marker__label {
+  display: none;
+}
+
+.ieum-map-canvas.ieum-map--z-far .ieum-marker__house {
+  transform: scale(0.72);
+  transform-origin: bottom center;
+}
+
+.ieum-map-canvas.ieum-map--z-mid .ieum-marker__label span {
+  display: none;
+}
+
+.ieum-map-canvas.ieum-map--z-mid .ieum-marker__label {
+  max-width: 7.5rem;
+}
+
+.ieum-map-canvas.ieum-map--z-mid .ieum-marker__house {
+  transform: scale(0.88);
+  transform-origin: bottom center;
 }
 
 /* —— Preview panel —— */

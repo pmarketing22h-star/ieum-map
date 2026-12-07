@@ -32,9 +32,12 @@ export function roomMarkerClassName(options?: {
   return parts.join(" ");
 }
 
-/** Foot of the house sprite — keep Leaflet + Kakao anchors aligned. */
-export const ROOM_MARKER_ICON_SIZE: [number, number] = [168, 48];
-export const ROOM_MARKER_ICON_ANCHOR: [number, number] = [14, 46];
-/** Kakao CustomOverlay: house foot ≈ left of building, bottom. */
-export const ROOM_MARKER_KAKAO_X_ANCHOR = 0.083;
+/**
+ * Phase 2 ~1.5× house vs Phase 1 (28×34 → 42×51).
+ * Anchor = house foot (horizontal center of sprite).
+ */
+export const ROOM_MARKER_ICON_SIZE: [number, number] = [220, 64];
+export const ROOM_MARKER_ICON_ANCHOR: [number, number] = [21, 62];
+/** Kakao CustomOverlay: house foot ≈ sprite center-x / icon width, bottom. */
+export const ROOM_MARKER_KAKAO_X_ANCHOR = 21 / 220;
 export const ROOM_MARKER_KAKAO_Y_ANCHOR = 1;

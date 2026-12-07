@@ -41,11 +41,15 @@ export function NicknameStep({ user, initial = "", onDone }: NicknameStepProps) 
         return;
       }
       if (avail.reason === "offline") {
-        setHint("프로필 DB가 아직 없다면 기기에만 저장돼요 (Preview).");
+        setHint("닉네임 중복 확인을 못 했어요. 저장은 DB에 직접 시도합니다.");
       }
       const result = await saveMemberNickname(user, v.value);
       if (!result.ok) {
-        setError(result.reason ?? "저장에 실패했어요.");
+        setError(result.reason ?? "저장에 실패했어요. DB에 반영되지 않았어요.");
+        return;
+      }
+      if (!result.profile?.persistedToDb && !result.profile?.nickname) {
+        setError("저장 확인에 실패했어요. 다시 시도해 주세요.");
         return;
       }
       onDone(v.value);

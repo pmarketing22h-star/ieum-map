@@ -17,6 +17,7 @@ import {
 } from "@/lib/supabase/auth-client";
 import { authLog } from "./auth-log";
 import { mapAuthErrorMessage } from "./errors";
+import { writeAuthLastAttempt } from "./last-attempt";
 import { resolvePostAuthPath } from "./onboarding";
 import {
   ensureMemberProfileStub,
@@ -248,8 +249,55 @@ export function navigateAfterOAuthSuccess(nextPath: string): boolean {
   const target =
     nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/";
   authLog("navigate", "location_replace", { nextPath: target });
+  try {
+    const url = new URL(window.location.href);
+    writeAuthLastAttempt({
+      t: Date.now(),
+      ok: true,
+      errorPresent: false,
+      nextPath: target,
+      hasSession: true,
+      hasUser: true,
+      profilePresent: false,
+      onboardingCompleted: null,
+      navigated: true,
+      pathAtCapture: url.pathname,
+      hasAuthCodeParam: url.searchParams.has("code"),
+      hasOAuthErrorParam:
+        url.searchParams.has("error") ||
+        url.searchParams.has("error_description"),
+    });
+  } catch {
+    /* ignore */
+  }
   window.location.replace(target);
   return true;
+}
+
+/** Record a failed callback outcome for /auth/debug (path D). */
+export function recordAuthCallbackFailure(errorPresent: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    const url = new URL(window.location.href);
+    writeAuthLastAttempt({
+      t: Date.now(),
+      ok: false,
+      errorPresent,
+      nextPath: null,
+      hasSession: false,
+      hasUser: false,
+      profilePresent: false,
+      onboardingCompleted: null,
+      navigated: false,
+      pathAtCapture: url.pathname,
+      hasAuthCodeParam: url.searchParams.has("code"),
+      hasOAuthErrorParam:
+        url.searchParams.has("error") ||
+        url.searchParams.has("error_description"),
+    });
+  } catch {
+    /* ignore */
+  }
 }
 
 /** Test helper — clears in-flight map / navigate latch. */

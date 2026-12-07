@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { EventFilterChip } from "@/lib/events/types";
 import type { GeoStatus, PlaceSearchResult } from "@/lib/map/types";
+import { AuthChrome } from "@/components/auth/AuthChrome";
 import { PlaceSearch } from "./PlaceSearch";
 
 export type { EventFilterChip };
@@ -83,6 +84,7 @@ export function MapChrome({
             {" · "}
             {providerLabel}
           </span>
+          <AuthChrome />
           <button
             type="button"
             className="map-chrome__gps"

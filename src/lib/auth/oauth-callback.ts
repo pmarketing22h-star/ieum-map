@@ -84,8 +84,14 @@ function stripOAuthParamsFromUrl(): void {
 async function loadProfileSoft(user: User): Promise<MemberProfileStub | null> {
   try {
     const stub = await ensureMemberProfileStub(user);
-    if (stub.profile) return stub.profile;
-    return await fetchMemberProfile(user.id);
+    if (stub.profile?.persistedToDb) return stub.profile;
+    let profile = stub.profile ?? (await fetchMemberProfile(user.id));
+    // Retry once so returning members are not branched as new before profiles load.
+    if (!profile?.persistedToDb) {
+      await new Promise((r) => setTimeout(r, 200));
+      profile = await fetchMemberProfile(user.id);
+    }
+    return profile;
   } catch {
     return null;
   }

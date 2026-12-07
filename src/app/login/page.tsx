@@ -10,15 +10,16 @@ import { useAuth } from "@/lib/auth/use-auth";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { ready, user, userId, profile } = useAuth();
+  const { ready, user, userId, profile, profileReady } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const clickLock = useRef(false);
 
   useEffect(() => {
-    if (!ready || !user || !userId) return;
+    // Wait for Auth + profiles load — never treat loading null as a new member.
+    if (!ready || !profileReady || !user || !userId) return;
     router.replace(resolvePostAuthPath(profile, userId));
-  }, [ready, user, userId, profile, router]);
+  }, [ready, profileReady, user, userId, profile, router]);
 
   async function handleGoogle() {
     if (clickLock.current || busy) return;

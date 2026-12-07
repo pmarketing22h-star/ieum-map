@@ -29,6 +29,12 @@ export interface AuthState {
   /** auth.uid() — sole auth identity. */
   userId: string | null;
   profile: MemberProfileStub | null;
+  /**
+   * True once the first profiles load for the current session finished
+   * (hit or miss). Callers must not treat profile===null as "new member"
+   * while this is false.
+   */
+  profileReady: boolean;
   error: string | null;
 }
 
@@ -45,6 +51,7 @@ const initial: AuthState = {
   user: null,
   userId: null,
   profile: null,
+  profileReady: false,
   error: null,
 };
 
@@ -56,7 +63,14 @@ async function loadProfile(
   if (!user) return null;
   try {
     await ensureMemberProfileStub(user);
-    return await fetchMemberProfile(user.id);
+    let profile = await fetchMemberProfile(user.id);
+    // One short retry — avoid treating a transient SELECT miss as a new user
+    // right after OAuth (would force nickname onboarding + false "taken").
+    if (!profile) {
+      await new Promise((r) => setTimeout(r, 200));
+      profile = await fetchMemberProfile(user.id);
+    }
+    return profile;
   } catch {
     return null;
   }
@@ -74,6 +88,7 @@ function applySession(
     user,
     userId: user?.id ?? null,
     profile,
+    profileReady: true,
     error: null,
   };
 }
@@ -87,7 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     if (!hasSupabaseAuthEnv()) {
-      setState({ ...initial, ready: true, configured: false });
+      setState({ ...initial, ready: true, configured: false, profileReady: true });
       return;
     }
     try {
@@ -98,6 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           ...initial,
           ready: true,
           configured: true,
+          profileReady: true,
           error: mapAuthErrorMessage(error),
         });
         return;
@@ -110,6 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ...initial,
         ready: true,
         configured: hasSupabaseAuthEnv(),
+        profileReady: true,
         error: mapAuthErrorMessage(error),
       });
     }
@@ -145,6 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: null,
       userId: null,
       profile: null,
+      profileReady: true,
       error: null,
     });
   }, []);

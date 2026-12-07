@@ -77,7 +77,9 @@ export function publicMemberLabel(
 
 function mapRow(data: Record<string, unknown>): MemberProfileStub {
   const avatarRaw = data.avatar_json;
-  const avatar = isPixelAvatarConfig(avatarRaw) ? avatarRaw : null;
+  const avatar = isPixelAvatarConfig(avatarRaw)
+    ? normalizePixelAvatar(avatarRaw)
+    : null;
   const nickname = (data.nickname as string) ?? null;
   const avatarId =
     (data.avatar_id as string) ??
@@ -86,12 +88,28 @@ function mapRow(data: Record<string, unknown>): MemberProfileStub {
     userId: data.user_id as string,
     nickname,
     avatarId,
-    avatar: avatar ? normalizePixelAvatar(avatar) : null,
+    avatar,
     bio: (data.bio as string | null) ?? null,
     onboardingCompleted: Boolean(data.onboarding_completed_at),
     profileBasicsDone: Boolean(nickname && avatar),
-    persistedToDb: Boolean(nickname && avatar),
+    // Any profiles row for this Auth UUID counts as DB-backed (returning user),
+    // even if avatar_json still needs a repair pass on the avatar step.
+    persistedToDb: true,
   };
+}
+
+/** Escape `%` / `_` / `\` so PostgREST `ilike` is an exact case-insensitive match. */
+export function escapeIlikeExact(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
+}
+
+/** True when a profiles(_public) hit belongs to someone else. */
+export function nicknameOwnedByOther(
+  ownerUserId: string | null | undefined,
+  selfUserId: string,
+): boolean {
+  if (!ownerUserId) return false;
+  return ownerUserId !== selfUserId;
 }
 
 function isMissingTableError(error: {
@@ -220,12 +238,16 @@ export async function checkNicknameAvailable(
   const v = validateNickname(nickname);
   if (!v.ok) return { available: false, reason: "invalid" };
 
+  const pattern = escapeIlikeExact(v.value);
+
   try {
     const sb = getSupabaseAuthClient();
+    // Exclude own Auth UUID — keeping/re-saving your nick must never count as taken.
     const { data, error } = await sb
       .from("profiles_public")
       .select("user_id, nickname")
-      .ilike("nickname", v.value)
+      .ilike("nickname", pattern)
+      .neq("user_id", userId)
       .maybeSingle();
     if (error) {
       if (
@@ -235,18 +257,23 @@ export async function checkNicknameAvailable(
         const legacy = await sb
           .from("profiles")
           .select("user_id")
-          .ilike("nickname", v.value)
+          .ilike("nickname", pattern)
+          .neq("user_id", userId)
           .maybeSingle();
         if (legacy.error) return { available: true, reason: "offline" };
         if (!legacy.data) return { available: true };
-        if ((legacy.data.user_id as string) === userId) return { available: true };
-        return { available: false, reason: "taken" };
+        if (nicknameOwnedByOther(legacy.data.user_id as string, userId)) {
+          return { available: false, reason: "taken" };
+        }
+        return { available: true };
       }
       return { available: true, reason: "offline" };
     }
     if (!data) return { available: true };
-    if ((data.user_id as string) === userId) return { available: true };
-    return { available: false, reason: "taken" };
+    if (nicknameOwnedByOther(data.user_id as string, userId)) {
+      return { available: false, reason: "taken" };
+    }
+    return { available: true };
   } catch {
     return { available: true, reason: "offline" };
   }
@@ -259,57 +286,11 @@ type EditablePayload = {
   bio?: string | null;
 };
 
-/**
- * INSERT (no row) or UPDATE (row exists) with RETURNING select for evidence.
- * Never upsert. Never writes onboarding_completed_at.
- */
-async function persistEditableProfile(
+async function updateOwnProfileRow(
   userId: string,
   fields: EditablePayload,
 ): Promise<{ ok: true; profile: MemberProfileStub } | { ok: false; reason: string }> {
   const sb = getSupabaseAuthClient();
-  const remote = await fetchRemoteMemberProfile(userId);
-  const payloadKeys = ["nickname", "avatar_id", "avatar_json"];
-  if (fields.bio !== undefined) payloadKeys.push("bio");
-
-  if (!remote) {
-    const insertBody = {
-      user_id: userId,
-      nickname: fields.nickname,
-      avatar_id: fields.avatar_id,
-      avatar_json: fields.avatar_json,
-      ...(fields.bio !== undefined ? { bio: fields.bio } : {}),
-    };
-    const { data, error } = await sb
-      .from("profiles")
-      .insert(insertBody)
-      .select(OWN_SELECT)
-      .maybeSingle();
-
-    if (error) {
-      if (error.code === "23505") {
-        return { ok: false, reason: "이미 사용 중인 닉네임이에요." };
-      }
-      if (isMissingTableError(error)) {
-        return {
-          ok: false,
-          reason: `profiles 테이블이 없어요 (${supabaseProjectHost()}). SQL 006이 이 프로젝트에 적용됐는지 확인해 주세요.`,
-        };
-      }
-      return { ok: false, reason: formatDbError(error) };
-    }
-
-    if (!data) {
-      return {
-        ok: false,
-        reason: `INSERT 후 행이 안 보여요 (${supabaseProjectHost()}). RLS/세션을 확인해 주세요.`,
-      };
-    }
-
-    const mapped = mapRow(data as Record<string, unknown>);
-    return { ok: true, profile: mapped };
-  }
-
   const { data, error } = await sb
     .from("profiles")
     .update({
@@ -324,6 +305,7 @@ async function persistEditableProfile(
 
   if (error) {
     if (error.code === "23505") {
+      // Unique on nickname — another member already holds this nick.
       return { ok: false, reason: "이미 사용 중인 닉네임이에요." };
     }
     return { ok: false, reason: formatDbError(error) };
@@ -336,8 +318,70 @@ async function persistEditableProfile(
     };
   }
 
-  const mapped = mapRow(data as Record<string, unknown>);
-  return { ok: true, profile: mapped };
+  return { ok: true, profile: mapRow(data as Record<string, unknown>) };
+}
+
+/**
+ * INSERT (no row) or UPDATE (row exists) with RETURNING select for evidence.
+ * Never upsert. Never writes onboarding_completed_at.
+ *
+ * 23505 on INSERT is often own PK (SELECT miss / race), not "nick taken" —
+ * recover by UPDATE on auth.uid() after confirming no other owner.
+ */
+async function persistEditableProfile(
+  userId: string,
+  fields: EditablePayload,
+): Promise<{ ok: true; profile: MemberProfileStub } | { ok: false; reason: string }> {
+  const sb = getSupabaseAuthClient();
+  const remote = await fetchRemoteMemberProfile(userId);
+
+  if (remote) {
+    return updateOwnProfileRow(userId, fields);
+  }
+
+  const insertBody = {
+    user_id: userId,
+    nickname: fields.nickname,
+    avatar_id: fields.avatar_id,
+    avatar_json: fields.avatar_json,
+    ...(fields.bio !== undefined ? { bio: fields.bio } : {}),
+  };
+  const { data, error } = await sb
+    .from("profiles")
+    .insert(insertBody)
+    .select(OWN_SELECT)
+    .maybeSingle();
+
+  if (error) {
+    if (error.code === "23505") {
+      // Own row may already exist (PK) or nick taken by someone else.
+      const existing = await fetchRemoteMemberProfile(userId);
+      if (existing) {
+        return updateOwnProfileRow(userId, fields);
+      }
+      const availability = await checkNicknameAvailable(fields.nickname, userId);
+      if (!availability.available && availability.reason === "taken") {
+        return { ok: false, reason: "이미 사용 중인 닉네임이에요." };
+      }
+      return { ok: false, reason: formatDbError(error) };
+    }
+    if (isMissingTableError(error)) {
+      return {
+        ok: false,
+        reason: `profiles 테이블이 없어요 (${supabaseProjectHost()}). SQL 006이 이 프로젝트에 적용됐는지 확인해 주세요.`,
+      };
+    }
+    return { ok: false, reason: formatDbError(error) };
+  }
+
+  if (!data) {
+    return {
+      ok: false,
+      reason: `INSERT 후 행이 안 보여요 (${supabaseProjectHost()}). RLS/세션을 확인해 주세요.`,
+    };
+  }
+
+  return { ok: true, profile: mapRow(data as Record<string, unknown>) };
 }
 
 export async function saveMemberNickname(

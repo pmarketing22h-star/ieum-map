@@ -2,12 +2,9 @@
  * Member profiles (Phase 5.2).
  * Persists to Supabase `profiles` when SQL 006 is applied.
  * Auth identity = auth.uid(). Never store/surface Google email / real name.
- * Guest nicknames stay in a separate localStorage namespace.
  *
- * Column grants (006): INSERT/UPDATE only user-editable cols
- * (user_id on insert, nickname, avatar_id, avatar_json, bio).
- * Do NOT upsert — PostgREST ON CONFLICT DO UPDATE would touch user_id and
- * fail column grants; use insert-or-update instead.
+ * Column grants (006): INSERT (user_id, nickname, avatar_id, avatar_json, bio);
+ * UPDATE (nickname, avatar_id, avatar_json, bio). Never upsert (needs UPDATE on user_id).
  */
 
 import type { User } from "@supabase/supabase-js";
@@ -22,6 +19,7 @@ import {
 } from "@/lib/avatar/types";
 import { getSupabaseAuthClient } from "@/lib/supabase/auth-client";
 import { validateNickname } from "./nickname";
+import { recordPersistEvidence } from "./persist-evidence";
 import {
   readLocalMemberAvatar,
   readLocalMemberNickname,
@@ -32,18 +30,14 @@ import {
 export interface MemberProfileStub {
   userId: string;
   nickname: string | null;
-  /** Guest-compat palette id derived from pixel outfit (Presence later). */
   avatarId: string | null;
   avatar: PixelAvatarConfig | null;
   bio: string | null;
   onboardingCompleted: boolean;
-  /** Nickname + avatar on server (or merged draft). */
   profileBasicsDone: boolean;
-  /** True when nickname+avatar were read from DB (not local-only). */
   persistedToDb?: boolean;
 }
 
-/** Soft chrome fallback only — never email. Not used as saved nickname. */
 function cleanLabel(raw: string | null | undefined): string | null {
   if (!raw) return null;
   if (raw.includes("@")) return null;
@@ -51,10 +45,6 @@ function cleanLabel(raw: string | null | undefined): string | null {
   return n.length > 0 ? n : null;
 }
 
-/**
- * Temporary chrome label before onboarding nickname is chosen.
- * Does NOT write Google real name into profiles — save path uses validateNickname.
- */
 export function displayNameFromUser(user: User): string {
   const meta = user.user_metadata ?? {};
   const fromMeta =
@@ -69,7 +59,6 @@ export function displayNameFromUser(user: User): string {
   return fromMeta ?? `이음${user.id.replace(/-/g, "").slice(0, 4)}`;
 }
 
-/** Public chrome label — never Google email. */
 export function publicMemberLabel(
   profile: MemberProfileStub | null,
   userId: string,
@@ -106,7 +95,6 @@ function mapRow(data: Record<string, unknown>): MemberProfileStub {
   };
 }
 
-/** True missing-relation / schema-cache only — never match CHECK or column names. */
 function isMissingTableError(error: {
   message?: string;
   code?: string;
@@ -117,7 +105,9 @@ function isMissingTableError(error: {
   const msg = `${error.message || ""} ${error.details || ""} ${error.hint || ""}`.toLowerCase();
   return (
     (msg.includes("does not exist") &&
-      (msg.includes("relation") || msg.includes("schema cache") || msg.includes("could not find"))) ||
+      (msg.includes("relation") ||
+        msg.includes("schema cache") ||
+        msg.includes("could not find"))) ||
     (msg.includes("schema cache") && msg.includes("profiles"))
   );
 }
@@ -129,6 +119,12 @@ function supabaseProjectHost(): string {
   } catch {
     return "invalid-url";
   }
+}
+
+function supabaseRef(): string | null {
+  const host = supabaseProjectHost();
+  if (host === "env-missing" || host === "invalid-url") return null;
+  return host.split(".")[0] || null;
 }
 
 function formatDbError(error: {
@@ -144,7 +140,6 @@ function formatDbError(error: {
 const OWN_SELECT =
   "user_id, nickname, avatar_id, avatar_json, bio, onboarding_completed_at";
 
-/** Server row only — no localStorage merge (for existence + post-save verify). */
 export async function fetchRemoteMemberProfile(
   userId: string,
 ): Promise<MemberProfileStub | null> {
@@ -156,17 +151,41 @@ export async function fetchRemoteMemberProfile(
       .eq("user_id", userId)
       .maybeSingle();
     if (error) {
-      if (isMissingTableError(error)) return null;
+      recordPersistEvidence({
+        op: "select",
+        ok: false,
+        httpStatus: null,
+        code: error.code ?? null,
+        message: error.message ?? null,
+        details: error.details ?? null,
+        hint: error.hint ?? null,
+        userIdPrefix: userId.slice(0, 8),
+        payloadKeys: [],
+        rowCountAfter: null,
+        note: "fetchRemoteMemberProfile",
+      });
       return null;
     }
     if (!data) return null;
     return mapRow(data as Record<string, unknown>);
-  } catch {
+  } catch (e) {
+    recordPersistEvidence({
+      op: "select",
+      ok: false,
+      httpStatus: null,
+      code: null,
+      message: e instanceof Error ? e.message : String(e),
+      details: null,
+      hint: null,
+      userIdPrefix: userId.slice(0, 8),
+      payloadKeys: [],
+      rowCountAfter: null,
+      note: "fetchRemoteMemberProfile threw",
+    });
     return null;
   }
 }
 
-/** Read profile; prefer server, fill gaps from local drafts. */
 export async function fetchMemberProfile(
   userId: string,
 ): Promise<MemberProfileStub | null> {
@@ -178,10 +197,6 @@ export async function fetchMemberProfile(
   }
 }
 
-/**
- * Merge local drafts under server row.
- * Prefer server fields when present. Never invent onboarding_completed_at.
- */
 function mergeLocalOnly(
   userId: string,
   remote: MemberProfileStub | null,
@@ -212,10 +227,6 @@ function mergeLocalOnly(
   };
 }
 
-/**
- * Fetch-only bootstrap after Google login.
- * Does NOT invent a nickname from Google name (5.2 onboarding owns that).
- */
 export async function ensureMemberProfileStub(user: User): Promise<{
   ok: boolean;
   reason?: "missing_table" | "error" | "ok";
@@ -253,9 +264,7 @@ export async function checkNicknameAvailable(
           .select("user_id")
           .ilike("nickname", v.value)
           .maybeSingle();
-        if (legacy.error) {
-          return { available: true, reason: "offline" };
-        }
+        if (legacy.error) return { available: true, reason: "offline" };
         if (!legacy.data) return { available: true };
         if ((legacy.data.user_id as string) === userId) return { available: true };
         return { available: false, reason: "taken" };
@@ -278,9 +287,8 @@ type EditablePayload = {
 };
 
 /**
- * INSERT (no row) or UPDATE (row exists). Never upsert — avoids ON CONFLICT
- * requiring UPDATE privilege on user_id under column grants.
- * Does not write onboarding_completed_at (stays NULL until 5.3).
+ * INSERT (no row) or UPDATE (row exists) with RETURNING select for evidence.
+ * Never upsert. Never writes onboarding_completed_at.
  */
 async function persistEditableProfile(
   userId: string,
@@ -288,16 +296,37 @@ async function persistEditableProfile(
 ): Promise<{ ok: true; profile: MemberProfileStub } | { ok: false; reason: string }> {
   const sb = getSupabaseAuthClient();
   const remote = await fetchRemoteMemberProfile(userId);
+  const payloadKeys = ["nickname", "avatar_id", "avatar_json"];
+  if (fields.bio !== undefined) payloadKeys.push("bio");
 
   if (!remote) {
-    const { error } = await sb.from("profiles").insert({
+    const insertBody = {
       user_id: userId,
       nickname: fields.nickname,
       avatar_id: fields.avatar_id,
       avatar_json: fields.avatar_json,
       ...(fields.bio !== undefined ? { bio: fields.bio } : {}),
-    });
+    };
+    const { data, error } = await sb
+      .from("profiles")
+      .insert(insertBody)
+      .select(OWN_SELECT)
+      .maybeSingle();
+
     if (error) {
+      recordPersistEvidence({
+        op: "insert",
+        ok: false,
+        httpStatus: null,
+        code: error.code ?? null,
+        message: error.message ?? null,
+        details: error.details ?? null,
+        hint: error.hint ?? null,
+        userIdPrefix: userId.slice(0, 8),
+        payloadKeys: ["user_id", ...payloadKeys],
+        rowCountAfter: 0,
+        note: "insert+select failed",
+      });
       if (error.code === "23505") {
         return { ok: false, reason: "이미 사용 중인 닉네임이에요." };
       }
@@ -309,33 +338,110 @@ async function persistEditableProfile(
       }
       return { ok: false, reason: formatDbError(error) };
     }
-  } else {
-    const { error } = await sb
-      .from("profiles")
-      .update({
-        nickname: fields.nickname,
-        avatar_id: fields.avatar_id,
-        avatar_json: fields.avatar_json,
-        ...(fields.bio !== undefined ? { bio: fields.bio } : {}),
-      })
-      .eq("user_id", userId);
-    if (error) {
-      if (error.code === "23505") {
-        return { ok: false, reason: "이미 사용 중인 닉네임이에요." };
-      }
-      return { ok: false, reason: formatDbError(error) };
+
+    if (!data) {
+      recordPersistEvidence({
+        op: "insert",
+        ok: false,
+        httpStatus: null,
+        code: null,
+        message: "insert returned no row (RLS or grants?)",
+        details: null,
+        hint: "Check INSERT policy WITH CHECK and SELECT own policy",
+        userIdPrefix: userId.slice(0, 8),
+        payloadKeys: ["user_id", ...payloadKeys],
+        rowCountAfter: 0,
+        note: "empty representation after insert",
+      });
+      return {
+        ok: false,
+        reason: `INSERT 후 행이 안 보여요 (${supabaseProjectHost()}). RLS/세션을 확인해 주세요.`,
+      };
     }
+
+    const mapped = mapRow(data as Record<string, unknown>);
+    recordPersistEvidence({
+      op: "insert",
+      ok: true,
+      httpStatus: 201,
+      code: null,
+      message: null,
+      details: null,
+      hint: null,
+      userIdPrefix: userId.slice(0, 8),
+      payloadKeys: ["user_id", ...payloadKeys],
+      rowCountAfter: 1,
+      note: `ref=${supabaseRef()}`,
+    });
+    return { ok: true, profile: mapped };
   }
 
-  const verified = await fetchRemoteMemberProfile(userId);
-  if (!verified?.nickname) {
+  const { data, error } = await sb
+    .from("profiles")
+    .update({
+      nickname: fields.nickname,
+      avatar_id: fields.avatar_id,
+      avatar_json: fields.avatar_json,
+      ...(fields.bio !== undefined ? { bio: fields.bio } : {}),
+    })
+    .eq("user_id", userId)
+    .select(OWN_SELECT)
+    .maybeSingle();
+
+  if (error) {
+    recordPersistEvidence({
+      op: "update",
+      ok: false,
+      httpStatus: null,
+      code: error.code ?? null,
+      message: error.message ?? null,
+      details: error.details ?? null,
+      hint: error.hint ?? null,
+      userIdPrefix: userId.slice(0, 8),
+      payloadKeys,
+      rowCountAfter: null,
+      note: "update+select failed",
+    });
+    if (error.code === "23505") {
+      return { ok: false, reason: "이미 사용 중인 닉네임이에요." };
+    }
+    return { ok: false, reason: formatDbError(error) };
+  }
+
+  if (!data) {
+    recordPersistEvidence({
+      op: "update",
+      ok: false,
+      httpStatus: null,
+      code: null,
+      message: "update returned no row",
+      details: null,
+      hint: "RLS UPDATE/SELECT own?",
+      userIdPrefix: userId.slice(0, 8),
+      payloadKeys,
+      rowCountAfter: 0,
+    });
     return {
       ok: false,
-      reason: `DB에 저장되지 않았어요 (${supabaseProjectHost()}). Auth 세션·프로젝트 URL을 확인해 주세요.`,
+      reason: `UPDATE 후 행이 안 보여요 (${supabaseProjectHost()}).`,
     };
   }
 
-  return { ok: true, profile: verified };
+  const mapped = mapRow(data as Record<string, unknown>);
+  recordPersistEvidence({
+    op: "update",
+    ok: true,
+    httpStatus: 200,
+    code: null,
+    message: null,
+    details: null,
+    hint: null,
+    userIdPrefix: userId.slice(0, 8),
+    payloadKeys,
+    rowCountAfter: 1,
+    note: `ref=${supabaseRef()}`,
+  });
+  return { ok: true, profile: mapped };
 }
 
 export async function saveMemberNickname(
@@ -365,13 +471,18 @@ export async function saveMemberNickname(
   });
 
   if (!persisted.ok) {
-    // Keep local draft for retry — do not treat as success.
     writeLocalMemberNickname(user.id, v.value);
     return { ok: false, reason: persisted.reason };
   }
 
   writeLocalMemberNickname(user.id, v.value);
   writeLocalMemberAvatar(user.id, avatar);
+
+  // Hard gate: must be DB-backed
+  if (!persisted.profile.persistedToDb) {
+    return { ok: false, reason: "DB 저장 확인 실패." };
+  }
+
   return {
     ok: true,
     profile: mergeLocalOnly(user.id, persisted.profile),
@@ -393,10 +504,7 @@ export async function saveMemberAvatar(
   const nickParsed = validateNickname(nickRaw);
   if (!nickParsed.ok) {
     writeLocalMemberAvatar(user.id, avatar);
-    return {
-      ok: false,
-      reason: "닉네임을 먼저 저장해 주세요.",
-    };
+    return { ok: false, reason: "닉네임을 먼저 저장해 주세요." };
   }
 
   const persisted = await persistEditableProfile(user.id, {
@@ -413,13 +521,17 @@ export async function saveMemberAvatar(
 
   writeLocalMemberNickname(user.id, nickParsed.value);
   writeLocalMemberAvatar(user.id, avatar);
+
+  if (!persisted.profile.persistedToDb) {
+    return { ok: false, reason: "DB 저장 확인 실패." };
+  }
+
   return {
     ok: true,
     profile: mergeLocalOnly(user.id, persisted.profile),
   };
 }
 
-/** @deprecated use resolvePostAuthPath from onboarding.ts */
 export function getOnboardingPath(
   profile: MemberProfileStub | null,
 ): string | null {

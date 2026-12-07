@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { publicMemberLabel } from "@/lib/auth/profile";
 import { useAuth } from "@/lib/auth/use-auth";
 
 /**
  * Compact auth status for map chrome.
- * Shows guest CTA or member label + logout. Never treats nickname as auth.
+ * Guest CTA or member label + logout. Never shows Google email.
  */
 export function AuthChrome() {
   const { ready, configured, user, userId, profile, signOut } = useAuth();
@@ -35,20 +36,11 @@ export function AuthChrome() {
         <Link href="/login" className="auth-chrome__link">
           로그인
         </Link>
-        <span className="auth-chrome__sep" aria-hidden>
-          ·
-        </span>
-        <Link href="/signup" className="auth-chrome__link">
-          가입
-        </Link>
       </span>
     );
   }
 
-  const label =
-    profile?.nickname?.trim() ||
-    user.email?.split("@")[0] ||
-    `회원 ${userId.slice(0, 6)}`;
+  const label = publicMemberLabel(profile, userId, user);
 
   return (
     <span className="auth-chrome">

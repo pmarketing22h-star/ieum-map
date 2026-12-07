@@ -11,8 +11,9 @@ export function hasSupabaseAuthEnv(): boolean {
 }
 
 /**
- * Member Auth client (email/password). Separate from guest anon client.
- * Identity = auth.uid() / session.user — never nickname/localStorage.
+ * Member Auth client (Google OAuth via Supabase). Separate from guest anon.
+ * Identity = auth.uid() / session.user — never nickname/localStorage/email.
+ * Google Client Secret stays in Supabase Dashboard only — never in this client.
  */
 export function getSupabaseAuthClient(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
@@ -47,6 +48,8 @@ export function authCallbackUrl(origin = getAuthRedirectOrigin()): string {
   return `${origin}/auth/callback`;
 }
 
-export function authResetUrl(origin = getAuthRedirectOrigin()): string {
-  return `${origin}/auth/reset`;
+/** Google Cloud Console → Authorized redirect URIs (Supabase callback). */
+export function supabaseGoogleCallbackUrl(supabaseProjectUrl: string): string {
+  const base = supabaseProjectUrl.replace(/\/$/, "");
+  return `${base}/auth/v1/callback`;
 }

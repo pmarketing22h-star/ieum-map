@@ -143,16 +143,28 @@ function applyIeumPixelWorld(map: MapLibreMapInstance) {
     iconSize: ["interpolate", ["linear"], ["zoom"], 8, 0.7, 12, 1],
   });
 
-  applyIeumPoiLayers(map);
+  // POI layers are best-effort — never let one bad expression nuke the basemap.
+  try {
+    applyIeumPoiLayers(map);
+  } catch (err) {
+    console.warn("[ieum-map] POI layers skipped:", err);
+  }
 }
 
 /**
  * Phase 2.6 nationwide — landmarks / stations / metro / airports.
  * Combined korea-poi.geojson now; regional files ready for viewport load.
  * GPU symbol layers; HTML room markers stay above and remain clickable.
+ *
+ * MapLibre constraint: each expression may contain at most ONE zoom-based
+ * `interpolate`/`step`. Do not nest two zoom interpolates inside `case`.
  */
 function applyIeumPoiLayers(map: MapLibreMapInstance) {
-  registerIeumPoiSprites(map);
+  try {
+    registerIeumPoiSprites(map);
+  } catch (err) {
+    console.warn("[ieum-map] POI sprite registration partial/failed:", err);
+  }
 
   if (!map.getSource("ieum-korea-poi")) {
     map.addSource("ieum-korea-poi", {
@@ -320,41 +332,32 @@ function applyIeumPoiLayers(map: MapLibreMapInstance) {
     });
   }
 
-  // Major rail stations — ~80–100px @ z13
-  if (!map.getLayer("ieum-poi-stations")) {
+  // Unique major rail (e.g. Seoul Station) — separate layer so icon-size has
+  // only one zoom interpolate (MapLibre forbids two nested in `case`).
+  if (!map.getLayer("ieum-poi-stations-unique")) {
     map.addLayer({
-      id: "ieum-poi-stations",
+      id: "ieum-poi-stations-unique",
       type: "symbol",
       source: src,
-      filter: ["all", ["==", ["get", "kind"], "station"], zoomReady],
+      filter: [
+        "all",
+        ["==", ["get", "kind"], "station"],
+        ["==", ["get", "unique"], true],
+        zoomReady,
+      ],
       minzoom: 9,
       layout: {
         "icon-image": ["get", "sprite"],
         "icon-size": [
-          "case",
-          ["==", ["get", "unique"], true],
-          [
-            "interpolate",
-            ["linear"],
-            ["zoom"],
-            10,
-            1.1,
-            13,
-            1.45,
-            15,
-            1.6,
-          ],
-          [
-            "interpolate",
-            ["linear"],
-            ["zoom"],
-            10,
-            1.0,
-            13,
-            1.35,
-            15,
-            1.5,
-          ],
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          10,
+          1.1,
+          13,
+          1.45,
+          15,
+          1.6,
         ],
         "icon-anchor": "bottom",
         "icon-allow-overlap": false,
@@ -363,15 +366,55 @@ function applyIeumPoiLayers(map: MapLibreMapInstance) {
         "symbol-sort-key": ["-", 0, ["coalesce", ["get", "priority"], 0]],
         "text-field": ["step", ["zoom"], "", 11, labelField],
         "text-font": ["Noto Sans Bold"],
-        "text-size": [
+        "text-size": 12,
+        "text-offset": [0, 0.9],
+        "text-anchor": "top",
+        "text-optional": true,
+        "text-padding": 6,
+      },
+      paint: {
+        "text-color": "#1e3a2f",
+        "text-halo-color": "#fff8ea",
+        "text-halo-width": 1.5,
+        "icon-opacity": 0.98,
+      },
+    });
+  }
+
+  // Shared rail stations — ~80–100px @ z13
+  if (!map.getLayer("ieum-poi-stations")) {
+    map.addLayer({
+      id: "ieum-poi-stations",
+      type: "symbol",
+      source: src,
+      filter: [
+        "all",
+        ["==", ["get", "kind"], "station"],
+        ["!=", ["get", "unique"], true],
+        zoomReady,
+      ],
+      minzoom: 9,
+      layout: {
+        "icon-image": ["get", "sprite"],
+        "icon-size": [
           "interpolate",
           ["linear"],
           ["zoom"],
-          11,
-          11,
-          14,
+          10,
+          1.0,
           13,
+          1.35,
+          15,
+          1.5,
         ],
+        "icon-anchor": "bottom",
+        "icon-allow-overlap": false,
+        "icon-ignore-placement": false,
+        "icon-padding": 16,
+        "symbol-sort-key": ["-", 0, ["coalesce", ["get", "priority"], 0]],
+        "text-field": ["step", ["zoom"], "", 11, labelField],
+        "text-font": ["Noto Sans Bold"],
+        "text-size": 12,
         "text-offset": [0, 0.9],
         "text-anchor": "top",
         "text-optional": true,
@@ -589,10 +632,24 @@ export function MapLibreMap({
         event?.error instanceof Error
           ? event.error.message
           : event?.error?.message || "MapLibre error";
-      // Style / source failures should fall back; ignore transient tile 404 noise after load.
-      if (!map.isStyleLoaded()) {
-        fail(message);
+      // After the base style is up, ignore layer/sprite/tile noise so one bad
+      // POI expression cannot force Leaflet. Only pre-load style failures fall back.
+      if (map.isStyleLoaded()) {
+        console.warn("[ieum-map] MapLibre non-fatal:", message);
+        return;
       }
+      // Style still loading — only abort on hard style/source failures.
+      const lower = message.toLowerCase();
+      const nonFatal =
+        lower.includes("icon-size") ||
+        lower.includes("icon-image") ||
+        lower.includes("styleimagemissing") ||
+        lower.includes("layers.");
+      if (nonFatal) {
+        console.warn("[ieum-map] MapLibre layer warning during load:", message);
+        return;
+      }
+      fail(message);
     };
 
     map.on("error", onError);

@@ -1,10 +1,13 @@
 /**
  * Member profiles (Phase 5.2).
- * Writes only when SQL draft has been applied by the user (never auto-run 006).
- * Auth identity = auth.uid(). Nickname/avatar are display metadata only.
- * Never store or surface Google email / real name on public profile fields.
- * Does NOT transfer guest room ownership / hostToken.
- * Guest nicknames (localStorage) are a separate namespace — no DB clash.
+ * Persists to Supabase `profiles` when SQL 006 is applied.
+ * Auth identity = auth.uid(). Never store/surface Google email / real name.
+ * Guest nicknames stay in a separate localStorage namespace.
+ *
+ * Column grants (006): INSERT/UPDATE only user-editable cols
+ * (user_id on insert, nickname, avatar_id, avatar_json, bio).
+ * Do NOT upsert — PostgREST ON CONFLICT DO UPDATE would touch user_id and
+ * fail column grants; use insert-or-update instead.
  */
 
 import type { User } from "@supabase/supabase-js";
@@ -34,8 +37,10 @@ export interface MemberProfileStub {
   avatar: PixelAvatarConfig | null;
   bio: string | null;
   onboardingCompleted: boolean;
-  /** Nickname + avatar saved (5.2); interests (5.3) still pending. */
+  /** Nickname + avatar on server (or merged draft). */
   profileBasicsDone: boolean;
+  /** True when nickname+avatar were read from DB (not local-only). */
+  persistedToDb?: boolean;
 }
 
 /** Soft chrome fallback only — never email. Not used as saved nickname. */
@@ -97,57 +102,77 @@ function mapRow(data: Record<string, unknown>): MemberProfileStub {
     bio: (data.bio as string | null) ?? null,
     onboardingCompleted: Boolean(data.onboarding_completed_at),
     profileBasicsDone: Boolean(nickname && avatar),
+    persistedToDb: Boolean(nickname && avatar),
   };
 }
 
+/** True missing-relation / schema-cache only — never match CHECK or column names. */
 function isMissingTableError(error: {
   message?: string;
   code?: string;
+  details?: string;
+  hint?: string;
 }): boolean {
-  const msg = (error.message || "").toLowerCase();
+  if (error.code === "42P01" || error.code === "PGRST205") return true;
+  const msg = `${error.message || ""} ${error.details || ""} ${error.hint || ""}`.toLowerCase();
   return (
-    (msg.includes("relation") &&
-      (msg.includes("does not exist") || msg.includes("schema cache"))) ||
-    msg.includes("avatar_json") ||
-    error.code === "42P01"
+    (msg.includes("does not exist") &&
+      (msg.includes("relation") || msg.includes("schema cache") || msg.includes("could not find"))) ||
+    (msg.includes("schema cache") && msg.includes("profiles"))
   );
 }
 
-/** Read profile if table exists; null if missing / RLS / not applied. */
-export async function fetchMemberProfile(
+function supabaseProjectHost(): string {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || "";
+  try {
+    return raw ? new URL(raw).host : "env-missing";
+  } catch {
+    return "invalid-url";
+  }
+}
+
+function formatDbError(error: {
+  message?: string;
+  code?: string;
+}): string {
+  const host = supabaseProjectHost();
+  const code = error.code ? ` [${error.code}]` : "";
+  const msg = (error.message || "unknown").slice(0, 180);
+  return `DB 저장 실패 (${host})${code}: ${msg}`;
+}
+
+const OWN_SELECT =
+  "user_id, nickname, avatar_id, avatar_json, bio, onboarding_completed_at";
+
+/** Server row only — no localStorage merge (for existence + post-save verify). */
+export async function fetchRemoteMemberProfile(
   userId: string,
 ): Promise<MemberProfileStub | null> {
   try {
     const sb = getSupabaseAuthClient();
     const { data, error } = await sb
       .from("profiles")
-      .select(
-        "user_id, nickname, avatar_id, avatar_json, bio, onboarding_completed_at",
-      )
+      .select(OWN_SELECT)
       .eq("user_id", userId)
       .maybeSingle();
     if (error) {
-      // Older draft without avatar_json — soft-fail to local merge.
-      if (isMissingTableError(error)) return mergeLocalOnly(userId, null);
-      // Retry without avatar_json if column missing.
-      const retry = await sb
-        .from("profiles")
-        .select("user_id, nickname, avatar_id, bio, onboarding_completed_at")
-        .eq("user_id", userId)
-        .maybeSingle();
-      if (retry.error || !retry.data) return mergeLocalOnly(userId, null);
-      return mergeLocalOnly(userId, {
-        userId: retry.data.user_id as string,
-        nickname: (retry.data.nickname as string) ?? null,
-        avatarId: (retry.data.avatar_id as string) ?? null,
-        avatar: null,
-        bio: (retry.data.bio as string | null) ?? null,
-        onboardingCompleted: Boolean(retry.data.onboarding_completed_at),
-        profileBasicsDone: Boolean(retry.data.nickname && retry.data.avatar_id),
-      });
+      if (isMissingTableError(error)) return null;
+      return null;
     }
-    if (!data) return mergeLocalOnly(userId, null);
-    return mergeLocalOnly(userId, mapRow(data as Record<string, unknown>));
+    if (!data) return null;
+    return mapRow(data as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+}
+
+/** Read profile; prefer server, fill gaps from local drafts. */
+export async function fetchMemberProfile(
+  userId: string,
+): Promise<MemberProfileStub | null> {
+  try {
+    const remote = await fetchRemoteMemberProfile(userId);
+    return mergeLocalOnly(userId, remote);
   } catch {
     return mergeLocalOnly(userId, null);
   }
@@ -155,8 +180,7 @@ export async function fetchMemberProfile(
 
 /**
  * Merge local drafts under server row.
- * Prefer server nickname/avatar/bio/onboardingCompleted when DB has them.
- * Never invent onboarding_completed_at from localStorage (5.3 only).
+ * Prefer server fields when present. Never invent onboarding_completed_at.
  */
 function mergeLocalOnly(
   userId: string,
@@ -184,6 +208,7 @@ function mergeLocalOnly(
     bio: remote?.bio ?? null,
     onboardingCompleted: remote?.onboardingCompleted ?? false,
     profileBasicsDone: Boolean(nickname && avatar),
+    persistedToDb: Boolean(remote?.persistedToDb),
   };
 }
 
@@ -213,15 +238,16 @@ export async function checkNicknameAvailable(
 
   try {
     const sb = getSupabaseAuthClient();
-    // Public projection only — base `profiles` is own-row SELECT after hardened RLS.
     const { data, error } = await sb
       .from("profiles_public")
       .select("user_id, nickname")
       .ilike("nickname", v.value)
       .maybeSingle();
     if (error) {
-      if (isMissingTableError(error) || (error.message || "").includes("profiles_public")) {
-        // Fallback: legacy broad profiles read (pre-harden) or table missing.
+      if (
+        isMissingTableError(error) ||
+        (error.message || "").toLowerCase().includes("profiles_public")
+      ) {
         const legacy = await sb
           .from("profiles")
           .select("user_id")
@@ -244,6 +270,74 @@ export async function checkNicknameAvailable(
   }
 }
 
+type EditablePayload = {
+  nickname: string;
+  avatar_id: string;
+  avatar_json: PixelAvatarConfig;
+  bio?: string | null;
+};
+
+/**
+ * INSERT (no row) or UPDATE (row exists). Never upsert — avoids ON CONFLICT
+ * requiring UPDATE privilege on user_id under column grants.
+ * Does not write onboarding_completed_at (stays NULL until 5.3).
+ */
+async function persistEditableProfile(
+  userId: string,
+  fields: EditablePayload,
+): Promise<{ ok: true; profile: MemberProfileStub } | { ok: false; reason: string }> {
+  const sb = getSupabaseAuthClient();
+  const remote = await fetchRemoteMemberProfile(userId);
+
+  if (!remote) {
+    const { error } = await sb.from("profiles").insert({
+      user_id: userId,
+      nickname: fields.nickname,
+      avatar_id: fields.avatar_id,
+      avatar_json: fields.avatar_json,
+      ...(fields.bio !== undefined ? { bio: fields.bio } : {}),
+    });
+    if (error) {
+      if (error.code === "23505") {
+        return { ok: false, reason: "이미 사용 중인 닉네임이에요." };
+      }
+      if (isMissingTableError(error)) {
+        return {
+          ok: false,
+          reason: `profiles 테이블이 없어요 (${supabaseProjectHost()}). SQL 006이 이 프로젝트에 적용됐는지 확인해 주세요.`,
+        };
+      }
+      return { ok: false, reason: formatDbError(error) };
+    }
+  } else {
+    const { error } = await sb
+      .from("profiles")
+      .update({
+        nickname: fields.nickname,
+        avatar_id: fields.avatar_id,
+        avatar_json: fields.avatar_json,
+        ...(fields.bio !== undefined ? { bio: fields.bio } : {}),
+      })
+      .eq("user_id", userId);
+    if (error) {
+      if (error.code === "23505") {
+        return { ok: false, reason: "이미 사용 중인 닉네임이에요." };
+      }
+      return { ok: false, reason: formatDbError(error) };
+    }
+  }
+
+  const verified = await fetchRemoteMemberProfile(userId);
+  if (!verified?.nickname) {
+    return {
+      ok: false,
+      reason: `DB에 저장되지 않았어요 (${supabaseProjectHost()}). Auth 세션·프로젝트 URL을 확인해 주세요.`,
+    };
+  }
+
+  return { ok: true, profile: verified };
+}
+
 export async function saveMemberNickname(
   user: User,
   nickname: string,
@@ -256,53 +350,32 @@ export async function saveMemberNickname(
     return { ok: false, reason: "이미 사용 중인 닉네임이에요." };
   }
 
-  writeLocalMemberNickname(user.id, v.value);
+  const remote = await fetchRemoteMemberProfile(user.id);
+  const avatar =
+    remote?.avatar ??
+    readLocalMemberAvatar(user.id) ??
+    DEFAULT_PIXEL_AVATAR;
+  const avatarId = guestAvatarIdFromConfig(avatar);
 
-  try {
-    const sb = getSupabaseAuthClient();
-    const existing = await fetchMemberProfile(user.id);
-    const avatar =
-      existing?.avatar ??
-      readLocalMemberAvatar(user.id) ??
-      DEFAULT_PIXEL_AVATAR;
-    const avatarId = guestAvatarIdFromConfig(avatar);
-    // User-editable cols only — created_at/updated_at/onboarding_completed_at
-    // are trigger-owned (SQL 006). Never send onboarding_completed_at (5.3).
-    const payload = {
-      user_id: user.id,
-      nickname: v.value,
-      avatar_id: avatarId,
-      avatar_json: avatar,
-    };
+  const persisted = await persistEditableProfile(user.id, {
+    nickname: v.value,
+    avatar_id: avatarId,
+    avatar_json: avatar,
+    bio: remote?.bio ?? null,
+  });
 
-    const { error } = await sb.from("profiles").upsert(payload, {
-      onConflict: "user_id",
-    });
-    if (error) {
-      if (error.code === "23505") {
-        return { ok: false, reason: "이미 사용 중인 닉네임이에요." };
-      }
-      if (!isMissingTableError(error)) {
-        // Column avatar_json missing — try legacy shape.
-        const legacy = await sb.from("profiles").upsert(
-          {
-            user_id: user.id,
-            nickname: v.value,
-            avatar_id: avatarId,
-          },
-          { onConflict: "user_id" },
-        );
-        if (legacy.error?.code === "23505") {
-          return { ok: false, reason: "이미 사용 중인 닉네임이에요." };
-        }
-      }
-    }
-  } catch {
-    /* local draft kept */
+  if (!persisted.ok) {
+    // Keep local draft for retry — do not treat as success.
+    writeLocalMemberNickname(user.id, v.value);
+    return { ok: false, reason: persisted.reason };
   }
 
-  const profile = await fetchMemberProfile(user.id);
-  return { ok: true, profile };
+  writeLocalMemberNickname(user.id, v.value);
+  writeLocalMemberAvatar(user.id, avatar);
+  return {
+    ok: true,
+    profile: mergeLocalOnly(user.id, persisted.profile),
+  };
 }
 
 export async function saveMemberAvatar(
@@ -310,40 +383,40 @@ export async function saveMemberAvatar(
   config: PixelAvatarConfig,
 ): Promise<{ ok: boolean; reason?: string; profile?: MemberProfileStub | null }> {
   const avatar = normalizePixelAvatar(config);
-  writeLocalMemberAvatar(user.id, avatar);
   const avatarId = guestAvatarIdFromConfig(avatar);
-  const nick =
-    readLocalMemberNickname(user.id) ??
-    (await fetchMemberProfile(user.id))?.nickname ??
-    `이음${user.id.replace(/-/g, "").slice(0, 4)}`;
 
-  try {
-    const sb = getSupabaseAuthClient();
-    const { error } = await sb.from("profiles").upsert(
-      {
-        user_id: user.id,
-        nickname: nick,
-        avatar_id: avatarId,
-        avatar_json: avatar,
-      },
-      { onConflict: "user_id" },
-    );
-    if (error && !isMissingTableError(error)) {
-      await sb.from("profiles").upsert(
-        {
-          user_id: user.id,
-          nickname: nick,
-          avatar_id: avatarId,
-        },
-        { onConflict: "user_id" },
-      );
-    }
-  } catch {
-    /* local draft kept */
+  const remote = await fetchRemoteMemberProfile(user.id);
+  const nickRaw =
+    remote?.nickname ??
+    readLocalMemberNickname(user.id) ??
+    "";
+  const nickParsed = validateNickname(nickRaw);
+  if (!nickParsed.ok) {
+    writeLocalMemberAvatar(user.id, avatar);
+    return {
+      ok: false,
+      reason: "닉네임을 먼저 저장해 주세요.",
+    };
   }
 
-  const profile = await fetchMemberProfile(user.id);
-  return { ok: true, profile };
+  const persisted = await persistEditableProfile(user.id, {
+    nickname: nickParsed.value,
+    avatar_id: avatarId,
+    avatar_json: avatar,
+    bio: remote?.bio ?? null,
+  });
+
+  if (!persisted.ok) {
+    writeLocalMemberAvatar(user.id, avatar);
+    return { ok: false, reason: persisted.reason };
+  }
+
+  writeLocalMemberNickname(user.id, nickParsed.value);
+  writeLocalMemberAvatar(user.id, avatar);
+  return {
+    ok: true,
+    profile: mergeLocalOnly(user.id, persisted.profile),
+  };
 }
 
 /** @deprecated use resolvePostAuthPath from onboarding.ts */

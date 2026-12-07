@@ -19,7 +19,6 @@ import {
 } from "../src/lib/avatar/random.ts";
 import { DEFAULT_PIXEL_AVATAR } from "../src/lib/avatar/types.ts";
 
-// Minimal localStorage for soft-complete routing tests (Node).
 const mem = new Map<string, string>();
 (
   globalThis as unknown as {
@@ -82,7 +81,6 @@ assert.equal(
 );
 assert.equal(isRecoverableExchangeError({ message: "network down" }), false);
 
-// Never surface email-looking strings as public labels.
 const label = publicMemberLabel(null, "abcd-efgh-ijkl", {
   id: "abcd-efgh-ijkl",
   app_metadata: {},
@@ -101,9 +99,10 @@ const incomplete = {
   bio: null,
   onboardingCompleted: false,
   profileBasicsDone: false,
+  persistedToDb: false,
 };
 
-const completeBasics = {
+const localOnlyBasics = {
   userId: "u1",
   nickname: "이음민트",
   avatarId: "mint",
@@ -111,40 +110,39 @@ const completeBasics = {
   bio: null,
   onboardingCompleted: false,
   profileBasicsDone: true,
+  persistedToDb: false,
+};
+
+const dbBasics = {
+  ...localOnlyBasics,
+  persistedToDb: true,
 };
 
 assert.equal(
-  resolvePostAuthPath(
-    {
-      ...completeBasics,
-      onboardingCompleted: true,
-    },
-    "u1",
-  ),
+  resolvePostAuthPath({ ...dbBasics, onboardingCompleted: true }, "u1"),
   "/",
 );
 
-// Soft-complete alone must NOT skip onboarding when basics missing.
 mem.clear();
 markOnboardingSoftComplete("u1");
 assert.equal(hasProfileBasics(incomplete, "u1"), false);
 assert.equal(resolvePostAuthPath(incomplete, "u1"), "/onboarding");
 
-// Soft-complete + nickname+avatar → map (5.2 wizard finished; not 5.3 flag).
-assert.equal(resolvePostAuthPath(completeBasics, "u1"), "/");
+// Soft-complete + local-only basics must still go to onboarding (need DB row).
+assert.equal(resolvePostAuthPath(localOnlyBasics, "u1"), "/onboarding");
 
-// Basics without soft-complete → still onboarding (interest stub).
+// Soft-complete + DB-persisted basics → map.
+assert.equal(resolvePostAuthPath(dbBasics, "u1"), "/");
+
 mem.clear();
-assert.equal(resolvePostAuthPath(completeBasics, "u1"), "/onboarding");
+assert.equal(resolvePostAuthPath(dbBasics, "u1"), "/onboarding");
 
-// Nickname validation
 assert.equal(validateNickname("이음민트").ok, true);
 assert.equal(validateNickname("Pixel_1").ok, true);
 assert.equal(validateNickname("a").ok, false);
 assert.equal(validateNickname("secret@gmail.com").ok, false);
 assert.equal(validateNickname("bad name!").ok, false);
 
-// Avatar JSON
 assert.equal(isPixelAvatarConfig(DEFAULT_PIXEL_AVATAR), true);
 assert.equal(isPixelAvatarConfig({ skin: "nope" }), false);
 const rnd = randomPixelAvatar();

@@ -50,97 +50,87 @@ function canvasToImageData(canvas: HTMLCanvasElement): ImageData {
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-/** Warm lime city grass — soft Stardew-like meadow dither. */
+/** Phase 4.2 calm ground — #DFE8C5 meadow dither. */
 export function createGrassCityImageData(): {
   data: ImageData;
   pixelRatio: number;
 } {
   const size = 32;
   const { canvas, ctx } = createCanvas(size);
-  ctx.fillStyle = "#a6e878";
+  ctx.fillStyle = "#DFE8C5";
   ctx.fillRect(0, 0, size, size);
   const rnd = mulberry32(0x24c0a1);
-  // Soft hill shading bands
-  ctx.fillStyle = "#92d466";
+  ctx.fillStyle = "#D2DDB8";
   for (let y = 0; y < size; y += 10) {
     ctx.fillRect(0, y + 6, size, 2);
   }
   for (let y = 0; y < size; y += 2) {
     for (let x = 0; x < size; x += 2) {
       const r = rnd();
-      if (r < 0.12) {
-        ctx.fillStyle = "#7ec85c";
+      if (r < 0.1) {
+        ctx.fillStyle = "#C8D4AE";
         ctx.fillRect(x, y, 2, 2);
-      } else if (r < 0.22) {
-        ctx.fillStyle = "#b8f08a";
+      } else if (r < 0.18) {
+        ctx.fillStyle = "#E8F0D4";
         ctx.fillRect(x, y, 2, 2);
       }
     }
   }
-  ctx.fillStyle = "#d4f7a8";
-  for (let i = 0; i < 36; i++) {
-    ctx.fillRect(Math.floor(rnd() * size), Math.floor(rnd() * size), 1, 1);
-  }
-  // Sparse flower flecks
-  for (let i = 0; i < 8; i++) {
-    ctx.fillStyle = rnd() > 0.55 ? "#ffb8d8" : "#ffe28a";
+  for (let i = 0; i < 10; i++) {
+    ctx.fillStyle = rnd() > 0.55 ? "#E8C8D4" : "#E8DFC9";
     ctx.fillRect(Math.floor(rnd() * size), Math.floor(rnd() * size), 1, 1);
   }
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
 }
 
-/** Park grass — softer forest green + gentle flowers. */
+/** Park grass — #B8CEA0 soft parks. */
 export function createGrassParkImageData(): {
   data: ImageData;
   pixelRatio: number;
 } {
   const size = 32;
   const { canvas, ctx } = createCanvas(size);
-  ctx.fillStyle = "#68c85a";
+  ctx.fillStyle = "#B8CEA0";
   ctx.fillRect(0, 0, size, size);
   const rnd = mulberry32(0x55aa33);
   for (let y = 0; y < size; y += 2) {
     for (let x = 0; x < size; x += 2) {
       const r = rnd();
-      if (r < 0.16) {
-        ctx.fillStyle = "#52b048";
+      if (r < 0.14) {
+        ctx.fillStyle = "#A3BC8C";
         ctx.fillRect(x, y, 2, 2);
-      } else if (r < 0.28) {
-        ctx.fillStyle = "#82dc6a";
+      } else if (r < 0.24) {
+        ctx.fillStyle = "#C8DAB0";
         ctx.fillRect(x, y, 2, 2);
       }
     }
   }
-  ctx.fillStyle = "#52b048";
-  for (let y = 0; y < size; y += 12) {
-    ctx.fillRect(0, y + 8, size, 1);
-  }
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; i < 12; i++) {
     const c = rnd();
-    ctx.fillStyle = c > 0.66 ? "#ff9ec8" : c > 0.33 ? "#ffe066" : "#fff8ea";
+    ctx.fillStyle = c > 0.66 ? "#E8C8D4" : c > 0.33 ? "#E8DFC9" : "#FFF8E7";
     ctx.fillRect(Math.floor(rnd() * size), Math.floor(rnd() * size), 1, 1);
   }
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
 }
 
-/** Forest canopy — soft deep green, less tiled noise. */
+/** Forest canopy — #89A875 soft trees. */
 export function createGrassForestImageData(): {
   data: ImageData;
   pixelRatio: number;
 } {
   const size = 32;
   const { canvas, ctx } = createCanvas(size);
-  ctx.fillStyle = "#458f3e";
+  ctx.fillStyle = "#89A875";
   ctx.fillRect(0, 0, size, size);
   const rnd = mulberry32(0x117744);
   for (let y = 0; y < size; y += 2) {
     for (let x = 0; x < size; x += 2) {
       const r = rnd();
-      if (r < 0.18) {
-        ctx.fillStyle = "#346f30";
+      if (r < 0.16) {
+        ctx.fillStyle = "#738F62";
         ctx.fillRect(x, y, 2, 2);
-      } else if (r < 0.3) {
-        ctx.fillStyle = "#5aad52";
+      } else if (r < 0.28) {
+        ctx.fillStyle = "#9BB884";
         ctx.fillRect(x, y, 2, 2);
       }
     }
@@ -148,21 +138,21 @@ export function createGrassForestImageData(): {
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
 }
 
-/** Bright sky-blue water + soft foam sparkles. */
+/** Soft water — #A3CDDC with gentle foam. */
 export function createWaterWaveImageData(): {
   data: ImageData;
   pixelRatio: number;
 } {
   const size = 32;
   const { canvas, ctx } = createCanvas(size);
-  ctx.fillStyle = "#5eb8f5";
+  ctx.fillStyle = "#A3CDDC";
   ctx.fillRect(0, 0, size, size);
-  ctx.fillStyle = "#3aa0ef";
+  ctx.fillStyle = "#8FBDD0";
   for (let y = 0; y < size; y += 7) {
     ctx.fillRect(0, y, size, 2);
   }
   const rnd = mulberry32(0x0a77ff);
-  ctx.fillStyle = "#eef9ff";
+  ctx.fillStyle = "#E8F4F8";
   for (let row = 0; row < 4; row++) {
     const y = 3 + row * 7;
     const offset = Math.floor(rnd() * 8);
@@ -171,35 +161,35 @@ export function createWaterWaveImageData(): {
       ctx.fillRect(x + 1, y + 1, 2, 1);
     }
   }
-  ctx.fillStyle = "#9ad4ff";
-  for (let i = 0; i < 18; i++) {
+  ctx.fillStyle = "#B8D8E4";
+  for (let i = 0; i < 14; i++) {
     ctx.fillRect(Math.floor(rnd() * size), Math.floor(rnd() * size), 1, 1);
   }
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
 }
 
-/** Soft cream village wall — warm brown roof, sparse windows (less dominance). */
+/** Soft residential wall — #E8DFC9 (kept for sprite registry; not patterned on buildings). */
 export function createBuildingWallImageData(): {
   data: ImageData;
   pixelRatio: number;
 } {
   const size = 32;
   const { canvas, ctx } = createCanvas(size);
-  ctx.fillStyle = "#f3e6c8";
+  ctx.fillStyle = "#E8DFC9";
   ctx.fillRect(0, 0, size, size);
-  ctx.fillStyle = "#c47a48";
-  ctx.fillRect(0, 0, size, 5);
-  ctx.fillStyle = "#8f4a28";
-  ctx.fillRect(0, 4, size, 1);
-  ctx.fillStyle = "#d4c4a4";
+  ctx.fillStyle = "#C8B69C";
+  ctx.fillRect(0, 0, size, 4);
+  ctx.fillStyle = "#B8A68C";
+  ctx.fillRect(0, 3, size, 1);
+  ctx.fillStyle = "#D8CFB8";
   ctx.fillRect(0, size - 3, size, 3);
   const rnd = mulberry32(0xb00f);
   for (let y = 10; y < size - 8; y += 10) {
     for (let x = 6; x < size - 4; x += 10) {
       if (rnd() > 0.55) continue;
-      ctx.fillStyle = "#9ec8e8";
+      ctx.fillStyle = "#A3CDDC";
       ctx.fillRect(x, y, 3, 3);
-      ctx.fillStyle = "#b09a78";
+      ctx.fillStyle = "#C8B69C";
       ctx.fillRect(x, y + 3, 3, 1);
     }
   }

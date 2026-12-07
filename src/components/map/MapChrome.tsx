@@ -1,8 +1,10 @@
 "use client";
 
+import type { EventFilterChip } from "@/lib/events/types";
 import type { GeoStatus, PlaceSearchResult } from "@/lib/map/types";
 import { PlaceSearch } from "./PlaceSearch";
 
+export type { EventFilterChip };
 interface MapChromeProps {
   providerLabel: string;
   roomCount: number;
@@ -14,7 +16,22 @@ interface MapChromeProps {
   onSearchClear?: () => void;
   /** Phase 3 — only when map active-presence hub is live. */
   showActiveLegend?: boolean;
+  /** Phase 4.1 TourAPI events */
+  eventCount?: number;
+  eventFilter?: EventFilterChip;
+  onEventFilterChange?: (filter: EventFilterChip) => void;
+  eventsLastUpdatedLabel?: string | null;
+  eventsStale?: boolean;
+  eventsConfigured?: boolean;
 }
+
+const FILTERS: { id: EventFilterChip; label: string }[] = [
+  { id: "all", label: "전체 행사" },
+  { id: "festival", label: "축제" },
+  { id: "ongoing", label: "진행중" },
+  { id: "today", label: "오늘" },
+  { id: "week", label: "이번 주" },
+];
 
 export function MapChrome({
   providerLabel,
@@ -26,6 +43,12 @@ export function MapChrome({
   onSearchSelect,
   onSearchClear,
   showActiveLegend = false,
+  eventCount = 0,
+  eventFilter = "all",
+  onEventFilterChange,
+  eventsLastUpdatedLabel = null,
+  eventsStale = false,
+  eventsConfigured = false,
 }: MapChromeProps) {
   const locating = geoStatus === "locating";
   const locateLabel = locating
@@ -49,7 +72,10 @@ export function MapChrome({
 
         <div className="map-chrome__actions">
           <span className="map-chrome__stat">
-            {roomCount}개 방 · {providerLabel}
+            {roomCount}개 방
+            {eventsConfigured ? ` · 행사 ${eventCount}` : ""}
+            {" · "}
+            {providerLabel}
           </span>
           <button
             type="button"
@@ -83,6 +109,35 @@ export function MapChrome({
         />
       </div>
 
+      {onEventFilterChange ? (
+        <div className="map-event-filters" role="toolbar" aria-label="행사 필터">
+          {FILTERS.map((chip) => (
+            <button
+              key={chip.id}
+              type="button"
+              className={
+                eventFilter === chip.id
+                  ? "map-event-filters__chip is-active"
+                  : "map-event-filters__chip"
+              }
+              onClick={() => onEventFilterChange(chip.id)}
+            >
+              {chip.label}
+            </button>
+          ))}
+          {eventsLastUpdatedLabel ? (
+            <span className="map-event-filters__updated">
+              갱신 {eventsLastUpdatedLabel}
+              {eventsStale ? " · 지연" : ""}
+            </span>
+          ) : eventsConfigured === false ? (
+            <span className="map-event-filters__updated">
+              행사 키 미설정
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="map-chrome__hint" aria-hidden>
         <span>드래그로 이동</span>
         <span className="map-chrome__wave">〜</span>
@@ -109,6 +164,14 @@ export function MapChrome({
               활성 채팅방
             </li>
           ) : null}
+          <li>
+            <span className="map-legend__swatch map-legend__swatch--festival" aria-hidden />
+            축제 · 행사
+          </li>
+          <li>
+            <span className="map-legend__swatch map-legend__swatch--event-live" aria-hidden />
+            진행중 행사
+          </li>
           <li>
             <span className="map-legend__swatch map-legend__swatch--landmark" aria-hidden />
             랜드마크

@@ -20,12 +20,14 @@ import {
 } from "@react-leaflet/core";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import type { IeumEventView } from "@/lib/events/types";
 import { IEUM_LEAFLET_BASEMAP } from "@/lib/map/basemap";
 import type { MapFocusRequest, MapPick } from "@/lib/map/types";
 import { readMapViewSession, type MapView } from "@/lib/map/view-session";
 import type { Room } from "@/lib/rooms/types";
 import {
   createDraftDivIcon,
+  createEventDivIcon,
   createRoomDivIcon,
   createSearchResultDivIcon,
   createUserLocationDivIcon,
@@ -51,6 +53,10 @@ interface LeafletMapProps {
   activeCounts?: Record<string, number>;
   /** External pan from GPS / search — independent of room FocusSelected. */
   focusRequest?: MapFocusRequest | null;
+  /** Phase 4.1 TourAPI events (filtered + thinned). */
+  events?: IeumEventView[];
+  selectedEventId?: string | null;
+  onSelectEvent?: (event: IeumEventView) => void;
 }
 
 type LeafletContextValue = ReturnType<typeof createLeafletContext>;
@@ -275,6 +281,9 @@ export function LeafletMap({
   searchHighlight = null,
   focusRequest = null,
   activeCounts = {},
+  events = [],
+  selectedEventId = null,
+  onSelectEvent,
 }: LeafletMapProps) {
   useEffect(() => {
     // Avoid default marker asset 404s under Next bundling.
@@ -330,6 +339,33 @@ export function LeafletMap({
             }}
             opacity={selectedId && selectedId !== room.id ? 0.88 : 1}
             zIndexOffset={selectedId === room.id ? 200 : 0}
+          />
+        );
+      })}
+      {events.map((eventItem) => {
+        if (
+          eventItem.lat === null ||
+          eventItem.lng === null ||
+          !eventItem.coordsValidated
+        ) {
+          return null;
+        }
+        const selected = selectedEventId === eventItem.id;
+        return (
+          <Marker
+            key={eventItem.id}
+            position={[eventItem.lat, eventItem.lng]}
+            icon={createEventDivIcon(eventItem, { selected })}
+            eventHandlers={{
+              click: () => {
+                if (pickMode) {
+                  onPick?.({ lat: eventItem.lat!, lng: eventItem.lng! });
+                  return;
+                }
+                onSelectEvent?.(eventItem);
+              },
+            }}
+            zIndexOffset={selected ? 180 : 40}
           />
         );
       })}

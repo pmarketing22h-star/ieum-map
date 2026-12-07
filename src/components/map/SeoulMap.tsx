@@ -2,6 +2,15 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { fetchEventsList } from "@/lib/events/client";
+import { thinEventsForZoom } from "@/lib/events/collision";
+import { filterEvents } from "@/lib/events/filters";
+import { formatSeoulTimestamp } from "@/lib/events/status";
+import type {
+  EventFilterChip,
+  EventsSnapshotMeta,
+  IeumEventView,
+} from "@/lib/events/types";
 import {
   geoErrorMessage,
   getCurrentUserPosition,
@@ -24,6 +33,7 @@ import {
 import { hasHostToken, listHostRoomHints } from "@/lib/rooms/host-token";
 import type { Room } from "@/lib/rooms/types";
 import { CreateRoomShell } from "./CreateRoomShell";
+import { EventPreview } from "./EventPreview";
 import { MapChrome } from "./MapChrome";
 import { RoomPreview } from "./RoomPreview";
 
@@ -109,6 +119,10 @@ function SeoulMapClient({
   const [mapEngine, setMapEngine] = useState<"maplibre" | "leaflet">(() =>
     provider === "leaflet" ? "leaflet" : "maplibre",
   );
+  const [events, setEvents] = useState<IeumEventView[]>([]);
+  const [eventsMeta, setEventsMeta] = useState<EventsSnapshotMeta | null>(null);
+  const [eventFilter, setEventFilter] = useState<EventFilterChip>("all");
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
 
   useEffect(() => {
     writeMapViewSession({
@@ -119,6 +133,19 @@ function SeoulMapClient({
   }, [view, rooms]);
 
   useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const payload = await fetchEventsList();
+      if (cancelled) return;
+      setEvents(payload.events);
+      setEventsMeta(payload.meta);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     return () => {
       if (bannerTimer.current) window.clearTimeout(bannerTimer.current);
     };
@@ -127,6 +154,25 @@ function SeoulMapClient({
   const selected = useMemo(
     () => rooms.find((room) => room.id === selectedId) ?? null,
     [rooms, selectedId],
+  );
+
+  const filteredEvents = useMemo(
+    () => filterEvents(events, eventFilter),
+    [events, eventFilter],
+  );
+
+  const visibleEvents = useMemo(
+    () => thinEventsForZoom(filteredEvents, view.zoom),
+    [filteredEvents, view.zoom],
+  );
+
+  const selectedEvent = useMemo(
+    () => events.find((event) => event.id === selectedEventId) ?? null,
+    [events, selectedEventId],
+  );
+
+  const eventsLastUpdatedLabel = formatSeoulTimestamp(
+    eventsMeta?.lastUpdatedAt ?? null,
   );
 
   const providerLabel = [
@@ -157,8 +203,19 @@ function SeoulMapClient({
 
   function openCreate() {
     setSelectedId(null);
+    setSelectedEventId(null);
     setDraftPick(null);
     setCreateOpen(true);
+  }
+
+  function handleSelectRoom(room: Room) {
+    setSelectedEventId(null);
+    setSelectedId(room.id);
+  }
+
+  function handleSelectEvent(event: IeumEventView) {
+    setSelectedId(null);
+    setSelectedEventId(event.id);
   }
 
   function closeCreate() {
@@ -253,7 +310,7 @@ function SeoulMapClient({
   const mapSharedProps = {
     rooms,
     selectedId,
-    onSelect: (room: Room) => setSelectedId(room.id),
+    onSelect: handleSelectRoom,
     pickMode: createOpen,
     draftPick,
     onPick: setDraftPick,
@@ -263,6 +320,9 @@ function SeoulMapClient({
     searchHighlight,
     focusRequest,
     activeCounts,
+    events: visibleEvents,
+    selectedEventId,
+    onSelectEvent: handleSelectEvent,
   };
 
   return (
@@ -279,6 +339,12 @@ function SeoulMapClient({
         onSearchSelect={handleSearchSelect}
         onSearchClear={handleSearchClear}
         showActiveLegend={activeFeatureLive}
+        eventCount={filteredEvents.length}
+        eventFilter={eventFilter}
+        onEventFilterChange={setEventFilter}
+        eventsLastUpdatedLabel={eventsLastUpdatedLabel}
+        eventsStale={Boolean(eventsMeta?.stale)}
+        eventsConfigured={Boolean(eventsMeta?.configured)}
       />
 
       {createOpen ? (
@@ -321,6 +387,15 @@ function SeoulMapClient({
           assumeHost={Boolean(createdHostIds[selected.id])}
           onClose={() => setSelectedId(null)}
           onDeleted={handleDeleted}
+        />
+      ) : null}
+
+      {!createOpen && !selected && selectedEvent ? (
+        <EventPreview
+          key={selectedEvent.id}
+          event={selectedEvent}
+          meta={eventsMeta}
+          onClose={() => setSelectedEventId(null)}
         />
       ) : null}
 

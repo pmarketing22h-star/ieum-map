@@ -15,7 +15,9 @@
     "ieum:runtime-patterns": {
       "water": "ieum-water-wave",
       "landuse_park": "ieum-park-grass",
-      "landcover_wood": "ieum-wood-pixel"
+      "landcover_wood": "ieum-wood-pixel",
+      "building": "ieum-building-brick",
+      "building_roof": "ieum-building-brick"
     }
   },
   "sources": {
@@ -30,7 +32,7 @@
       "id": "background",
       "type": "background",
       "paint": {
-        "background-color": "#1a2433"
+        "background-color": "#2a2012"
       }
     },
     {
@@ -176,8 +178,8 @@
       ],
       "maxzoom": 9,
       "paint": {
-        "fill-color": "#2a3545",
-        "fill-opacity": 0.72
+        "fill-color": "#3a2f1f",
+        "fill-opacity": 0.55
       }
     },
     {
@@ -210,8 +212,8 @@
       ],
       "minzoom": 10,
       "paint": {
-        "fill-color": "#3a5f44",
-        "fill-opacity": 0.85,
+        "fill-color": "#335a3d",
+        "fill-opacity": 0.78,
         "fill-translate": [
           0,
           0
@@ -247,8 +249,8 @@
         ]
       ],
       "paint": {
-        "fill-color": "#4a7a52",
-        "fill-opacity": 0.9
+        "fill-color": "#3f6e49",
+        "fill-opacity": 0.75
       },
       "minzoom": 8
     },
@@ -354,12 +356,48 @@
         true,
         false
       ],
-      "minzoom": 13,
+      "minzoom": 12,
       "paint": {
         "fill-antialias": true,
-        "fill-color": "#3d4656",
-        "fill-outline-color": "#525c6c",
-        "fill-opacity": 0.78
+        "fill-color": "#34424f",
+        "fill-outline-color": "#4d5a67",
+        "fill-opacity": 0.6
+      }
+    },
+    {
+      "id": "building_roof",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "building",
+      "filter": [
+        "all",
+        [
+          "match",
+          [
+            "geometry-type"
+          ],
+          [
+            "MultiPolygon",
+            "Polygon"
+          ],
+          true,
+          false
+        ],
+        [
+          ">",
+          [
+            "get",
+            "render_height"
+          ],
+          15
+        ]
+      ],
+      "minzoom": 14,
+      "paint": {
+        "fill-antialias": true,
+        "fill-color": "#3f4d5c",
+        "fill-outline-color": "#5c6a77",
+        "fill-opacity": 0.45
       }
     },
     {
@@ -715,14 +753,30 @@
           false
         ]
       ],
-      "minzoom": 12,
+      "minzoom": 14,
       "layout": {
         "line-cap": "butt",
         "line-join": "miter"
       },
       "paint": {
-        "line-color": "#8b7d68",
-        "line-opacity": 0.95,
+        "line-color": "#9a8b70",
+        "line-opacity": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          13,
+          0.0,
+          14,
+          0.25,
+          16,
+          0.45,
+          18,
+          0.7
+        ],
         "line-width": [
           "step",
           [
@@ -800,6 +854,25 @@
           6,
           16,
           8
+        ],
+        "line-opacity": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.1,
+          10,
+          0.24,
+          13,
+          0.36,
+          16,
+          0.42,
+          18,
+          0.46
         ]
       }
     },
@@ -859,6 +932,25 @@
           5,
           16,
           7
+        ],
+        "line-opacity": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.18,
+          9,
+          0.32,
+          12,
+          0.52,
+          16,
+          0.68,
+          18,
+          0.72
         ]
       }
     },
@@ -919,6 +1011,25 @@
           5,
           16,
           7
+        ],
+        "line-opacity": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.18,
+          9,
+          0.32,
+          12,
+          0.52,
+          16,
+          0.68,
+          18,
+          0.72
         ]
       }
     },
@@ -961,7 +1072,25 @@
           2,
           0
         ],
-        "line-opacity": 1,
+        "line-opacity": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.1,
+          10,
+          0.24,
+          13,
+          0.36,
+          16,
+          0.42,
+          18,
+          0.46
+        ],
         "line-width": [
           "step",
           [
@@ -1028,6 +1157,25 @@
           6,
           14,
           8
+        ],
+        "line-opacity": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.18,
+          9,
+          0.32,
+          12,
+          0.52,
+          16,
+          0.68,
+          18,
+          0.72
         ]
       }
     },
@@ -1080,8 +1228,26 @@
           6,
           14,
           8
+        ],
+        "line-opacity": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          7,
+          0.16,
+          11,
+          0.28,
+          14,
+          0.45,
+          18,
+          0.6
         ]
-      }
+      },
+      "minzoom": 9
     },
     {
       "id": "railway_transit",

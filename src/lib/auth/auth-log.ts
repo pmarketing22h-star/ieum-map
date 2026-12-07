@@ -2,6 +2,8 @@
  * Safe Auth diagnostics — never log tokens, codes, emails, or secrets.
  */
 
+import { isAuthDebugEnabled, pushAuthDebugStep } from "./auth-debug";
+
 type AuthLogPhase =
   | "oauth_start"
   | "oauth_callback"
@@ -15,24 +17,29 @@ export function authLog(
   meta?: Record<string, string | number | boolean | null | undefined>,
 ): void {
   if (typeof window === "undefined") return;
-  // Opt-in or always-on lightweight console for Preview debugging.
   const safe: Record<string, string | number | boolean | null | undefined> = {};
   if (meta) {
     for (const [key, value] of Object.entries(meta)) {
       const k = key.toLowerCase();
-      if (
-        k.includes("token") ||
-        k.includes("code") ||
+      const blocked =
+        k === "code" ||
+        k === "authcode" ||
+        k.endsWith("token") ||
+        k.includes("accesstoken") ||
+        k.includes("refreshtoken") ||
         k.includes("email") ||
         k.includes("secret") ||
         k.includes("password") ||
-        k.includes("authorization")
-      ) {
-        continue;
-      }
+        k.includes("authorization") ||
+        k.includes("cookie") ||
+        k.includes("verifier");
+      if (blocked) continue;
       safe[key] = value;
     }
   }
-  // eslint-disable-next-line no-console
-  console.info(`[ieum-auth:${phase}] ${message}`, safe);
+  if (isAuthDebugEnabled()) {
+    pushAuthDebugStep(phase, message, safe);
+    // eslint-disable-next-line no-console
+    console.info(`[ieum-auth:${phase}] ${message}`, safe);
+  }
 }

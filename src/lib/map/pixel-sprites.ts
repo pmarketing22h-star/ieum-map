@@ -59,11 +59,16 @@ export function createGrassCityImageData(): {
   ctx.fillStyle = "#8fd96a";
   ctx.fillRect(0, 0, size, size);
   const rnd = mulberry32(0x24c0a1);
+  // Soft hill shading bands
+  ctx.fillStyle = "#7ec85c";
+  for (let y = 0; y < size; y += 8) {
+    ctx.fillRect(0, y + 5, size, 2);
+  }
   for (let y = 0; y < size; y += 2) {
     for (let x = 0; x < size; x += 2) {
       const r = rnd();
-      if (r < 0.18) {
-        ctx.fillStyle = "#7ec85c";
+      if (r < 0.16) {
+        ctx.fillStyle = "#6fba52";
         ctx.fillRect(x, y, 2, 2);
       } else if (r < 0.28) {
         ctx.fillStyle = "#a6e87f";
@@ -72,7 +77,7 @@ export function createGrassCityImageData(): {
     }
   }
   ctx.fillStyle = "#c5f39a";
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 48; i++) {
     ctx.fillRect(Math.floor(rnd() * size), Math.floor(rnd() * size), 1, 1);
   }
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
@@ -165,28 +170,38 @@ export function createWaterWaveImageData(): {
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
 }
 
-/** Soft cream building wall (apartment/house fill) — lower emphasis than chat rooms. */
+/** Soft cream building wall — roof strip, windows, ground shadow (below chat rooms). */
 export function createBuildingWallImageData(): {
   data: ImageData;
   pixelRatio: number;
 } {
   const size = 32;
   const { canvas, ctx } = createCanvas(size);
+  // Wall body
   ctx.fillStyle = "#e8dcc4";
   ctx.fillRect(0, 0, size, size);
+  // Roof band
+  ctx.fillStyle = "#b86a3c";
+  ctx.fillRect(0, 0, size, 5);
+  ctx.fillStyle = "#8f4a28";
+  ctx.fillRect(0, 4, size, 1);
+  // Soft ground shadow
+  ctx.fillStyle = "#c4b49a";
+  ctx.fillRect(0, size - 3, size, 3);
   const rnd = mulberry32(0xb00f);
-  // Soft window dots (not heavy brick grid)
-  for (let y = 4; y < size - 2; y += 8) {
+  // Windows with sill shadow
+  for (let y = 8; y < size - 6; y += 8) {
     for (let x = 4; x < size - 2; x += 8) {
-      ctx.fillStyle = rnd() > 0.45 ? "#c5dff5" : "#d9cbb0";
+      const commercial = rnd() > 0.62;
+      ctx.fillStyle = commercial ? "#9ec6e8" : "#c5dff5";
       ctx.fillRect(x, y, 3, 3);
-      ctx.fillStyle = "#b7a78c";
-      ctx.fillRect(x, y, 3, 1);
+      ctx.fillStyle = "#9a8a70";
+      ctx.fillRect(x, y + 3, 3, 1);
+      if (rnd() > 0.7) {
+        ctx.fillStyle = "#fff8ea";
+        ctx.fillRect(x + 1, y + 1, 1, 1);
+      }
     }
-  }
-  ctx.fillStyle = "#cfc0a4";
-  for (let i = 0; i < 50; i++) {
-    ctx.fillRect(Math.floor(rnd() * size), Math.floor(rnd() * size), 1, 1);
   }
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
 }

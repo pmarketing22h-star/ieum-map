@@ -3,7 +3,12 @@ export type {
   MapFeatureHighlight,
   MapFeatureKind,
 } from "./features";
-export { isMapFeatureKind, STATIC_MAP_FEATURES } from "./features";
+export {
+  isMapFeatureKind,
+  STATIC_MAP_FEATURES,
+  SEOUL_POI_GEOJSON_URL,
+  mapFeatureFromGeoJsonProperties,
+} from "./features";
 
 export interface MapPick {
   lat: number;

@@ -1,0 +1,351 @@
+{
+  "type": "FeatureCollection",
+  "name": "ieum-seoul-poi-phase25",
+  "crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+  "properties": {
+    "license": "Coordinates derived from OpenStreetMap (ODbL) and Wikidata (CC0/CC BY as applicable). Sprites are original IEUM canvas art (MIT with repo).",
+    "attribution": "© OpenStreetMap contributors; Wikidata",
+    "note": "Aesthetic inspired by cozy pixel reference art; geography is real WGS84 — not a static basemap image."
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "id": "landmark-namsan-tower",
+      "properties": {
+        "id": "landmark-namsan-tower",
+        "kind": "landmark",
+        "sprite": "poi-namsan-tower",
+        "name": "N Seoul Tower",
+        "nameKo": "N서울타워",
+        "minzoom": 11,
+        "priority": 100,
+        "source": "OSM node / Wikidata Q489998",
+        "license": "ODbL / CC BY-SA where applicable"
+      },
+      "geometry": { "type": "Point", "coordinates": [126.9882, 37.5512] }
+    },
+    {
+      "type": "Feature",
+      "id": "landmark-gyeongbokgung",
+      "properties": {
+        "id": "landmark-gyeongbokgung",
+        "kind": "landmark",
+        "sprite": "poi-gyeongbokgung",
+        "name": "Gyeongbokgung",
+        "nameKo": "경복궁",
+        "minzoom": 11,
+        "priority": 95,
+        "source": "OSM / Wikidata Q482485",
+        "license": "ODbL / CC BY-SA where applicable"
+      },
+      "geometry": { "type": "Point", "coordinates": [126.9770, 37.5796] }
+    },
+    {
+      "type": "Feature",
+      "id": "landmark-lotte-world-tower",
+      "properties": {
+        "id": "landmark-lotte-world-tower",
+        "kind": "landmark",
+        "sprite": "poi-lotte-tower",
+        "name": "Lotte World Tower",
+        "nameKo": "롯데월드타워",
+        "minzoom": 11,
+        "priority": 98,
+        "source": "OSM / Wikidata Q6682006",
+        "license": "ODbL / CC BY-SA where applicable"
+      },
+      "geometry": { "type": "Point", "coordinates": [127.1025, 37.5126] }
+    },
+    {
+      "type": "Feature",
+      "id": "landmark-yeouido-63",
+      "properties": {
+        "id": "landmark-yeouido-63",
+        "kind": "landmark",
+        "sprite": "poi-63-building",
+        "name": "63 Building",
+        "nameKo": "63빌딩",
+        "minzoom": 11,
+        "priority": 90,
+        "source": "OSM / Wikidata Q288259",
+        "license": "ODbL / CC BY-SA where applicable"
+      },
+      "geometry": { "type": "Point", "coordinates": [126.9402, 37.5194] }
+    },
+    {
+      "type": "Feature",
+      "id": "landmark-jamsil-stadium",
+      "properties": {
+        "id": "landmark-jamsil-stadium",
+        "kind": "landmark",
+        "sprite": "poi-jamsil-stadium",
+        "name": "Jamsil Stadium",
+        "nameKo": "잠실종합운동장",
+        "minzoom": 11,
+        "priority": 88,
+        "source": "OSM / Wikidata Q482546 (Olympic Stadium complex)",
+        "license": "ODbL / CC BY-SA where applicable"
+      },
+      "geometry": { "type": "Point", "coordinates": [127.0730, 37.5158] }
+    },
+    {
+      "type": "Feature",
+      "id": "landmark-seoul-city-hall",
+      "properties": {
+        "id": "landmark-seoul-city-hall",
+        "kind": "landmark",
+        "sprite": "poi-city-hall",
+        "name": "Seoul City Hall",
+        "nameKo": "서울시청",
+        "minzoom": 12,
+        "priority": 85,
+        "source": "OSM / Wikidata Q489241",
+        "license": "ODbL / CC BY-SA where applicable"
+      },
+      "geometry": { "type": "Point", "coordinates": [126.9780, 37.5663] }
+    },
+
+    {
+      "type": "Feature",
+      "id": "station-seoul",
+      "properties": {
+        "id": "station-seoul",
+        "kind": "station",
+        "sprite": "poi-rail-station",
+        "name": "Seoul Station",
+        "nameKo": "서울역",
+        "minzoom": 10,
+        "priority": 80,
+        "source": "OSM / Wikidata Q20415",
+        "license": "ODbL"
+      },
+      "geometry": { "type": "Point", "coordinates": [126.9707, 37.5547] }
+    },
+    {
+      "type": "Feature",
+      "id": "station-yongsan",
+      "properties": {
+        "id": "station-yongsan",
+        "kind": "station",
+        "sprite": "poi-rail-station",
+        "name": "Yongsan Station",
+        "nameKo": "용산역",
+        "minzoom": 11,
+        "priority": 70,
+        "source": "OSM / Wikidata Q497212",
+        "license": "ODbL"
+      },
+      "geometry": { "type": "Point", "coordinates": [126.9648, 37.5299] }
+    },
+    {
+      "type": "Feature",
+      "id": "station-suseo",
+      "properties": {
+        "id": "station-suseo",
+        "kind": "station",
+        "sprite": "poi-rail-station",
+        "name": "Suseo Station",
+        "nameKo": "수서역",
+        "minzoom": 11,
+        "priority": 68,
+        "source": "OSM / Wikidata Q624483",
+        "license": "ODbL"
+      },
+      "geometry": { "type": "Point", "coordinates": [127.1013, 37.4875] }
+    },
+    {
+      "type": "Feature",
+      "id": "station-gwangmyeong",
+      "properties": {
+        "id": "station-gwangmyeong",
+        "kind": "station",
+        "sprite": "poi-rail-station",
+        "name": "Gwangmyeong Station",
+        "nameKo": "광명역",
+        "minzoom": 10,
+        "priority": 66,
+        "source": "OSM / Wikidata Q497202",
+        "license": "ODbL"
+      },
+      "geometry": { "type": "Point", "coordinates": [126.8849, 37.4164] }
+    },
+    {
+      "type": "Feature",
+      "id": "station-suwon",
+      "properties": {
+        "id": "station-suwon",
+        "kind": "station",
+        "sprite": "poi-rail-station",
+        "name": "Suwon Station",
+        "nameKo": "수원역",
+        "minzoom": 10,
+        "priority": 65,
+        "source": "OSM / Wikidata Q497866",
+        "license": "ODbL"
+      },
+      "geometry": { "type": "Point", "coordinates": [127.0001, 37.2659] }
+    },
+
+    {
+      "type": "Feature",
+      "id": "metro-gangnam",
+      "properties": {
+        "id": "metro-gangnam",
+        "kind": "metro",
+        "sprite": "poi-metro-m",
+        "name": "Gangnam",
+        "nameKo": "강남역",
+        "minzoom": 13,
+        "priority": 40,
+        "source": "OSM / Wikidata Q487213",
+        "license": "ODbL"
+      },
+      "geometry": { "type": "Point", "coordinates": [127.0276, 37.4979] }
+    },
+    {
+      "type": "Feature",
+      "id": "metro-hongdae",
+      "properties": {
+        "id": "metro-hongdae",
+        "kind": "metro",
+        "sprite": "poi-metro-m",
+        "name": "Hongik University",
+        "nameKo": "홍대입구역",
+        "minzoom": 13,
+        "priority": 40,
+        "source": "OSM / Wikidata Q488234",
+        "license": "ODbL"
+      },
+      "geometry": { "type": "Point", "coordinates": [126.9254, 37.5572] }
+    },
+    {
+      "type": "Feature",
+      "id": "metro-sinchon",
+      "properties": {
+        "id": "metro-sinchon",
+        "kind": "metro",
+        "sprite": "poi-metro-m",
+        "name": "Sinchon",
+        "nameKo": "신촌역",
+        "minzoom": 13,
+        "priority": 38,
+        "source": "OSM / Wikidata Q490287",
+        "license": "ODbL"
+      },
+      "geometry": { "type": "Point", "coordinates": [126.9369, 37.5551] }
+    },
+    {
+      "type": "Feature",
+      "id": "metro-jamsil",
+      "properties": {
+        "id": "metro-jamsil",
+        "kind": "metro",
+        "sprite": "poi-metro-m",
+        "name": "Jamsil",
+        "nameKo": "잠실역",
+        "minzoom": 13,
+        "priority": 38,
+        "source": "OSM / Wikidata Q490451",
+        "license": "ODbL"
+      },
+      "geometry": { "type": "Point", "coordinates": [127.1001, 37.5133] }
+    },
+    {
+      "type": "Feature",
+      "id": "metro-city-hall",
+      "properties": {
+        "id": "metro-city-hall",
+        "kind": "metro",
+        "sprite": "poi-metro-m",
+        "name": "City Hall",
+        "nameKo": "시청역",
+        "minzoom": 13,
+        "priority": 38,
+        "source": "OSM / Wikidata Q488241",
+        "license": "ODbL"
+      },
+      "geometry": { "type": "Point", "coordinates": [126.9769, 37.5656] }
+    },
+    {
+      "type": "Feature",
+      "id": "metro-jongno3ga",
+      "properties": {
+        "id": "metro-jongno3ga",
+        "kind": "metro",
+        "sprite": "poi-metro-m",
+        "name": "Jongno 3-ga",
+        "nameKo": "종로3가역",
+        "minzoom": 13,
+        "priority": 36,
+        "source": "OSM / Wikidata Q488182",
+        "license": "ODbL"
+      },
+      "geometry": { "type": "Point", "coordinates": [126.9920, 37.5704] }
+    },
+    {
+      "type": "Feature",
+      "id": "metro-yeouido",
+      "properties": {
+        "id": "metro-yeouido",
+        "kind": "metro",
+        "sprite": "poi-metro-m",
+        "name": "Yeouido",
+        "nameKo": "여의도역",
+        "minzoom": 13,
+        "priority": 36,
+        "source": "OSM / Wikidata Q490609",
+        "license": "ODbL"
+      },
+      "geometry": { "type": "Point", "coordinates": [126.9245, 37.5219] }
+    },
+    {
+      "type": "Feature",
+      "id": "metro-sadang",
+      "properties": {
+        "id": "metro-sadang",
+        "kind": "metro",
+        "sprite": "poi-metro-m",
+        "name": "Sadang",
+        "nameKo": "사당역",
+        "minzoom": 13,
+        "priority": 36,
+        "source": "OSM / Wikidata Q490055",
+        "license": "ODbL"
+      },
+      "geometry": { "type": "Point", "coordinates": [126.9816, 37.4765] }
+    },
+
+    {
+      "type": "Feature",
+      "id": "airport-gimpo",
+      "properties": {
+        "id": "airport-gimpo",
+        "kind": "airport",
+        "sprite": "poi-airport",
+        "name": "Gimpo International Airport",
+        "nameKo": "김포국제공항",
+        "minzoom": 9,
+        "priority": 92,
+        "source": "OSM / Wikidata Q482348",
+        "license": "ODbL"
+      },
+      "geometry": { "type": "Point", "coordinates": [126.7906, 37.5583] }
+    },
+    {
+      "type": "Feature",
+      "id": "airport-incheon",
+      "properties": {
+        "id": "airport-incheon",
+        "kind": "airport",
+        "sprite": "poi-airport",
+        "name": "Incheon International Airport",
+        "nameKo": "인천국제공항",
+        "minzoom": 8,
+        "priority": 99,
+        "source": "OSM / Wikidata Q20867",
+        "license": "ODbL"
+      },
+      "geometry": { "type": "Point", "coordinates": [126.4407, 37.4602] }
+    }
+  ]
+}

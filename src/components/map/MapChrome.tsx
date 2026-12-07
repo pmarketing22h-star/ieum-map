@@ -86,7 +86,7 @@ export function MapChrome({
         <span>스크롤로 확대</span>
       </div>
 
-      {/* Phase 2.4 legend — shipped types only (stations/landmarks = Phase 2.5) */}
+      {/* Phase 2.5 legend — shipped types only (no active-room) */}
       <aside className="map-legend" aria-label="맵 범례">
         <p className="map-legend__title">범례</p>
         <ul className="map-legend__list">
@@ -97,6 +97,22 @@ export function MapChrome({
           <li>
             <span className="map-legend__swatch map-legend__swatch--selected" aria-hidden />
             선택된 방
+          </li>
+          <li>
+            <span className="map-legend__swatch map-legend__swatch--landmark" aria-hidden />
+            랜드마크
+          </li>
+          <li>
+            <span className="map-legend__swatch map-legend__swatch--rail" aria-hidden />
+            기차역
+          </li>
+          <li>
+            <span className="map-legend__swatch map-legend__swatch--metro" aria-hidden />
+            지하철
+          </li>
+          <li>
+            <span className="map-legend__swatch map-legend__swatch--airport" aria-hidden />
+            공항
           </li>
           <li>
             <span className="map-legend__swatch map-legend__swatch--park" aria-hidden />

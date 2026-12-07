@@ -388,6 +388,15 @@ button {
 
 /* —— Markers —— */
 .ieum-marker {
+  --house-cream: #f4e7c8;
+  --house-cream-deep: #e8d4a8;
+  --house-roof: #9a6240;
+  --house-roof-deep: #7a4a2e;
+  --house-trim: #5c3d2e;
+  --house-door: #6e4628;
+  --house-window: #b7d9c4;
+  --house-chimney: #8d6a4a;
+  --house-soft-glow: rgba(170, 196, 130, 0.55);
   background: transparent !important;
   border: 0 !important;
 }
@@ -398,6 +407,126 @@ button {
   cursor: pointer;
 }
 
+/* Pixel house room markers (Leaflet + Kakao shared DOM) */
+.ieum-marker__building {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.4rem;
+  max-width: 168px;
+  transform-origin: 14px bottom;
+  transition: transform 180ms ease, filter 180ms ease;
+  filter: drop-shadow(1px 2px 0 rgba(92, 61, 46, 0.14));
+}
+
+.ieum-marker:hover .ieum-marker__building {
+  transform: translateY(-1px);
+  filter:
+    drop-shadow(0 0 5px rgba(186, 210, 150, 0.45))
+    drop-shadow(1px 2px 0 rgba(92, 61, 46, 0.12));
+}
+
+.ieum-marker.is-selected .ieum-marker__building {
+  transform: translateY(-1px);
+  filter:
+    drop-shadow(0 0 7px var(--house-soft-glow))
+    drop-shadow(0 0 3px rgba(244, 231, 200, 0.7))
+    drop-shadow(1px 2px 0 rgba(92, 61, 46, 0.1));
+}
+
+.ieum-marker__house {
+  position: relative;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 34px;
+  image-rendering: pixelated;
+}
+
+.ieum-marker__chimney {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  width: 5px;
+  height: 8px;
+  background: var(--house-chimney);
+  border: 1px solid var(--house-trim);
+  box-sizing: border-box;
+  z-index: 1;
+}
+
+.ieum-marker__chimney::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: -1px;
+  width: 7px;
+  height: 3px;
+  background: var(--house-roof-deep);
+  border: 1px solid var(--house-trim);
+  box-sizing: border-box;
+}
+
+.ieum-marker__roof {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  width: 28px;
+  height: 10px;
+  background: linear-gradient(
+    180deg,
+    var(--house-roof) 0%,
+    var(--house-roof-deep) 100%
+  );
+  border: 1px solid var(--house-trim);
+  box-sizing: border-box;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  z-index: 2;
+}
+
+.ieum-marker__wall {
+  position: absolute;
+  left: 4px;
+  bottom: 0;
+  width: 20px;
+  height: 18px;
+  background:
+    linear-gradient(180deg, var(--house-cream) 0%, var(--house-cream-deep) 100%);
+  border: 1px solid var(--house-trim);
+  box-sizing: border-box;
+  z-index: 1;
+}
+
+.ieum-marker__window {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 6px;
+  height: 6px;
+  background: var(--house-window);
+  border: 1px solid var(--house-trim);
+  box-sizing: border-box;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.ieum-marker__door {
+  position: absolute;
+  right: 3px;
+  bottom: 0;
+  width: 6px;
+  height: 9px;
+  background: var(--house-door);
+  border: 1px solid var(--house-trim);
+  border-bottom: 0;
+  box-sizing: border-box;
+}
+
+.ieum-marker.is-selected .ieum-marker__window {
+  background: #cfe8d4;
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.45),
+    0 0 4px rgba(186, 210, 150, 0.5);
+}
+
+/* Draft / search still use chip pins */
 .ieum-marker__pin {
   display: flex;
   align-items: center;
@@ -432,7 +561,18 @@ button {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  padding: 0.15rem 0.35rem 0.2rem;
   line-height: 1.15;
+  background: color-mix(in srgb, #fff8e8 88%, white);
+  border: 1px solid color-mix(in srgb, var(--house-trim) 35%, transparent);
+  box-shadow: 1px 1px 0 rgba(92, 61, 46, 0.08);
+}
+
+.ieum-marker__pin .ieum-marker__label {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
 .ieum-marker__label strong {

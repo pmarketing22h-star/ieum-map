@@ -2,7 +2,6 @@
  * Post-login routing: first members → onboarding; returning → map.
  * Phase 5.2: nickname + avatar + interest stub (stub does NOT set
  * onboarding_completed_at — that waits for Phase 5.3).
- * Soft localStorage fallback until SQL 006 applied — never stores Google email.
  */
 
 import type { MemberProfileStub } from "./profile";
@@ -26,7 +25,7 @@ export function isOnboardingSoftComplete(userId: string): boolean {
 }
 
 /**
- * Soft-complete after nickname + avatar + interest stub skip.
+ * Soft-complete after nickname + avatar + interest stub — only when DB row exists.
  * Does NOT write onboarding_completed_at (5.3 owns that).
  */
 export function markOnboardingSoftComplete(userId: string): void {
@@ -40,27 +39,26 @@ export function markOnboardingSoftComplete(userId: string): void {
 
 export type OnboardingStep = "nickname" | "avatar" | "interests";
 
+/**
+ * Wizard step. LocalStorage drafts alone must NOT skip nick/avatar —
+ * those steps own the DB persist. Interests only after persistedToDb.
+ */
 export function resolveOnboardingStep(
   profile: MemberProfileStub | null,
-  userId: string,
+  _userId: string,
 ): OnboardingStep {
-  const nick =
-    profile?.nickname ??
-    (typeof window !== "undefined" ? readLocalMemberNickname(userId) : null);
-  const avatar =
-    profile?.avatar ??
-    (typeof window !== "undefined" ? readLocalMemberAvatar(userId) : null);
-
-  if (!nick) return "nickname";
-  if (!avatar) return "avatar";
+  const dbReady = Boolean(
+    profile?.persistedToDb && profile.nickname && profile.avatar,
+  );
+  if (!dbReady) {
+    // Prefer server nick if any; otherwise start at nickname (even if local draft exists).
+    if (!profile?.persistedToDb || !profile.nickname) return "nickname";
+    if (!profile.avatar) return "avatar";
+    return "nickname";
+  }
   return "interests";
 }
 
-/**
- * Nickname + pixel avatar required before map soft-complete counts.
- * Prefer server-persisted basics when flagged; local drafts still count for
- * wizard resume, but saves now require DB success before advancing steps.
- */
 export function hasProfileBasics(
   profile: MemberProfileStub | null,
   userId: string,
@@ -72,12 +70,8 @@ export function hasProfileBasics(
 }
 
 /**
- * Where to send the member after Google callback / login.
- *
- * Soft-complete alone must NOT skip onboarding (fixes 5.1.2 stub latch).
- * Require **DB-persisted** nickname+avatar (localStorage-only is not enough)
- * so logout/relogin / other browsers can load the profile.
- * Full onboarding_completed_at remains Phase 5.3 only.
+ * Soft-complete alone must NOT skip onboarding.
+ * Require DB-persisted nickname+avatar.
  */
 export function resolvePostAuthPath(
   profile: MemberProfileStub | null,
@@ -90,4 +84,26 @@ export function resolvePostAuthPath(
   if (!dbReady) return "/onboarding";
   if (isOnboardingSoftComplete(userId)) return "/";
   return "/onboarding";
+}
+
+/** Prefill helpers — local drafts OK for input values, not for skipping steps. */
+export function prefillNickname(
+  profile: MemberProfileStub | null,
+  userId: string,
+): string {
+  return (
+    profile?.nickname ??
+    (typeof window !== "undefined" ? readLocalMemberNickname(userId) : null) ??
+    ""
+  );
+}
+
+export function prefillAvatar(
+  profile: MemberProfileStub | null,
+  userId: string,
+) {
+  return (
+    profile?.avatar ??
+    (typeof window !== "undefined" ? readLocalMemberAvatar(userId) : null)
+  );
 }

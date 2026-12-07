@@ -9,9 +9,14 @@ import { InterestStubStep } from "@/components/onboarding/InterestStubStep";
 import { NicknameStep } from "@/components/onboarding/NicknameStep";
 import {
   markOnboardingSoftComplete,
+  prefillAvatar,
+  prefillNickname,
   resolveOnboardingStep,
   type OnboardingStep,
 } from "@/lib/auth/onboarding";
+import {
+  fetchRemoteMemberProfile,
+} from "@/lib/auth/profile";
 import { useAuth } from "@/lib/auth/use-auth";
 import {
   getSupabaseAuthClient,
@@ -27,13 +32,15 @@ const STEP_TITLE: Record<OnboardingStep, string> = {
 /**
  * Phase 5.2 — nickname → avatar → interest stub → map.
  * Does NOT set onboarding_completed_at (Phase 5.3).
- * Incomplete profile never blocks guest map (`/` link always open).
+ * Map nav / soft-complete only after DB row exists (not localStorage-only).
  */
 export default function OnboardingPage() {
   const router = useRouter();
   const { ready, user, userId, profile, refresh } = useAuth();
   const [checking, setChecking] = useState(true);
   const [step, setStep] = useState<OnboardingStep>("nickname");
+  const [finishError, setFinishError] = useState<string | null>(null);
+  const [finishing, setFinishing] = useState(false);
 
   useEffect(() => {
     if (!ready) return;
@@ -74,9 +81,26 @@ export default function OnboardingPage() {
     return `ONBOARDING ${idx}/3 · ${STEP_TITLE[step]}`;
   }, [step]);
 
-  function finishToMap() {
-    if (userId) markOnboardingSoftComplete(userId);
-    router.replace("/");
+  async function finishToMap() {
+    if (!userId) return;
+    setFinishError(null);
+    setFinishing(true);
+    try {
+      const remote = await fetchRemoteMemberProfile(userId);
+      if (!remote?.persistedToDb || !remote.nickname || !remote.avatar) {
+        setFinishError(
+          "DB에 프로필이 없어요. 닉네임·아바타를 다시 저장해 주세요. (로컬 초안만으로는 지도로 가지 않아요)",
+        );
+        setStep(
+          !remote?.nickname ? "nickname" : !remote?.avatar ? "avatar" : "nickname",
+        );
+        return;
+      }
+      markOnboardingSoftComplete(userId);
+      router.replace("/");
+    } finally {
+      setFinishing(false);
+    }
   }
 
   if (!ready || checking || !user || !userId) {
@@ -94,16 +118,22 @@ export default function OnboardingPage() {
 
   return (
     <AuthShell title="프로필 만들기" eyebrow={eyebrow}>
-      {profile?.avatar ? (
+      {profile?.avatar && profile.persistedToDb ? (
         <div className="onboard-header-avatar" aria-hidden>
           <PixelAvatar config={profile.avatar} size="sm" />
         </div>
       ) : null}
 
+      {finishError ? (
+        <p className="auth-form__error" role="alert">
+          {finishError}
+        </p>
+      ) : null}
+
       {step === "nickname" ? (
         <NicknameStep
           user={user}
-          initial={profile?.nickname ?? ""}
+          initial={prefillNickname(profile, userId)}
           onDone={async () => {
             await refresh();
             setStep("avatar");
@@ -114,7 +144,7 @@ export default function OnboardingPage() {
       {step === "avatar" ? (
         <AvatarStep
           user={user}
-          initial={profile?.avatar}
+          initial={prefillAvatar(profile, userId)}
           onBack={() => setStep("nickname")}
           onDone={async () => {
             await refresh();
@@ -126,9 +156,16 @@ export default function OnboardingPage() {
       {step === "interests" ? (
         <InterestStubStep
           onBack={() => setStep("avatar")}
-          onContinue={finishToMap}
+          onContinue={() => {
+            if (!finishing) void finishToMap();
+          }}
         />
       ) : null}
+
+      <p className="auth-shell__hint">
+        저장은 Supabase <code>profiles</code>에 남아야 해요. 진단:{" "}
+        <a href="/auth/debug">/auth/debug</a>
+      </p>
     </AuthShell>
   );
 }

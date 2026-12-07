@@ -490,6 +490,34 @@ button {
     #3f9a3a;
 }
 
+.map-legend__swatch--landmark {
+  background: linear-gradient(180deg, #e85a4a 0 30%, #c0c8d0 30% 70%, #5fbf4a 70% 100%);
+}
+
+.map-legend__swatch--rail {
+  background:
+    linear-gradient(180deg, #3f8a4a 0 35%, #e8dcc4 35% 100%);
+}
+
+.map-legend__swatch--metro {
+  background: #3aa0ef;
+  color: white;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-pixel), monospace;
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.map-legend__swatch--metro::after {
+  content: "M";
+  color: #fff;
+}
+
+.map-legend__swatch--airport {
+  background: linear-gradient(180deg, #3aa0ef 0 35%, #d9e4ee 35% 100%);
+}
+
 /* —— Markers —— */
 .ieum-marker {
   /* Phase 2.4 cozy chat-room houses (warmer than generic OSM buildings) */

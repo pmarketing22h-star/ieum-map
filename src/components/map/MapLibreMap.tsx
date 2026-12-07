@@ -4,10 +4,12 @@ import { useEffect, useRef } from "react";
 import maplibregl, { type Map as MapLibreMapInstance } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { IEUM_MAPLIBRE_STYLE } from "@/lib/map/basemap";
+import { SEOUL_POI_GEOJSON_URL } from "@/lib/map/features";
 import {
   IEUM_PIXEL_IMAGE_IDS,
   registerIeumPixelImages,
 } from "@/lib/map/pixel-sprites";
+import { registerIeumPoiSprites } from "@/lib/map/poi-sprites";
 import type { MapFocusRequest, MapPick } from "@/lib/map/types";
 import { readMapViewSession, type MapView } from "@/lib/map/view-session";
 import type { Room } from "@/lib/rooms/types";
@@ -119,6 +121,184 @@ function applyIeumPixelWorld(map: MapLibreMapInstance) {
     iconPadding: 28,
     iconSize: ["step", ["zoom"], 0.6, 10, 0.8, 12, 0.95],
   });
+
+  applyIeumPoiLayers(map);
+}
+
+/**
+ * Phase 2.5 — landmarks / stations / metro / airports from static GeoJSON.
+ * GPU symbol layers; HTML room markers stay above and remain clickable.
+ */
+function applyIeumPoiLayers(map: MapLibreMapInstance) {
+  registerIeumPoiSprites(map);
+
+  if (!map.getSource("ieum-seoul-poi")) {
+    map.addSource("ieum-seoul-poi", {
+      type: "geojson",
+      data: SEOUL_POI_GEOJSON_URL,
+    });
+  }
+
+  const labelField: maplibregl.ExpressionSpecification = [
+    "coalesce",
+    ["get", "nameKo"],
+    ["get", "name"],
+  ];
+  const zoomReady: maplibregl.FilterSpecification = [
+    "<=",
+    ["coalesce", ["get", "minzoom"], 0],
+    ["zoom"],
+  ];
+
+  // Airports (far zoom)
+  if (!map.getLayer("ieum-poi-airports")) {
+    map.addLayer({
+      id: "ieum-poi-airports",
+      type: "symbol",
+      source: "ieum-seoul-poi",
+      filter: ["all", ["==", ["get", "kind"], "airport"], zoomReady],
+      minzoom: 8,
+      layout: {
+        "icon-image": ["get", "sprite"],
+        "icon-size": ["step", ["zoom"], 0.85, 10, 1, 12, 1.15],
+        "icon-anchor": "bottom",
+        "icon-allow-overlap": false,
+        "icon-ignore-placement": false,
+        "icon-padding": 20,
+        "symbol-sort-key": ["-", 0, ["coalesce", ["get", "priority"], 0]],
+        "text-field": labelField,
+        "text-font": ["Noto Sans Bold"],
+        "text-size": ["step", ["zoom"], 10, 11, 11, 13, 12],
+        "text-offset": [0, 0.9],
+        "text-anchor": "top",
+        "text-optional": true,
+        "text-padding": 8,
+      },
+      paint: {
+        "text-color": "#1e3a2f",
+        "text-halo-color": "#fff8ea",
+        "text-halo-width": 1.4,
+        "icon-opacity": 0.96,
+      },
+    });
+  }
+
+  // Landmarks — unique sprites, larger than generic buildings
+  if (!map.getLayer("ieum-poi-landmarks")) {
+    map.addLayer({
+      id: "ieum-poi-landmarks",
+      type: "symbol",
+      source: "ieum-seoul-poi",
+      filter: ["all", ["==", ["get", "kind"], "landmark"], zoomReady],
+      minzoom: 11,
+      layout: {
+        "icon-image": ["get", "sprite"],
+        "icon-size": ["step", ["zoom"], 0.9, 12, 1.15, 14, 1.35, 16, 1.5],
+        "icon-anchor": "bottom",
+        "icon-allow-overlap": false,
+        "icon-ignore-placement": false,
+        "icon-padding": 18,
+        "symbol-sort-key": ["-", 0, ["coalesce", ["get", "priority"], 0]],
+        "text-field": [
+          "step",
+          ["zoom"],
+          "",
+          12,
+          labelField,
+        ],
+        "text-font": ["Noto Sans Bold"],
+        "text-size": ["step", ["zoom"], 11, 13, 12, 15, 13],
+        "text-offset": [0, 0.85],
+        "text-anchor": "top",
+        "text-optional": true,
+        "text-padding": 10,
+      },
+      paint: {
+        "text-color": "#1e3a2f",
+        "text-halo-color": "#fff8ea",
+        "text-halo-width": 1.5,
+        "icon-opacity": 1,
+      },
+    });
+  }
+
+  // Major rail stations
+  if (!map.getLayer("ieum-poi-stations")) {
+    map.addLayer({
+      id: "ieum-poi-stations",
+      type: "symbol",
+      source: "ieum-seoul-poi",
+      filter: ["all", ["==", ["get", "kind"], "station"], zoomReady],
+      minzoom: 10,
+      layout: {
+        "icon-image": ["get", "sprite"],
+        "icon-size": ["step", ["zoom"], 0.8, 12, 1, 14, 1.2],
+        "icon-anchor": "bottom",
+        "icon-allow-overlap": false,
+        "icon-ignore-placement": false,
+        "icon-padding": 22,
+        "symbol-sort-key": ["-", 0, ["coalesce", ["get", "priority"], 0]],
+        "text-field": [
+          "step",
+          ["zoom"],
+          "",
+          11,
+          labelField,
+        ],
+        "text-font": ["Noto Sans Bold"],
+        "text-size": 11,
+        "text-offset": [0, 0.85],
+        "text-anchor": "top",
+        "text-optional": true,
+        "text-padding": 8,
+      },
+      paint: {
+        "text-color": "#1e3a2f",
+        "text-halo-color": "#fff8ea",
+        "text-halo-width": 1.3,
+        "icon-opacity": 0.96,
+      },
+    });
+  }
+
+  // Metro entrances — denser at high zoom; pad so chat rooms keep space
+  if (!map.getLayer("ieum-poi-metro")) {
+    map.addLayer({
+      id: "ieum-poi-metro",
+      type: "symbol",
+      source: "ieum-seoul-poi",
+      filter: ["all", ["==", ["get", "kind"], "metro"], zoomReady],
+      minzoom: 13,
+      layout: {
+        "icon-image": ["get", "sprite"],
+        "icon-size": ["step", ["zoom"], 0.85, 14, 1, 16, 1.1],
+        "icon-anchor": "center",
+        "icon-allow-overlap": false,
+        "icon-ignore-placement": false,
+        "icon-padding": 26,
+        "symbol-sort-key": ["-", 0, ["coalesce", ["get", "priority"], 0]],
+        "text-field": [
+          "step",
+          ["zoom"],
+          "",
+          14,
+          labelField,
+        ],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": 10,
+        "text-offset": [0, 1.15],
+        "text-anchor": "top",
+        "text-optional": true,
+        "text-padding": 6,
+      },
+      paint: {
+        "text-color": "#1f6fb8",
+        "text-halo-color": "#fff8ea",
+        "text-halo-width": 1.2,
+        "icon-opacity": 0.94,
+      },
+    });
+  }
 }
 
 export type { MapPick };

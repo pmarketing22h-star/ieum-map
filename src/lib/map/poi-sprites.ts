@@ -335,6 +335,228 @@ export function createAirportSprite(): ImageData {
   return toImageData(canvas);
 }
 
+/** Suwon Hwaseong — fortress gate + wall. */
+export function createSuwonHwaseongSprite(): ImageData {
+  const { canvas, ctx } = createCanvas(80, 64);
+  ctx.clearRect(0, 0, 80, 64);
+  groundShadow(ctx, 8, 58, 64);
+  px(ctx, "#8a7a62", 4, 40, 72, 16);
+  px(ctx, "#cfc0a4", 6, 38, 68, 4);
+  // Gate towers
+  px(ctx, "#b86a3c", 10, 22, 18, 20);
+  px(ctx, "#b86a3c", 52, 22, 18, 20);
+  px(ctx, "#5c3d2e", 28, 30, 24, 18);
+  px(ctx, "#4a6a8a", 8, 14, 22, 10);
+  px(ctx, "#4a6a8a", 50, 14, 22, 10);
+  px(ctx, "#2f4a66", 12, 10, 14, 6);
+  px(ctx, "#2f4a66", 54, 10, 14, 6);
+  px(ctx, "#c9a227", 36, 26, 8, 4);
+  return toImageData(canvas);
+}
+
+/** Everland — whimsical park gate + balloon. */
+export function createEverlandSprite(): ImageData {
+  const { canvas, ctx } = createCanvas(72, 64);
+  ctx.clearRect(0, 0, 72, 64);
+  groundShadow(ctx, 10, 58, 52);
+  px(ctx, "#5fbf4a", 8, 46, 56, 10);
+  px(ctx, "#e85a4a", 16, 28, 40, 20);
+  px(ctx, "#fff1d4", 22, 32, 28, 14);
+  px(ctx, "#3aa0ef", 30, 36, 12, 10);
+  px(ctx, "#ffe066", 48, 12, 12, 12);
+  px(ctx, "#e85a4a", 52, 8, 4, 6);
+  px(ctx, "#8b5a2b", 53, 20, 2, 10);
+  return toImageData(canvas);
+}
+
+/** Gwangan Bridge — diamond towers + deck. */
+export function createGwangandaegyoSprite(): ImageData {
+  const { canvas, ctx } = createCanvas(96, 48);
+  ctx.clearRect(0, 0, 96, 48);
+  groundShadow(ctx, 8, 42, 80);
+  px(ctx, "#3aa0ef", 0, 36, 96, 6);
+  px(ctx, "#c0c8d0", 8, 28, 80, 4);
+  px(ctx, "#e8eef4", 20, 8, 6, 24);
+  px(ctx, "#e8eef4", 70, 8, 6, 24);
+  px(ctx, "#ffffff", 22, 4, 2, 6);
+  px(ctx, "#ffffff", 72, 4, 2, 6);
+  // Cables
+  for (let i = 0; i < 6; i++) {
+    px(ctx, "#9eb6c8", 26 + i * 4, 12 + i, 2, 1);
+    px(ctx, "#9eb6c8", 68 - i * 4, 12 + i, 2, 1);
+  }
+  return toImageData(canvas);
+}
+
+/** Busan Tower — slender observation tower. */
+export function createBusanTowerSprite(): ImageData {
+  const { canvas, ctx } = createCanvas(40, 96);
+  ctx.clearRect(0, 0, 40, 96);
+  groundShadow(ctx, 8, 90, 24);
+  px(ctx, "#d9cbb0", 10, 78, 20, 12);
+  px(ctx, "#c0c8d0", 16, 24, 8, 56);
+  px(ctx, "#e8eef4", 17, 24, 4, 56);
+  px(ctx, "#e85a4a", 10, 16, 20, 10);
+  px(ctx, "#fff0e8", 14, 18, 12, 4);
+  px(ctx, "#c0c8d0", 18, 6, 4, 10);
+  px(ctx, "#ff5a45", 17, 2, 6, 4);
+  return toImageData(canvas);
+}
+
+/** Cheomseongdae — bottle-shaped stone observatory. */
+export function createCheomseongdaeSprite(): ImageData {
+  const { canvas, ctx } = createCanvas(48, 72);
+  ctx.clearRect(0, 0, 48, 72);
+  groundShadow(ctx, 8, 66, 32);
+  px(ctx, "#a89880", 6, 58, 36, 8);
+  px(ctx, "#cfc0a4", 14, 20, 20, 40);
+  px(ctx, "#b7a78c", 12, 28, 24, 28);
+  px(ctx, "#e8dcc4", 16, 14, 16, 12);
+  px(ctx, "#8a7a62", 18, 10, 12, 6);
+  px(ctx, "#5c3d2e", 20, 36, 8, 10);
+  // Stone courses
+  for (let y = 24; y < 56; y += 4) px(ctx, "#9a8a70", 12, y, 24, 1);
+  return toImageData(canvas);
+}
+
+/** Hallasan — volcanic peak. */
+export function createHallasanSprite(): ImageData {
+  const { canvas, ctx } = createCanvas(80, 64);
+  ctx.clearRect(0, 0, 80, 64);
+  groundShadow(ctx, 10, 58, 60);
+  px(ctx, "#5fbf4a", 4, 44, 72, 12);
+  px(ctx, "#3f9a3a", 12, 34, 56, 14);
+  px(ctx, "#2f7a3a", 24, 22, 32, 16);
+  px(ctx, "#e8eef4", 32, 12, 16, 14);
+  px(ctx, "#fff8ea", 36, 8, 8, 8);
+  px(ctx, "#8a949e", 38, 18, 4, 6);
+  return toImageData(canvas);
+}
+
+/** Seongsan Ilchulbong — tuff cone. */
+export function createSeongsanSprite(): ImageData {
+  const { canvas, ctx } = createCanvas(72, 56);
+  ctx.clearRect(0, 0, 72, 56);
+  groundShadow(ctx, 8, 50, 56);
+  px(ctx, "#3aa0ef", 0, 42, 72, 10);
+  px(ctx, "#cfc0a4", 10, 28, 52, 18);
+  px(ctx, "#a89880", 16, 18, 40, 16);
+  px(ctx, "#8a7a62", 24, 10, 24, 12);
+  px(ctx, "#5fbf4a", 28, 8, 16, 6);
+  px(ctx, "#ffe066", 50, 6, 8, 4);
+  return toImageData(canvas);
+}
+
+/** Shared category badge helpers. */
+function catBadge(
+  w: number,
+  h: number,
+  draw: (ctx: CanvasRenderingContext2D) => void,
+): ImageData {
+  const { canvas, ctx } = createCanvas(w, h);
+  ctx.clearRect(0, 0, w, h);
+  groundShadow(ctx, 4, h - 4, w - 8);
+  draw(ctx);
+  return toImageData(canvas);
+}
+
+export function createCatHeritageSprite(): ImageData {
+  return catBadge(40, 40, (ctx) => {
+    px(ctx, "#4a6a8a", 4, 10, 32, 8);
+    px(ctx, "#f4e7c8", 8, 16, 24, 14);
+    px(ctx, "#6e4628", 16, 22, 8, 8);
+    px(ctx, "#c9a227", 6, 12, 2, 2);
+    px(ctx, "#c9a227", 32, 12, 2, 2);
+  });
+}
+
+export function createCatTowerSprite(): ImageData {
+  return catBadge(32, 48, (ctx) => {
+    px(ctx, "#9eb6c8", 12, 8, 8, 32);
+    px(ctx, "#e85a4a", 8, 6, 16, 6);
+    px(ctx, "#c0c8d0", 14, 2, 4, 6);
+  });
+}
+
+export function createCatArchitectureSprite(): ImageData {
+  return catBadge(40, 36, (ctx) => {
+    px(ctx, "#7eb8d8", 6, 8, 28, 22);
+    px(ctx, "#c8e8f8", 10, 4, 20, 8);
+    px(ctx, "#e8f7ff", 14, 12, 6, 4);
+  });
+}
+
+export function createCatMallSprite(): ImageData {
+  return catBadge(40, 36, (ctx) => {
+    px(ctx, "#e8dcc4", 4, 12, 32, 18);
+    px(ctx, "#b86a3c", 4, 8, 32, 6);
+    px(ctx, "#7ed7ef", 8, 16, 6, 6);
+    px(ctx, "#7ed7ef", 18, 16, 6, 6);
+    px(ctx, "#7ed7ef", 28, 16, 6, 6);
+  });
+}
+
+export function createCatUniversitySprite(): ImageData {
+  return catBadge(36, 36, (ctx) => {
+    px(ctx, "#1e3a2f", 6, 14, 24, 14);
+    px(ctx, "#3f8a4a", 4, 8, 28, 8);
+    px(ctx, "#c9a227", 14, 4, 8, 6);
+    px(ctx, "#fff8ea", 16, 18, 4, 4);
+  });
+}
+
+export function createCatStadiumSprite(): ImageData {
+  return catBadge(44, 32, (ctx) => {
+    px(ctx, "#c8b89a", 4, 8, 36, 16);
+    px(ctx, "#5fbf4a", 12, 12, 20, 8);
+    px(ctx, "#8b5a2b", 4, 8, 36, 2);
+  });
+}
+
+export function createCatThemeParkSprite(): ImageData {
+  return catBadge(40, 40, (ctx) => {
+    px(ctx, "#e85a4a", 8, 16, 24, 16);
+    px(ctx, "#ffe066", 14, 6, 12, 12);
+    px(ctx, "#3aa0ef", 16, 20, 8, 8);
+  });
+}
+
+export function createCatMarketSprite(): ImageData {
+  return catBadge(40, 36, (ctx) => {
+    px(ctx, "#e85a4a", 4, 8, 32, 6);
+    px(ctx, "#fff1d4", 6, 12, 28, 16);
+    px(ctx, "#c9a227", 10, 16, 6, 6);
+    px(ctx, "#3aa0ef", 20, 16, 6, 6);
+  });
+}
+
+export function createCatParkNatureSprite(): ImageData {
+  return catBadge(36, 40, (ctx) => {
+    px(ctx, "#8b5a2b", 16, 26, 4, 8);
+    px(ctx, "#3fbf45", 8, 12, 20, 16);
+    px(ctx, "#5fd65a", 12, 6, 12, 12);
+    px(ctx, "#ff9ec8", 14, 10, 2, 2);
+  });
+}
+
+export function createCatBridgeSprite(): ImageData {
+  return catBadge(48, 32, (ctx) => {
+    px(ctx, "#3aa0ef", 0, 22, 48, 6);
+    px(ctx, "#c0c8d0", 4, 16, 40, 4);
+    px(ctx, "#e8eef4", 12, 6, 4, 14);
+    px(ctx, "#e8eef4", 32, 6, 4, 14);
+  });
+}
+
+export function createCatMuseumSprite(): ImageData {
+  return catBadge(40, 36, (ctx) => {
+    px(ctx, "#e8dcc4", 6, 14, 28, 16);
+    px(ctx, "#b7a78c", 4, 10, 32, 6);
+    px(ctx, "#5c3d2e", 16, 20, 8, 10);
+    px(ctx, "#c9a227", 18, 6, 4, 4);
+  });
+}
+
 export const IEUM_POI_SPRITE_IDS = {
   namsan: "poi-namsan-tower",
   gyeongbokgung: "poi-gyeongbokgung",
@@ -343,9 +565,27 @@ export const IEUM_POI_SPRITE_IDS = {
   jamsil: "poi-jamsil-stadium",
   cityHall: "poi-city-hall",
   seoulStation: "poi-seoul-station",
+  suwonHwaseong: "poi-suwon-hwaseong",
+  everland: "poi-everland",
+  gwangandaegyo: "poi-gwangandaegyo",
+  busanTower: "poi-busan-tower",
+  cheomseongdae: "poi-cheomseongdae",
+  hallasan: "poi-hallasan",
+  seongsan: "poi-seongsan",
   rail: "poi-rail-station",
   metro: "poi-metro-m",
   airport: "poi-airport",
+  catHeritage: "cat-heritage",
+  catTower: "cat-tower",
+  catArchitecture: "cat-architecture",
+  catMall: "cat-mall",
+  catUniversity: "cat-university",
+  catStadium: "cat-stadium",
+  catThemePark: "cat-theme-park",
+  catMarket: "cat-market",
+  catParkNature: "cat-park-nature",
+  catBridge: "cat-bridge",
+  catMuseum: "cat-museum",
 } as const;
 
 /** Native canvas sizes used for size math / docs. */
@@ -357,6 +597,13 @@ export const IEUM_POI_SPRITE_NATIVE: Record<string, { w: number; h: number }> = 
   [IEUM_POI_SPRITE_IDS.jamsil]: { w: 96, h: 64 },
   [IEUM_POI_SPRITE_IDS.cityHall]: { w: 80, h: 64 },
   [IEUM_POI_SPRITE_IDS.seoulStation]: { w: 72, h: 64 },
+  [IEUM_POI_SPRITE_IDS.suwonHwaseong]: { w: 80, h: 64 },
+  [IEUM_POI_SPRITE_IDS.everland]: { w: 72, h: 64 },
+  [IEUM_POI_SPRITE_IDS.gwangandaegyo]: { w: 96, h: 48 },
+  [IEUM_POI_SPRITE_IDS.busanTower]: { w: 40, h: 96 },
+  [IEUM_POI_SPRITE_IDS.cheomseongdae]: { w: 48, h: 72 },
+  [IEUM_POI_SPRITE_IDS.hallasan]: { w: 80, h: 64 },
+  [IEUM_POI_SPRITE_IDS.seongsan]: { w: 72, h: 56 },
   [IEUM_POI_SPRITE_IDS.rail]: { w: 64, h: 56 },
   [IEUM_POI_SPRITE_IDS.metro]: { w: 28, h: 28 },
   [IEUM_POI_SPRITE_IDS.airport]: { w: 72, h: 56 },
@@ -372,7 +619,7 @@ type MapLike = {
   removeImage?: (id: string) => void;
 };
 
-/** Register Phase 2.6 POI sprites (replaces older ids when present). */
+/** Register Phase 2.6 nationwide POI sprites (replaces older ids when present). */
 export function registerIeumPoiSprites(map: MapLike): void {
   const specs: Array<{ id: string; factory: () => ImageData }> = [
     { id: IEUM_POI_SPRITE_IDS.namsan, factory: createNamsanTowerSprite },
@@ -388,9 +635,48 @@ export function registerIeumPoiSprites(map: MapLike): void {
       id: IEUM_POI_SPRITE_IDS.seoulStation,
       factory: createSeoulStationSprite,
     },
+    {
+      id: IEUM_POI_SPRITE_IDS.suwonHwaseong,
+      factory: createSuwonHwaseongSprite,
+    },
+    { id: IEUM_POI_SPRITE_IDS.everland, factory: createEverlandSprite },
+    {
+      id: IEUM_POI_SPRITE_IDS.gwangandaegyo,
+      factory: createGwangandaegyoSprite,
+    },
+    { id: IEUM_POI_SPRITE_IDS.busanTower, factory: createBusanTowerSprite },
+    {
+      id: IEUM_POI_SPRITE_IDS.cheomseongdae,
+      factory: createCheomseongdaeSprite,
+    },
+    { id: IEUM_POI_SPRITE_IDS.hallasan, factory: createHallasanSprite },
+    { id: IEUM_POI_SPRITE_IDS.seongsan, factory: createSeongsanSprite },
     { id: IEUM_POI_SPRITE_IDS.rail, factory: createRailStationSprite },
     { id: IEUM_POI_SPRITE_IDS.metro, factory: createMetroMSprite },
     { id: IEUM_POI_SPRITE_IDS.airport, factory: createAirportSprite },
+    { id: IEUM_POI_SPRITE_IDS.catHeritage, factory: createCatHeritageSprite },
+    { id: IEUM_POI_SPRITE_IDS.catTower, factory: createCatTowerSprite },
+    {
+      id: IEUM_POI_SPRITE_IDS.catArchitecture,
+      factory: createCatArchitectureSprite,
+    },
+    { id: IEUM_POI_SPRITE_IDS.catMall, factory: createCatMallSprite },
+    {
+      id: IEUM_POI_SPRITE_IDS.catUniversity,
+      factory: createCatUniversitySprite,
+    },
+    { id: IEUM_POI_SPRITE_IDS.catStadium, factory: createCatStadiumSprite },
+    {
+      id: IEUM_POI_SPRITE_IDS.catThemePark,
+      factory: createCatThemeParkSprite,
+    },
+    { id: IEUM_POI_SPRITE_IDS.catMarket, factory: createCatMarketSprite },
+    {
+      id: IEUM_POI_SPRITE_IDS.catParkNature,
+      factory: createCatParkNatureSprite,
+    },
+    { id: IEUM_POI_SPRITE_IDS.catBridge, factory: createCatBridgeSprite },
+    { id: IEUM_POI_SPRITE_IDS.catMuseum, factory: createCatMuseumSprite },
   ];
   for (const spec of specs) {
     if (map.hasImage(spec.id) && map.removeImage) {

@@ -1,9 +1,30 @@
 /**
- * Extensible map overlay kinds for festivals / popups / venues / transport.
+ * Extensible map overlay kinds / categories for nationwide POIs.
  * Rooms stay on `Room` + `listRooms()`; these features are map-display only.
- * Phase 2.5 seeds static Seoul landmarks / stations / airports via GeoJSON.
+ * Phase 2.6 nationwide: static GeoJSON (capacity hint 500+).
  */
 
+/** Fine-grained POI taxonomy (Phase 2.6 nationwide). */
+export type MapFeatureCategory =
+  | "heritage"
+  | "tower"
+  | "architecture"
+  | "mall"
+  | "university"
+  | "stadium"
+  | "theme_park"
+  | "market"
+  | "park_nature"
+  | "bridge"
+  | "museum"
+  | "rail"
+  | "metro"
+  | "airport";
+
+/**
+ * Layering / backward-compatible kinds.
+ * Tourism categories render as `landmark`; transport keeps station/metro/airport.
+ */
 export type MapFeatureKind =
   | "room"
   | "landmark"
@@ -12,7 +33,8 @@ export type MapFeatureKind =
   | "airport"
   | "festival"
   | "popup_store"
-  | "venue";
+  | "venue"
+  | MapFeatureCategory;
 
 export type MapFeatureHighlight = "none" | "major" | "live";
 
@@ -22,6 +44,7 @@ export interface MapFeature {
   name: string;
   lat: number;
   lng: number;
+  category?: MapFeatureCategory;
   /** Korean display label when available */
   nameKo?: string;
   /** Canvas sprite id registered on the MapLibre style */
@@ -30,6 +53,8 @@ export interface MapFeature {
   minzoom?: number;
   /** Higher = prefer keep when colliding */
   priority?: number;
+  region?: string;
+  unique?: boolean;
   /** ISO date; festival / popup_store only */
   startsAt?: string;
   endsAt?: string;
@@ -41,14 +66,41 @@ export interface MapFeature {
   license?: string;
 }
 
-/** In-repo static POI feed (Phase 2.5). */
-export const SEOUL_POI_GEOJSON_URL = "/map-data/seoul-poi.geojson";
+/** Combined nationwide feed (MapLibre primary). */
+export const KOREA_POI_GEOJSON_URL = "/map-data/korea-poi.geojson";
+/** Regional split manifest — future viewport loading; capacity ≥500. */
+export const KOREA_POI_MANIFEST_URL = "/map-data/korea-poi.manifest.json";
+/** @deprecated Phase 2.5 Seoul-only path — prefer KOREA_POI_GEOJSON_URL. */
+export const SEOUL_POI_GEOJSON_URL = KOREA_POI_GEOJSON_URL;
 
 /**
  * Legacy empty seed retained for callers that expect an array.
- * Prefer `SEOUL_POI_GEOJSON_URL` + MapLibre GeoJSON source for rendering.
+ * Prefer GeoJSON source for rendering.
  */
 export const STATIC_MAP_FEATURES: readonly MapFeature[] = [];
+
+const CATEGORIES: readonly MapFeatureCategory[] = [
+  "heritage",
+  "tower",
+  "architecture",
+  "mall",
+  "university",
+  "stadium",
+  "theme_park",
+  "market",
+  "park_nature",
+  "bridge",
+  "museum",
+  "rail",
+  "metro",
+  "airport",
+];
+
+export function isMapFeatureCategory(
+  value: string,
+): value is MapFeatureCategory {
+  return (CATEGORIES as readonly string[]).includes(value);
+}
 
 export function isMapFeatureKind(value: string): value is MapFeatureKind {
   return (
@@ -59,7 +111,8 @@ export function isMapFeatureKind(value: string): value is MapFeatureKind {
     value === "airport" ||
     value === "festival" ||
     value === "popup_store" ||
-    value === "venue"
+    value === "venue" ||
+    isMapFeatureCategory(value)
   );
 }
 
@@ -73,18 +126,25 @@ export function mapFeatureFromGeoJsonProperties(
   const id = typeof props.id === "string" ? props.id : null;
   const name = typeof props.name === "string" ? props.name : null;
   if (!id || !name) return null;
+  const categoryRaw =
+    typeof props.category === "string" ? props.category : undefined;
   return {
     id,
     kind,
     name,
     lat,
     lng,
+    category:
+      categoryRaw && isMapFeatureCategory(categoryRaw)
+        ? categoryRaw
+        : undefined,
     nameKo: typeof props.nameKo === "string" ? props.nameKo : undefined,
     sprite: typeof props.sprite === "string" ? props.sprite : undefined,
-    minzoom:
-      typeof props.minzoom === "number" ? props.minzoom : undefined,
+    minzoom: typeof props.minzoom === "number" ? props.minzoom : undefined,
     priority:
       typeof props.priority === "number" ? props.priority : undefined,
+    region: typeof props.region === "string" ? props.region : undefined,
+    unique: props.unique === true,
     source: typeof props.source === "string" ? props.source : undefined,
     license: typeof props.license === "string" ? props.license : undefined,
   };

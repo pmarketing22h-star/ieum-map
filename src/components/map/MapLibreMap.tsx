@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import maplibregl, { type Map as MapLibreMapInstance } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { IEUM_MAPLIBRE_STYLE } from "@/lib/map/basemap";
-import { SEOUL_POI_GEOJSON_URL } from "@/lib/map/features";
+import { KOREA_POI_GEOJSON_URL } from "@/lib/map/features";
 import {
   IEUM_PIXEL_IMAGE_IDS,
   registerIeumPixelImages,
@@ -147,16 +147,17 @@ function applyIeumPixelWorld(map: MapLibreMapInstance) {
 }
 
 /**
- * Phase 2.5 — landmarks / stations / metro / airports from static GeoJSON.
+ * Phase 2.6 nationwide — landmarks / stations / metro / airports.
+ * Combined korea-poi.geojson now; regional files ready for viewport load.
  * GPU symbol layers; HTML room markers stay above and remain clickable.
  */
 function applyIeumPoiLayers(map: MapLibreMapInstance) {
   registerIeumPoiSprites(map);
 
-  if (!map.getSource("ieum-seoul-poi")) {
-    map.addSource("ieum-seoul-poi", {
+  if (!map.getSource("ieum-korea-poi")) {
+    map.addSource("ieum-korea-poi", {
       type: "geojson",
-      data: SEOUL_POI_GEOJSON_URL,
+      data: KOREA_POI_GEOJSON_URL,
     });
   }
 
@@ -170,18 +171,18 @@ function applyIeumPoiLayers(map: MapLibreMapInstance) {
     ["coalesce", ["get", "minzoom"], 0],
     ["zoom"],
   ];
+  const src = "ieum-korea-poi";
 
-  // Airports (far zoom)
+  // Airports (far zoom / city icons)
   if (!map.getLayer("ieum-poi-airports")) {
     map.addLayer({
       id: "ieum-poi-airports",
       type: "symbol",
-      source: "ieum-seoul-poi",
+      source: src,
       filter: ["all", ["==", ["get", "kind"], "airport"], zoomReady],
       minzoom: 8,
       layout: {
         "icon-image": ["get", "sprite"],
-        // ~72×56 × 1.2 ≈ 86px @ z13
         "icon-size": [
           "interpolate",
           ["linear"],
@@ -215,23 +216,27 @@ function applyIeumPoiLayers(map: MapLibreMapInstance) {
     });
   }
 
-  // Landmarks — dominate rooms (~100–150px @ z13–14); HTML rooms stay clickable.
-  if (!map.getLayer("ieum-poi-landmarks")) {
+  // Unique major landmarks — dominate rooms (~100–150px @ z13–14)
+  if (!map.getLayer("ieum-poi-landmarks-unique")) {
     map.addLayer({
-      id: "ieum-poi-landmarks",
+      id: "ieum-poi-landmarks-unique",
       type: "symbol",
-      source: "ieum-seoul-poi",
-      filter: ["all", ["==", ["get", "kind"], "landmark"], zoomReady],
-      minzoom: 11,
+      source: src,
+      filter: [
+        "all",
+        ["==", ["get", "kind"], "landmark"],
+        ["==", ["get", "unique"], true],
+        zoomReady,
+      ],
+      minzoom: 8,
       layout: {
         "icon-image": ["get", "sprite"],
-        // Native ~64–112px × size → ~100–150px height/width at ref zoom.
         "icon-size": [
           "interpolate",
           ["linear"],
           ["zoom"],
-          11,
-          1.0,
+          9,
+          0.95,
           13,
           1.3,
           15,
@@ -240,15 +245,15 @@ function applyIeumPoiLayers(map: MapLibreMapInstance) {
         "icon-anchor": "bottom",
         "icon-allow-overlap": false,
         "icon-ignore-placement": false,
-        "icon-padding": 14,
+        "icon-padding": 12,
         "symbol-sort-key": ["-", 0, ["coalesce", ["get", "priority"], 0]],
-        "text-field": ["step", ["zoom"], "", 12, labelField],
+        "text-field": ["step", ["zoom"], "", 11, labelField],
         "text-font": ["Noto Sans Bold"],
         "text-size": [
           "interpolate",
           ["linear"],
           ["zoom"],
-          12,
+          11,
           12,
           15,
           14,
@@ -267,13 +272,18 @@ function applyIeumPoiLayers(map: MapLibreMapInstance) {
     });
   }
 
-  // Major rail stations — ~80–100px @ z13
-  if (!map.getLayer("ieum-poi-stations")) {
+  // Shared category tourism POIs — mid zoom; smaller than unique icons
+  if (!map.getLayer("ieum-poi-landmarks-shared")) {
     map.addLayer({
-      id: "ieum-poi-stations",
+      id: "ieum-poi-landmarks-shared",
       type: "symbol",
-      source: "ieum-seoul-poi",
-      filter: ["all", ["==", ["get", "kind"], "station"], zoomReady],
+      source: src,
+      filter: [
+        "all",
+        ["==", ["get", "kind"], "landmark"],
+        ["!=", ["get", "unique"], true],
+        zoomReady,
+      ],
       minzoom: 10,
       layout: {
         "icon-image": ["get", "sprite"],
@@ -281,12 +291,70 @@ function applyIeumPoiLayers(map: MapLibreMapInstance) {
           "interpolate",
           ["linear"],
           ["zoom"],
-          10,
-          1.05,
-          13,
-          1.4,
-          15,
-          1.55,
+          11,
+          0.95,
+          14,
+          1.15,
+          16,
+          1.3,
+        ],
+        "icon-anchor": "bottom",
+        "icon-allow-overlap": false,
+        "icon-ignore-placement": false,
+        "icon-padding": 18,
+        "symbol-sort-key": ["-", 0, ["coalesce", ["get", "priority"], 0]],
+        "text-field": ["step", ["zoom"], "", 13, labelField],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": 11,
+        "text-offset": [0, 0.95],
+        "text-anchor": "top",
+        "text-optional": true,
+        "text-padding": 6,
+      },
+      paint: {
+        "text-color": "#1e3a2f",
+        "text-halo-color": "#fff8ea",
+        "text-halo-width": 1.4,
+        "icon-opacity": 0.96,
+      },
+    });
+  }
+
+  // Major rail stations — ~80–100px @ z13
+  if (!map.getLayer("ieum-poi-stations")) {
+    map.addLayer({
+      id: "ieum-poi-stations",
+      type: "symbol",
+      source: src,
+      filter: ["all", ["==", ["get", "kind"], "station"], zoomReady],
+      minzoom: 9,
+      layout: {
+        "icon-image": ["get", "sprite"],
+        "icon-size": [
+          "case",
+          ["==", ["get", "unique"], true],
+          [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            10,
+            1.1,
+            13,
+            1.45,
+            15,
+            1.6,
+          ],
+          [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            10,
+            1.0,
+            13,
+            1.35,
+            15,
+            1.5,
+          ],
         ],
         "icon-anchor": "bottom",
         "icon-allow-overlap": false,
@@ -318,12 +386,12 @@ function applyIeumPoiLayers(map: MapLibreMapInstance) {
     });
   }
 
-  // Metro — smaller M badges; padding protects room click targets
+  // Metro — high zoom; padding protects room click targets
   if (!map.getLayer("ieum-poi-metro")) {
     map.addLayer({
       id: "ieum-poi-metro",
       type: "symbol",
-      source: "ieum-seoul-poi",
+      source: src,
       filter: ["all", ["==", ["get", "kind"], "metro"], zoomReady],
       minzoom: 13,
       layout: {

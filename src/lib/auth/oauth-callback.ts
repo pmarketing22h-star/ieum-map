@@ -1,13 +1,11 @@
 /**
  * Idempotent Google OAuth callback completion (PKCE).
  *
- * Phase 5.1.2a — PKCE double-exchange (kept): detectSessionInUrl=false + one
- * exchange per code; recover via getSession on used-code/verifier races.
+ * Phase 5.1.2a — PKCE double-exchange: detectSessionInUrl=false + one exchange
+ * per code; recover via getSession on used-code/verifier races.
  *
- * Phase 5.1.2b — post-success stall: callback effect used `started` ref +
- * `cancelled` skip around `router.replace`, while `[router]` can change. That
- * cancelled the only success path after a good exchange (no error toast;
- * stuck on “확인 중”). 2nd /login visit found persisted session.
+ * Phase 5.1.2b — post-success navigate via window.location.replace so a
+ * changing router identity / cancelled effect cannot drop success navigation.
  */
 
 import type { Session, User } from "@supabase/supabase-js";
@@ -15,9 +13,7 @@ import {
   getSupabaseAuthClient,
   hasSupabaseAuthEnv,
 } from "@/lib/supabase/auth-client";
-import { authLog } from "./auth-log";
 import { mapAuthErrorMessage } from "./errors";
-import { writeAuthLastAttempt } from "./last-attempt";
 import { resolvePostAuthPath } from "./onboarding";
 import {
   ensureMemberProfileStub,
@@ -88,15 +84,9 @@ function stripOAuthParamsFromUrl(): void {
 async function loadProfileSoft(user: User): Promise<MemberProfileStub | null> {
   try {
     const stub = await ensureMemberProfileStub(user);
-    authLog("oauth_callback", "profile_stub", {
-      ok: stub.ok,
-      reason: stub.reason ?? null,
-      hasProfile: Boolean(stub.profile),
-    });
     if (stub.profile) return stub.profile;
     return await fetchMemberProfile(user.id);
   } catch {
-    authLog("oauth_callback", "profile_stub_threw_soft");
     return null;
   }
 }
@@ -104,17 +94,7 @@ async function loadProfileSoft(user: User): Promise<MemberProfileStub | null> {
 async function sessionFromClient(): Promise<Session | null> {
   const sb = getSupabaseAuthClient();
   const { data, error } = await sb.auth.getSession();
-  if (error) {
-    authLog("session", "getSession_error", {
-      name: error.name,
-      hasMessage: Boolean(error.message),
-    });
-    return null;
-  }
-  authLog("session", "getSession", {
-    hasSession: Boolean(data.session),
-    hasUser: Boolean(data.session?.user?.id),
-  });
+  if (error) return null;
   return data.session;
 }
 
@@ -125,34 +105,20 @@ async function finishWithSession(session: Session): Promise<Outcome> {
   }
   const profile = await loadProfileSoft(user);
   stripOAuthParamsFromUrl();
-  const nextPath = resolvePostAuthPath(profile, user.id);
-  authLog("oauth_callback", "session_ready", {
-    nextPath,
-    onboardingDone: Boolean(profile?.onboardingCompleted),
-  });
   return {
     ok: true,
     session,
     user,
     profile,
-    nextPath,
+    nextPath: resolvePostAuthPath(profile, user.id),
   };
 }
 
 async function exchangeOnce(code: string): Promise<Outcome> {
   const sb = getSupabaseAuthClient();
-  authLog("oauth_callback", "exchange_start", { hasAuthCodeParam: true });
   const { data, error } = await sb.auth.exchangeCodeForSession(code);
   if (!error && data.session) {
-    authLog("oauth_callback", "exchange_ok");
     return finishWithSession(data.session);
-  }
-
-  if (error) {
-    authLog("oauth_callback", "exchange_error", {
-      recoverable: isRecoverableExchangeError(error),
-      name: error.name,
-    });
   }
 
   if (error && isRecoverableExchangeError(error)) {
@@ -203,10 +169,7 @@ export async function completeOAuthCallback(
   const code = url.searchParams.get("code");
   if (code) {
     const existing = inflightByCode.get(code);
-    if (existing) {
-      authLog("oauth_callback", "exchange_reuse_inflight");
-      return existing;
-    }
+    if (existing) return existing;
     const promise = exchangeOnce(code);
     inflightByCode.set(code, promise);
     return promise;
@@ -241,63 +204,12 @@ export async function completeOAuthCallback(
  */
 export function navigateAfterOAuthSuccess(nextPath: string): boolean {
   if (typeof window === "undefined") return false;
-  if (postAuthNavigateStarted) {
-    authLog("navigate", "skip_duplicate", { nextPath });
-    return false;
-  }
+  if (postAuthNavigateStarted) return false;
   postAuthNavigateStarted = true;
   const target =
     nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/";
-  authLog("navigate", "location_replace", { nextPath: target });
-  try {
-    const url = new URL(window.location.href);
-    writeAuthLastAttempt({
-      t: Date.now(),
-      ok: true,
-      errorPresent: false,
-      nextPath: target,
-      hasSession: true,
-      hasUser: true,
-      profilePresent: false,
-      onboardingCompleted: null,
-      navigated: true,
-      pathAtCapture: url.pathname,
-      hasAuthCodeParam: url.searchParams.has("code"),
-      hasOAuthErrorParam:
-        url.searchParams.has("error") ||
-        url.searchParams.has("error_description"),
-    });
-  } catch {
-    /* ignore */
-  }
   window.location.replace(target);
   return true;
-}
-
-/** Record a failed callback outcome for /auth/debug (path D). */
-export function recordAuthCallbackFailure(errorPresent: boolean): void {
-  if (typeof window === "undefined") return;
-  try {
-    const url = new URL(window.location.href);
-    writeAuthLastAttempt({
-      t: Date.now(),
-      ok: false,
-      errorPresent,
-      nextPath: null,
-      hasSession: false,
-      hasUser: false,
-      profilePresent: false,
-      onboardingCompleted: null,
-      navigated: false,
-      pathAtCapture: url.pathname,
-      hasAuthCodeParam: url.searchParams.has("code"),
-      hasOAuthErrorParam:
-        url.searchParams.has("error") ||
-        url.searchParams.has("error_description"),
-    });
-  } catch {
-    /* ignore */
-  }
 }
 
 /** Test helper — clears in-flight map / navigate latch. */

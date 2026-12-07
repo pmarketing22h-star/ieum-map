@@ -2931,34 +2931,3 @@ button {
   }
 }
 
-/* TEMP Auth debug (Preview) */
-.auth-debug-block {
-  margin: 0.75rem 0;
-}
-
-.auth-debug-block h2 {
-  margin: 0 0 0.35rem;
-  font-size: 0.85rem;
-  color: var(--ieum-brown);
-}
-
-.auth-debug-pre {
-  margin: 0;
-  padding: 0.55rem 0.65rem;
-  max-height: 12rem;
-  overflow: auto;
-  border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--ieum-brown) 25%, transparent);
-  background: #fffdf6;
-  font-size: 0.72rem;
-  line-height: 1.35;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.auth-debug-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-}

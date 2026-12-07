@@ -10,10 +10,7 @@ import {
 import { fetchEventDetail } from "@/lib/events/client";
 import { formatSeoulTimestamp } from "@/lib/events/status";
 import type { EventsSnapshotMeta, IeumEventView } from "@/lib/events/types";
-import {
-  sameExternalUrl,
-  sanitizeExternalHttpUrl,
-} from "@/lib/events/urls";
+import { sanitizeExternalHttpUrl } from "@/lib/events/urls";
 
 interface EventPreviewProps {
   event: IeumEventView;
@@ -144,17 +141,13 @@ export function EventPreview({ event, meta, onClose }: EventPreviewProps) {
       ? `${detail.startAt} ~ ${detail.endAt}`
       : detail.startAt;
 
-  const homepageUrl = sanitizeExternalHttpUrl(detail.homepageUrl);
-  const ticketUrl = sanitizeExternalHttpUrl(detail.ticketUrl);
-  const showTicket =
-    Boolean(ticketUrl) && !sameExternalUrl(ticketUrl, homepageUrl);
-
-  const homepageLabel =
-    detail.source === "seoul"
-      ? homepageUrl?.includes("culture.seoul.go.kr")
-        ? "문화포털"
-        : "홈페이지"
-      : "홈페이지";
+  // 공식·예매 only — prefer org/ticket URL; TourAPI uses homepage when no ticket field.
+  // Never show a separate 문화포털 button.
+  const orgOrTicketUrl =
+    sanitizeExternalHttpUrl(detail.ticketUrl) ??
+    (detail.source === "tourapi"
+      ? sanitizeExternalHttpUrl(detail.homepageUrl)
+      : null);
 
   return (
     <aside
@@ -216,16 +209,9 @@ export function EventPreview({ event, meta, onClose }: EventPreviewProps) {
           </p>
         ) : null}
 
-        {homepageUrl || showTicket ? (
+        {orgOrTicketUrl ? (
           <div className="event-preview__actions">
-            {homepageUrl ? (
-              <ExternalEventLink href={homepageUrl}>
-                {homepageLabel}
-              </ExternalEventLink>
-            ) : null}
-            {showTicket && ticketUrl ? (
-              <ExternalEventLink href={ticketUrl}>공식·예매</ExternalEventLink>
-            ) : null}
+            <ExternalEventLink href={orgOrTicketUrl}>공식·예매</ExternalEventLink>
           </div>
         ) : null}
 

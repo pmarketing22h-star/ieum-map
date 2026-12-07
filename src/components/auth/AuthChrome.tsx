@@ -53,9 +53,13 @@ export function AuthChrome() {
           title={label}
         />
       ) : null}
-      <span className="auth-chrome__member" title={`uid ${userId}`}>
+      <Link
+        href="/onboarding"
+        className="auth-chrome__member auth-chrome__link"
+        title="닉네임·아바타 수정"
+      >
         {label}
-      </span>
+      </Link>
       <span className="auth-chrome__sep" aria-hidden>
         ·
       </span>

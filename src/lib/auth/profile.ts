@@ -19,7 +19,6 @@ import {
 } from "@/lib/avatar/types";
 import { getSupabaseAuthClient } from "@/lib/supabase/auth-client";
 import { validateNickname } from "./nickname";
-import { recordPersistEvidence } from "./persist-evidence";
 import {
   readLocalMemberAvatar,
   readLocalMemberNickname,
@@ -151,37 +150,11 @@ export async function fetchRemoteMemberProfile(
       .eq("user_id", userId)
       .maybeSingle();
     if (error) {
-      recordPersistEvidence({
-        op: "select",
-        ok: false,
-        httpStatus: null,
-        code: error.code ?? null,
-        message: error.message ?? null,
-        details: error.details ?? null,
-        hint: error.hint ?? null,
-        userIdPrefix: userId.slice(0, 8),
-        payloadKeys: [],
-        rowCountAfter: null,
-        note: "fetchRemoteMemberProfile",
-      });
       return null;
     }
     if (!data) return null;
     return mapRow(data as Record<string, unknown>);
   } catch (e) {
-    recordPersistEvidence({
-      op: "select",
-      ok: false,
-      httpStatus: null,
-      code: null,
-      message: e instanceof Error ? e.message : String(e),
-      details: null,
-      hint: null,
-      userIdPrefix: userId.slice(0, 8),
-      payloadKeys: [],
-      rowCountAfter: null,
-      note: "fetchRemoteMemberProfile threw",
-    });
     return null;
   }
 }
@@ -314,19 +287,6 @@ async function persistEditableProfile(
       .maybeSingle();
 
     if (error) {
-      recordPersistEvidence({
-        op: "insert",
-        ok: false,
-        httpStatus: null,
-        code: error.code ?? null,
-        message: error.message ?? null,
-        details: error.details ?? null,
-        hint: error.hint ?? null,
-        userIdPrefix: userId.slice(0, 8),
-        payloadKeys: ["user_id", ...payloadKeys],
-        rowCountAfter: 0,
-        note: "insert+select failed",
-      });
       if (error.code === "23505") {
         return { ok: false, reason: "이미 사용 중인 닉네임이에요." };
       }
@@ -340,19 +300,6 @@ async function persistEditableProfile(
     }
 
     if (!data) {
-      recordPersistEvidence({
-        op: "insert",
-        ok: false,
-        httpStatus: null,
-        code: null,
-        message: "insert returned no row (RLS or grants?)",
-        details: null,
-        hint: "Check INSERT policy WITH CHECK and SELECT own policy",
-        userIdPrefix: userId.slice(0, 8),
-        payloadKeys: ["user_id", ...payloadKeys],
-        rowCountAfter: 0,
-        note: "empty representation after insert",
-      });
       return {
         ok: false,
         reason: `INSERT 후 행이 안 보여요 (${supabaseProjectHost()}). RLS/세션을 확인해 주세요.`,
@@ -360,19 +307,6 @@ async function persistEditableProfile(
     }
 
     const mapped = mapRow(data as Record<string, unknown>);
-    recordPersistEvidence({
-      op: "insert",
-      ok: true,
-      httpStatus: 201,
-      code: null,
-      message: null,
-      details: null,
-      hint: null,
-      userIdPrefix: userId.slice(0, 8),
-      payloadKeys: ["user_id", ...payloadKeys],
-      rowCountAfter: 1,
-      note: `ref=${supabaseRef()}`,
-    });
     return { ok: true, profile: mapped };
   }
 
@@ -389,19 +323,6 @@ async function persistEditableProfile(
     .maybeSingle();
 
   if (error) {
-    recordPersistEvidence({
-      op: "update",
-      ok: false,
-      httpStatus: null,
-      code: error.code ?? null,
-      message: error.message ?? null,
-      details: error.details ?? null,
-      hint: error.hint ?? null,
-      userIdPrefix: userId.slice(0, 8),
-      payloadKeys,
-      rowCountAfter: null,
-      note: "update+select failed",
-    });
     if (error.code === "23505") {
       return { ok: false, reason: "이미 사용 중인 닉네임이에요." };
     }
@@ -409,18 +330,6 @@ async function persistEditableProfile(
   }
 
   if (!data) {
-    recordPersistEvidence({
-      op: "update",
-      ok: false,
-      httpStatus: null,
-      code: null,
-      message: "update returned no row",
-      details: null,
-      hint: "RLS UPDATE/SELECT own?",
-      userIdPrefix: userId.slice(0, 8),
-      payloadKeys,
-      rowCountAfter: 0,
-    });
     return {
       ok: false,
       reason: `UPDATE 후 행이 안 보여요 (${supabaseProjectHost()}).`,
@@ -428,19 +337,6 @@ async function persistEditableProfile(
   }
 
   const mapped = mapRow(data as Record<string, unknown>);
-  recordPersistEvidence({
-    op: "update",
-    ok: true,
-    httpStatus: 200,
-    code: null,
-    message: null,
-    details: null,
-    hint: null,
-    userIdPrefix: userId.slice(0, 8),
-    payloadKeys,
-    rowCountAfter: 1,
-    note: `ref=${supabaseRef()}`,
-  });
   return { ok: true, profile: mapped };
 }
 

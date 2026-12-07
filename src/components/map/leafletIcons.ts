@@ -1,22 +1,33 @@
 import L from "leaflet";
+import {
+  buildRoomMarkerInnerHtml,
+  ROOM_MARKER_ICON_ANCHOR,
+  ROOM_MARKER_ICON_SIZE,
+  roomMarkerClassName,
+} from "./markerMarkup";
 
-export function createRoomDivIcon(name: string, topic: string): L.DivIcon {
+export {
+  buildRoomMarkerInnerHtml,
+  ROOM_MARKER_ICON_ANCHOR,
+  ROOM_MARKER_ICON_SIZE,
+  ROOM_MARKER_KAKAO_X_ANCHOR,
+  ROOM_MARKER_KAKAO_Y_ANCHOR,
+  roomMarkerClassName,
+} from "./markerMarkup";
+
+export function createRoomDivIcon(
+  name: string,
+  topic: string,
+  options?: { selected?: boolean },
+): L.DivIcon {
   const safeName = escapeHtml(name);
   const safeTopic = escapeHtml(topic);
 
   return L.divIcon({
-    className: "ieum-marker",
-    html: `
-      <div class="ieum-marker__pin">
-        <span class="ieum-marker__glyph">◆</span>
-        <div class="ieum-marker__label">
-          <strong>${safeName}</strong>
-          <span>${safeTopic}</span>
-        </div>
-      </div>
-    `,
-    iconSize: [180, 54],
-    iconAnchor: [20, 48],
+    className: roomMarkerClassName({ selected: options?.selected }),
+    html: buildRoomMarkerInnerHtml(safeName, safeTopic),
+    iconSize: ROOM_MARKER_ICON_SIZE,
+    iconAnchor: ROOM_MARKER_ICON_ANCHOR,
     popupAnchor: [70, -40],
   });
 }

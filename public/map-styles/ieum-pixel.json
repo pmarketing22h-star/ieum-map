@@ -360,12 +360,12 @@
         true,
         false
       ],
-      "minzoom": 12,
+      "minzoom": 11,
       "paint": {
         "fill-antialias": true,
         "fill-color": "#e8dcc4",
-        "fill-outline-color": "#b7a78c",
-        "fill-opacity": 0.72
+        "fill-outline-color": "#9a8a70",
+        "fill-opacity": 0.82
       }
     },
     {
@@ -396,12 +396,12 @@
           15
         ]
       ],
-      "minzoom": 14,
+      "minzoom": 13,
       "paint": {
         "fill-antialias": true,
         "fill-color": "#d7c4a4",
-        "fill-outline-color": "#b7a78c",
-        "fill-opacity": 0.55
+        "fill-outline-color": "#9a8a70",
+        "fill-opacity": 0.68
       }
     },
     {
@@ -2659,19 +2659,21 @@
       "paint": {
         "line-color": "#1f6fb8",
         "line-width": [
-          "step",
+          "interpolate",
+          [
+            "linear"
+          ],
           [
             "zoom"
           ],
-          1.2,
-          10,
-          1.8,
-          13,
-          2.6,
+          8,
+          1.4,
+          12,
+          2.4,
           16,
-          3.2
+          3.6
         ],
-        "line-opacity": 0.85
+        "line-opacity": 0.92
       }
     },
     {

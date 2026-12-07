@@ -111,7 +111,7 @@
       "properties": {
         "id": "station-seoul",
         "kind": "station",
-        "sprite": "poi-rail-station",
+        "sprite": "poi-seoul-station",
         "name": "Seoul Station",
         "nameKo": "서울역",
         "minzoom": 10,

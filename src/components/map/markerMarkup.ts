@@ -42,11 +42,11 @@ export function roomMarkerClassName(options?: {
 }
 
 /**
- * Phase 2 ~1.5× house vs Phase 1 (28×34 → 42×51).
+ * Phase 2.6 chat house ~72×86 (64–80px target band).
  * Anchor = house foot (horizontal center of sprite).
  */
-export const ROOM_MARKER_ICON_SIZE: [number, number] = [330, 96];
-export const ROOM_MARKER_ICON_ANCHOR: [number, number] = [32, 93];
+export const ROOM_MARKER_ICON_SIZE: [number, number] = [340, 108];
+export const ROOM_MARKER_ICON_ANCHOR: [number, number] = [36, 104];
 /** Kakao CustomOverlay: house foot ≈ sprite center-x / icon width, bottom. */
-export const ROOM_MARKER_KAKAO_X_ANCHOR = 32 / 330;
+export const ROOM_MARKER_KAKAO_X_ANCHOR = 36 / 340;
 export const ROOM_MARKER_KAKAO_Y_ANCHOR = 1;

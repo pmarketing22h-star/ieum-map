@@ -491,10 +491,14 @@ button {
 }
 
 .map-legend__swatch--landmark {
+  width: 1.25rem;
+  height: 1.35rem;
   background: linear-gradient(180deg, #e85a4a 0 30%, #c0c8d0 30% 70%, #5fbf4a 70% 100%);
 }
 
 .map-legend__swatch--rail {
+  width: 1.2rem;
+  height: 1.2rem;
   background:
     linear-gradient(180deg, #3f8a4a 0 35%, #e8dcc4 35% 100%);
 }
@@ -567,21 +571,22 @@ button {
     drop-shadow(1px 2px 0 rgba(16, 37, 50, 0.35));
 }
 
+/* Phase 2.6 — chat rooms ~72×86 (64–80px band, slightly tall for RPG house) */
 .ieum-marker__house {
   position: relative;
   flex: 0 0 auto;
-  width: 63px;
-  height: 77px;
+  width: 72px;
+  height: 86px;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
 
 .ieum-marker__chimney {
   position: absolute;
-  top: 9px;
-  right: 10px;
-  width: 12px;
-  height: 18px;
+  top: 10px;
+  right: 11px;
+  width: 14px;
+  height: 20px;
   background: var(--house-chimney);
   border: 2px solid var(--house-trim);
   box-sizing: border-box;
@@ -593,8 +598,8 @@ button {
   position: absolute;
   top: -6px;
   left: -3px;
-  width: 15px;
-  height: 6px;
+  width: 17px;
+  height: 7px;
   background: var(--house-roof-deep);
   border: 2px solid var(--house-trim);
   box-sizing: border-box;
@@ -602,10 +607,10 @@ button {
 
 .ieum-marker__roof {
   position: absolute;
-  top: 14px;
+  top: 16px;
   left: 0;
-  width: 63px;
-  height: 23px;
+  width: 72px;
+  height: 26px;
   background: linear-gradient(
     180deg,
     var(--house-roof) 0%,
@@ -619,10 +624,10 @@ button {
 
 .ieum-marker__wall {
   position: absolute;
-  left: 9px;
+  left: 10px;
   bottom: 0;
-  width: 45px;
-  height: 41px;
+  width: 52px;
+  height: 46px;
   background:
     linear-gradient(180deg, var(--house-cream) 0%, var(--house-cream-deep) 100%);
   border: 2px solid var(--house-trim);
@@ -632,10 +637,10 @@ button {
 
 .ieum-marker__window {
   position: absolute;
-  top: 8px;
-  left: 6px;
-  width: 14px;
-  height: 14px;
+  top: 9px;
+  left: 7px;
+  width: 16px;
+  height: 16px;
   background: var(--house-window);
   border: 2px solid var(--house-trim);
   box-sizing: border-box;
@@ -644,14 +649,20 @@ button {
 
 .ieum-marker__door {
   position: absolute;
-  right: 6px;
+  right: 7px;
   bottom: 0;
-  width: 14px;
-  height: 21px;
+  width: 16px;
+  height: 24px;
   background: var(--house-door);
   border: 2px solid var(--house-trim);
   border-bottom: 0;
   box-sizing: border-box;
+}
+
+/* Keep HTML room markers above MapLibre canvas POIs for click priority */
+.maplibregl-marker .ieum-marker {
+  pointer-events: auto;
+  z-index: 3;
 }
 
 /* Selection mint window glow only — not live presence */

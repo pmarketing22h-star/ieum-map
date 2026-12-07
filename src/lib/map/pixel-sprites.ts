@@ -80,10 +80,15 @@ export function createGrassCityImageData(): {
   for (let i = 0; i < 48; i++) {
     ctx.fillRect(Math.floor(rnd() * size), Math.floor(rnd() * size), 1, 1);
   }
+  // Sparse flower flecks to break empty lime voids
+  for (let i = 0; i < 10; i++) {
+    ctx.fillStyle = rnd() > 0.55 ? "#ffb0d0" : "#ffe066";
+    ctx.fillRect(Math.floor(rnd() * size), Math.floor(rnd() * size), 1, 1);
+  }
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
 }
 
-/** Park grass — slightly deeper green. */
+/** Park grass — deeper green + denser flowers. */
 export function createGrassParkImageData(): {
   data: ImageData;
   pixelRatio: number;
@@ -105,9 +110,15 @@ export function createGrassParkImageData(): {
       }
     }
   }
+  // Shade bands
+  ctx.fillStyle = "#4aa83c";
+  for (let y = 0; y < size; y += 10) {
+    ctx.fillRect(0, y + 7, size, 1);
+  }
   // Tiny flower dots
-  for (let i = 0; i < 18; i++) {
-    ctx.fillStyle = rnd() > 0.5 ? "#ff9ec8" : "#ffe066";
+  for (let i = 0; i < 28; i++) {
+    const c = rnd();
+    ctx.fillStyle = c > 0.66 ? "#ff9ec8" : c > 0.33 ? "#ffe066" : "#fff8ea";
     ctx.fillRect(Math.floor(rnd() * size), Math.floor(rnd() * size), 1, 1);
   }
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
@@ -208,67 +219,88 @@ export function createBuildingWallImageData(): {
 
 function drawTrunk(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.fillStyle = "#8b5a2b";
-  ctx.fillRect(x, y, 2, 5);
+  ctx.fillRect(x, y, 3, 7);
+  ctx.fillStyle = "#6a4420";
+  ctx.fillRect(x, y, 1, 7);
 }
 
-/** Plump deciduous tree. */
+function drawTreeShadow(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+) {
+  ctx.fillStyle = "rgba(30,58,47,0.28)";
+  ctx.fillRect(x, y, w, 2);
+  ctx.fillStyle = "rgba(30,58,47,0.14)";
+  ctx.fillRect(x - 1, y + 1, w + 2, 1);
+}
+
+/** Plump deciduous tree (Phase 2.6 richer + shadow). */
 export function createTreeDeciduousImageData(): {
   data: ImageData;
   pixelRatio: number;
 } {
-  const size = 20;
+  const size = 28;
   const { canvas, ctx } = createCanvas(size);
   ctx.clearRect(0, 0, size, size);
-  drawTrunk(ctx, 9, 14);
-  ctx.fillStyle = "#3fbf45";
-  ctx.fillRect(4, 7, 12, 8);
-  ctx.fillStyle = "#5fd65a";
-  ctx.fillRect(6, 3, 8, 7);
+  drawTreeShadow(ctx, 6, 25, 16);
+  drawTrunk(ctx, 12, 18);
   ctx.fillStyle = "#2e9a36";
-  ctx.fillRect(5, 12, 10, 2);
+  ctx.fillRect(5, 10, 18, 10);
+  ctx.fillStyle = "#3fbf45";
+  ctx.fillRect(6, 8, 16, 10);
+  ctx.fillStyle = "#5fd65a";
+  ctx.fillRect(8, 4, 12, 9);
   ctx.fillStyle = "#b6f09a";
-  ctx.fillRect(7, 5, 3, 2);
+  ctx.fillRect(10, 6, 4, 3);
+  ctx.fillStyle = "#1e6a28";
+  ctx.fillRect(6, 16, 16, 2);
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
 }
 
-/** Conifer / pine. */
+/** Conifer / pine with shadow. */
 export function createTreeConiferImageData(): {
   data: ImageData;
   pixelRatio: number;
 } {
-  const size = 20;
+  const size = 28;
   const { canvas, ctx } = createCanvas(size);
   ctx.clearRect(0, 0, size, size);
-  drawTrunk(ctx, 9, 15);
+  drawTreeShadow(ctx, 7, 25, 14);
+  drawTrunk(ctx, 12, 19);
+  ctx.fillStyle = "#1e5a28";
+  ctx.fillRect(9, 15, 10, 5);
   ctx.fillStyle = "#2f7a3a";
-  ctx.fillRect(7, 11, 6, 4);
-  ctx.fillRect(6, 8, 8, 4);
-  ctx.fillRect(7, 5, 6, 4);
-  ctx.fillRect(8, 2, 4, 4);
+  ctx.fillRect(8, 11, 12, 5);
+  ctx.fillRect(9, 7, 10, 5);
+  ctx.fillRect(10, 3, 8, 5);
   ctx.fillStyle = "#4aaa52";
-  ctx.fillRect(8, 3, 2, 2);
+  ctx.fillRect(12, 4, 3, 3);
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
 }
 
-/** Flower / blossom tree (pink canopy). */
+/** Flower / blossom tree (pink canopy + shadow). */
 export function createTreeFlowerImageData(): {
   data: ImageData;
   pixelRatio: number;
 } {
-  const size = 20;
+  const size = 28;
   const { canvas, ctx } = createCanvas(size);
   ctx.clearRect(0, 0, size, size);
-  drawTrunk(ctx, 9, 14);
-  ctx.fillStyle = "#f2a0c8";
-  ctx.fillRect(4, 7, 12, 8);
-  ctx.fillStyle = "#ffc0de";
-  ctx.fillRect(6, 3, 8, 7);
+  drawTreeShadow(ctx, 6, 25, 16);
+  drawTrunk(ctx, 12, 18);
   ctx.fillStyle = "#e078a8";
-  ctx.fillRect(5, 12, 10, 2);
+  ctx.fillRect(5, 10, 18, 10);
+  ctx.fillStyle = "#f2a0c8";
+  ctx.fillRect(6, 8, 16, 10);
+  ctx.fillStyle = "#ffc0de";
+  ctx.fillRect(8, 4, 12, 9);
   ctx.fillStyle = "#fff0f7";
-  ctx.fillRect(7, 5, 3, 2);
+  ctx.fillRect(10, 6, 4, 3);
   ctx.fillStyle = "#ffe066";
-  ctx.fillRect(10, 8, 1, 1);
+  ctx.fillRect(14, 10, 2, 2);
+  ctx.fillRect(9, 12, 1, 1);
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
 }
 
@@ -279,9 +311,10 @@ export type IeumPixelMapLike = {
     image: ImageData | HTMLImageElement | ImageBitmap,
     options?: { pixelRatio?: number },
   ) => void;
+  removeImage?: (id: string) => void;
 };
 
-/** Register Phase 2.4 cozy pixel images (idempotent). */
+/** Register cozy pixel images (replaces prior generation when removeImage exists). */
 export function registerIeumPixelImages(map: IeumPixelMapLike): void {
   const specs: Array<{
     id: string;
@@ -313,6 +346,9 @@ export function registerIeumPixelImages(map: IeumPixelMapLike): void {
   ];
 
   for (const spec of specs) {
+    if (map.hasImage(spec.id) && map.removeImage) {
+      map.removeImage(spec.id);
+    }
     if (map.hasImage(spec.id)) continue;
     const { data, pixelRatio } = spec.factory();
     map.addImage(spec.id, data, { pixelRatio });

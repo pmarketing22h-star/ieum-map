@@ -679,11 +679,16 @@ export function registerIeumPoiSprites(map: MapLike): void {
     { id: IEUM_POI_SPRITE_IDS.catMuseum, factory: createCatMuseumSprite },
   ];
   for (const spec of specs) {
-    if (map.hasImage(spec.id) && map.removeImage) {
-      map.removeImage(spec.id);
-    }
-    if (!map.hasImage(spec.id)) {
-      map.addImage(spec.id, spec.factory(), { pixelRatio: 1 });
+    try {
+      if (map.hasImage(spec.id) && map.removeImage) {
+        map.removeImage(spec.id);
+      }
+      if (!map.hasImage(spec.id)) {
+        map.addImage(spec.id, spec.factory(), { pixelRatio: 1 });
+      }
+    } catch (err) {
+      // Isolate: one bad sprite must not block the rest / basemap.
+      console.warn(`[ieum-map] POI sprite skipped (${spec.id}):`, err);
     }
   }
 }

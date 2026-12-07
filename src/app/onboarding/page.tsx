@@ -14,9 +14,7 @@ import {
   resolveOnboardingStep,
   type OnboardingStep,
 } from "@/lib/auth/onboarding";
-import {
-  fetchRemoteMemberProfile,
-} from "@/lib/auth/profile";
+import { fetchRemoteMemberProfile } from "@/lib/auth/profile";
 import { useAuth } from "@/lib/auth/use-auth";
 import {
   getSupabaseAuthClient,
@@ -31,8 +29,8 @@ const STEP_TITLE: Record<OnboardingStep, string> = {
 
 /**
  * Phase 5.2 — nickname → avatar → interest stub → map.
- * Does NOT set onboarding_completed_at (Phase 5.3).
- * Map nav / soft-complete only after DB row exists (not localStorage-only).
+ * Existing DB rows: 「닉네임·아바타 수정」 re-enters steps (UPDATE via save*).
+ * Map nav only after DB row exists. Never sets onboarding_completed_at (5.3).
  */
 export default function OnboardingPage() {
   const router = useRouter();
@@ -47,6 +45,7 @@ export default function OnboardingPage() {
     let cancelled = false;
     void (async () => {
       if (user && userId) {
+        // 5.3 full completion only — soft-complete members may still edit here.
         if (profile?.onboardingCompleted) {
           router.replace("/");
           return;
@@ -78,8 +77,9 @@ export default function OnboardingPage() {
   const eyebrow = useMemo(() => {
     const order: OnboardingStep[] = ["nickname", "avatar", "interests"];
     const idx = order.indexOf(step) + 1;
-    return `ONBOARDING ${idx}/3 · ${STEP_TITLE[step]}`;
-  }, [step]);
+    const editing = Boolean(profile?.persistedToDb);
+    return `${editing ? "PROFILE" : "ONBOARDING"} ${idx}/3 · ${STEP_TITLE[step]}`;
+  }, [step, profile?.persistedToDb]);
 
   async function finishToMap() {
     if (!userId) return;
@@ -92,7 +92,11 @@ export default function OnboardingPage() {
           "DB에 프로필이 없어요. 닉네임·아바타를 다시 저장해 주세요. (로컬 초안만으로는 지도로 가지 않아요)",
         );
         setStep(
-          !remote?.nickname ? "nickname" : !remote?.avatar ? "avatar" : "nickname",
+          !remote?.nickname
+            ? "nickname"
+            : !remote?.avatar
+              ? "avatar"
+              : "nickname",
         );
         return;
       }
@@ -117,7 +121,10 @@ export default function OnboardingPage() {
   }
 
   return (
-    <AuthShell title="프로필 만들기" eyebrow={eyebrow}>
+    <AuthShell
+      title={profile?.persistedToDb ? "프로필" : "프로필 만들기"}
+      eyebrow={eyebrow}
+    >
       {profile?.avatar && profile.persistedToDb ? (
         <div className="onboard-header-avatar" aria-hidden>
           <PixelAvatar config={profile.avatar} size="sm" />
@@ -155,17 +162,17 @@ export default function OnboardingPage() {
 
       {step === "interests" ? (
         <InterestStubStep
+          nickname={profile?.nickname}
+          onEditProfile={() => {
+            setFinishError(null);
+            setStep("nickname");
+          }}
           onBack={() => setStep("avatar")}
           onContinue={() => {
             if (!finishing) void finishToMap();
           }}
         />
       ) : null}
-
-      <p className="auth-shell__hint">
-        저장은 Supabase <code>profiles</code>에 남아야 해요. 진단:{" "}
-        <a href="/auth/debug">/auth/debug</a>
-      </p>
     </AuthShell>
   );
 }

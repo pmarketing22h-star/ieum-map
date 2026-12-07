@@ -471,10 +471,15 @@ export function createCatHeritageSprite(): ImageData {
 }
 
 export function createCatTowerSprite(): ImageData {
-  return catBadge(32, 48, (ctx) => {
-    px(ctx, "#9eb6c8", 12, 8, 8, 32);
-    px(ctx, "#e85a4a", 8, 6, 16, 6);
-    px(ctx, "#c0c8d0", 14, 2, 4, 6);
+  return catBadge(32, 52, (ctx) => {
+    px(ctx, "#5fbf4a", 4, 44, 24, 5);
+    px(ctx, "#cfc0a4", 10, 38, 12, 8);
+    px(ctx, "#8a949e", 13, 10, 6, 30);
+    px(ctx, "#c8d0d8", 14, 10, 3, 30);
+    px(ctx, "#e85a4a", 8, 6, 16, 8);
+    px(ctx, "#fff0e8", 12, 8, 8, 3);
+    px(ctx, "#d0d8e0", 14, 2, 4, 6);
+    px(ctx, "#ff5a45", 13, 0, 6, 3);
   });
 }
 
@@ -496,12 +501,23 @@ export function createCatMallSprite(): ImageData {
   });
 }
 
+/** Campus / university — clearer gate + clock tower silhouette. */
 export function createCatUniversitySprite(): ImageData {
-  return catBadge(36, 36, (ctx) => {
-    px(ctx, "#1e3a2f", 6, 14, 24, 14);
-    px(ctx, "#3f8a4a", 4, 8, 28, 8);
-    px(ctx, "#c9a227", 14, 4, 8, 6);
-    px(ctx, "#fff8ea", 16, 18, 4, 4);
+  return catBadge(40, 44, (ctx) => {
+    // Clock tower
+    px(ctx, "#e8dcc4", 16, 4, 8, 18);
+    px(ctx, "#c47a48", 14, 2, 12, 5);
+    px(ctx, "#fff8ea", 18, 8, 4, 4);
+    px(ctx, "#5a3420", 19, 9, 2, 2);
+    // Hall body
+    px(ctx, "#f3e6c8", 4, 20, 32, 16);
+    px(ctx, "#c47a48", 2, 16, 36, 6);
+    px(ctx, "#8f4a28", 4, 15, 32, 2);
+    // Door + windows
+    px(ctx, "#5a3420", 17, 26, 6, 10);
+    px(ctx, "#9ec8e8", 8, 24, 4, 4);
+    px(ctx, "#9ec8e8", 28, 24, 4, 4);
+    px(ctx, "#3f8a4a", 6, 36, 28, 3);
   });
 }
 

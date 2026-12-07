@@ -57,6 +57,159 @@ function addTreeLayer(
   });
 }
 
+/** Phase 3.2 — softens OFM roads/buildings/labels toward Stardew-cozy village. */
+function applyStardewCozyBasemapTweaks(map: MapLibreMapInstance) {
+  const setPaint = (id: string, prop: string, value: unknown) => {
+    if (!map.getLayer(id)) return;
+    try {
+      map.setPaintProperty(id, prop, value as never);
+    } catch {
+      // ignore missing paint props
+    }
+  };
+  const setLayout = (id: string, prop: string, value: unknown) => {
+    if (!map.getLayer(id)) return;
+    try {
+      map.setLayoutProperty(id, prop, value as never);
+    } catch {
+      // ignore
+    }
+  };
+
+  // Warm lime / sky-blue fallbacks (patterns cover most fills).
+  setPaint("background", "background-color", "#a8e878");
+  setPaint("water", "fill-color", "#5eb8f5");
+  setPaint("landuse_residential", "fill-color", "#a6e878");
+  setPaint("landuse_park", "fill-color", "#68c85a");
+  setPaint("landcover_wood", "fill-color", "#458f3e");
+  setPaint("ieum-water-shore", "line-color", "#2b7ec8");
+  setPaint("ieum-water-shore", "line-width", 1.4);
+  setPaint("waterway", "line-color", "#3aa0ef");
+
+  // Wider beige dirt roads; clearer majors; alleys earlier.
+  setPaint("highway_path", "line-color", "#e2d0a4");
+  setPaint("highway_path", "line-opacity", 0.75);
+  setPaint("highway_path", "line-width", [
+    "step",
+    ["zoom"],
+    1.2,
+    14,
+    2,
+    16,
+    2.8,
+  ]);
+  setLayout("highway_path", "visibility", "visible");
+  if (map.getLayer("highway_path")) {
+    try {
+      map.setLayerZoomRange("highway_path", 13, 24);
+    } catch {
+      // ignore
+    }
+  }
+  setPaint("highway_minor", "line-color", "#f0e2b8");
+  setPaint("highway_minor", "line-opacity", [
+    "interpolate",
+    ["linear"],
+    ["zoom"],
+    12,
+    0,
+    13,
+    0.45,
+    15,
+    0.8,
+    18,
+    0.92,
+  ]);
+  setPaint("highway_minor", "line-width", [
+    "step",
+    ["zoom"],
+    1.6,
+    14,
+    2.4,
+    16,
+    3.4,
+    18,
+    4.2,
+  ]);
+  if (map.getLayer("highway_minor")) {
+    try {
+      map.setLayerZoomRange("highway_minor", 13, 24);
+    } catch {
+      // ignore
+    }
+  }
+  setPaint("highway_major_inner", "line-color", "#f2e2b0");
+  setPaint("highway_major_subtle", "line-color", "#f2e2b0");
+  setPaint("highway_motorway_inner", "line-color", "#eed9a0");
+  setPaint("highway_major_casing", "line-color", "#a07040");
+  setPaint("highway_motorway_casing", "line-color", "#a07040");
+  // Soften mint motorway glow → warm dirt accent
+  setPaint("ieum-mint-motorway-glow", "line-color", "#d4b878");
+  setPaint("ieum-mint-motorway-glow", "line-opacity", 0.35);
+
+  // Cute wood/cream bridges (existing pier layers)
+  setPaint("road_area_pier", "fill-color", "#d4b890");
+  setPaint("road_pier", "line-color", "#c4a878");
+  setPaint("road_pier", "line-width", 3.2);
+
+  // Reduce generic building dominance
+  setPaint("building", "fill-opacity", [
+    "interpolate",
+    ["linear"],
+    ["zoom"],
+    12,
+    0.35,
+    14,
+    0.55,
+    16,
+    0.7,
+  ]);
+  setPaint("building_roof", "fill-opacity", [
+    "interpolate",
+    ["linear"],
+    ["zoom"],
+    12,
+    0.3,
+    14,
+    0.5,
+    16,
+    0.65,
+  ]);
+  setPaint("building", "fill-color", "#f3e6c8");
+  setPaint("building_roof", "fill-color", "#e8d4a8");
+
+  // Cut noisy road name clutter; keep place names cream/brown
+  setLayout("highway_name_other", "visibility", "none");
+  setLayout("highway_name_motorway", "visibility", "none");
+  for (const id of [
+    "place_other",
+    "place_suburb",
+    "place_village",
+    "place_town",
+    "place_city",
+    "place_city_large",
+  ]) {
+    setPaint(id, "text-color", "#5a3420");
+    setPaint(id, "text-halo-color", "#fff8ea");
+    setPaint(id, "text-halo-width", 1.8);
+  }
+  // Suburb/other labels only at neighborhood zoom
+  if (map.getLayer("place_other")) {
+    try {
+      map.setLayerZoomRange("place_other", 12, 24);
+    } catch {
+      // ignore
+    }
+  }
+  if (map.getLayer("place_suburb")) {
+    try {
+      map.setLayerZoomRange("place_suburb", 11, 24);
+    } catch {
+      // ignore
+    }
+  }
+}
+
 /** Apply cozy daytime patterns + tree sprites after style + images are ready. */
 function applyIeumPixelWorld(map: MapLibreMapInstance) {
   registerIeumPixelImages(map);
@@ -79,6 +232,8 @@ function applyIeumPixelWorld(map: MapLibreMapInstance) {
       // Keep solid fill-color fallback from style JSON.
     }
   }
+
+  applyStardewCozyBasemapTweaks(map);
 
   // Trees from real OMT features only (park/wood centroids + peaks) — no mass GeoJSON.
   if (!map.getLayer("ieum-trees-park") && map.getSource("openmaptiles")) {
@@ -114,33 +269,34 @@ function applyIeumPixelWorld(map: MapLibreMapInstance) {
         "icon-allow-overlap": false,
         "icon-ignore-placement": false,
         // Denser parks — still collision-aware so rooms stay clickable.
-        "icon-padding": 12,
+        // Mid padding — denser feel without crowding room clicks.
+        "icon-padding": 10,
         "icon-anchor": "bottom",
       },
-      paint: { "icon-opacity": 0.96 },
+      paint: { "icon-opacity": 0.97 },
     });
   }
   addTreeLayer(map, "ieum-trees-wood", "landcover", IEUM_PIXEL_IMAGE_IDS.treeConifer, {
     minzoom: 9,
     filter: ["==", ["get", "class"], "wood"],
-    iconPadding: 14,
+    iconPadding: 12,
     iconSize: [
       "interpolate",
       ["linear"],
       ["zoom"],
       9,
-      0.75,
+      0.8,
       13,
-      1.1,
+      1.15,
       15,
-      1.25,
+      1.3,
     ],
   });
   addTreeLayer(map, "ieum-trees-peak", "mountain_peak", IEUM_PIXEL_IMAGE_IDS.treeConifer, {
     minzoom: 8,
     maxzoom: 14,
-    iconPadding: 16,
-    iconSize: ["interpolate", ["linear"], ["zoom"], 8, 0.7, 12, 1],
+    iconPadding: 14,
+    iconSize: ["interpolate", ["linear"], ["zoom"], 8, 0.75, 12, 1.05],
   });
 
   // POI layers are best-effort — never let one bad expression nuke the basemap.
@@ -220,9 +376,9 @@ function applyIeumPoiLayers(map: MapLibreMapInstance) {
         "text-padding": 6,
       },
       paint: {
-        "text-color": "#1e3a2f",
+        "text-color": "#5a3420",
         "text-halo-color": "#fff8ea",
-        "text-halo-width": 1.6,
+        "text-halo-width": 1.8,
         "icon-opacity": 0.98,
       },
     });
@@ -276,9 +432,9 @@ function applyIeumPoiLayers(map: MapLibreMapInstance) {
         "text-padding": 8,
       },
       paint: {
-        "text-color": "#1e3a2f",
+        "text-color": "#5a3420",
         "text-halo-color": "#fff8ea",
-        "text-halo-width": 1.8,
+        "text-halo-width": 2,
         "icon-opacity": 1,
       },
     });
@@ -324,9 +480,9 @@ function applyIeumPoiLayers(map: MapLibreMapInstance) {
         "text-padding": 6,
       },
       paint: {
-        "text-color": "#1e3a2f",
+        "text-color": "#5a3420",
         "text-halo-color": "#fff8ea",
-        "text-halo-width": 1.4,
+        "text-halo-width": 1.6,
         "icon-opacity": 0.96,
       },
     });
@@ -373,9 +529,9 @@ function applyIeumPoiLayers(map: MapLibreMapInstance) {
         "text-padding": 6,
       },
       paint: {
-        "text-color": "#1e3a2f",
+        "text-color": "#5a3420",
         "text-halo-color": "#fff8ea",
-        "text-halo-width": 1.5,
+        "text-halo-width": 1.7,
         "icon-opacity": 0.98,
       },
     });
@@ -421,9 +577,9 @@ function applyIeumPoiLayers(map: MapLibreMapInstance) {
         "text-padding": 6,
       },
       paint: {
-        "text-color": "#1e3a2f",
+        "text-color": "#5a3420",
         "text-halo-color": "#fff8ea",
-        "text-halo-width": 1.5,
+        "text-halo-width": 1.7,
         "icon-opacity": 0.98,
       },
     });
@@ -464,7 +620,7 @@ function applyIeumPoiLayers(map: MapLibreMapInstance) {
       paint: {
         "text-color": "#1f6fb8",
         "text-halo-color": "#fff8ea",
-        "text-halo-width": 1.4,
+        "text-halo-width": 1.6,
         "icon-opacity": 0.95,
       },
     });

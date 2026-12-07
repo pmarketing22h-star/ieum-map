@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
+import { authLog } from "@/lib/auth/auth-log";
 import { startGoogleOAuth } from "@/lib/auth/google";
 import { resolvePostAuthPath } from "@/lib/auth/onboarding";
 import { useAuth } from "@/lib/auth/use-auth";
@@ -17,7 +18,9 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!ready || !user || !userId) return;
-    router.replace(resolvePostAuthPath(profile, userId));
+    const next = resolvePostAuthPath(profile, userId);
+    authLog("ui", "login_existing_session_redirect", { nextPath: next });
+    router.replace(next);
   }, [ready, user, userId, profile, router]);
 
   async function handleGoogle() {
@@ -25,8 +28,10 @@ export default function LoginPage() {
     clickLock.current = true;
     setError(null);
     setBusy(true);
+    authLog("oauth_start", "button_click");
     const { error: oauthError } = await startGoogleOAuth();
     if (oauthError) {
+      authLog("oauth_start", "button_error");
       setError(oauthError);
       setBusy(false);
       clickLock.current = false;

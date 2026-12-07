@@ -1,14 +1,13 @@
 /**
  * Idempotent Google OAuth callback completion (PKCE).
  *
- * Root cause (Phase 5.1.1): with detectSessionInUrl=true, GoTrueClient._initialize()
- * already exchanges the auth code and removes the PKCE verifier. The callback page
- * then called exchangeCodeForSession again → AuthPKCECodeVerifierMissingError /
- * used-code failure even though the session was saved. User saw "fail" on 1st try;
- * 2nd visit to /login found the persisted session and looked like success.
+ * Phase 5.1.2a — PKCE double-exchange (kept): detectSessionInUrl=false + one
+ * exchange per code; recover via getSession on used-code/verifier races.
  *
- * Fix: detectSessionInUrl=false + single in-flight exchange per code; on exchange
- * failure, recover via getSession() if a session was already persisted.
+ * Phase 5.1.2b — post-success stall: callback effect used `started` ref +
+ * `cancelled` skip around `router.replace`, while `[router]` can change. That
+ * cancelled the only success path after a good exchange (no error toast;
+ * stuck on “확인 중”). 2nd /login visit found persisted session.
  */
 
 import type { Session, User } from "@supabase/supabase-js";
@@ -16,6 +15,7 @@ import {
   getSupabaseAuthClient,
   hasSupabaseAuthEnv,
 } from "@/lib/supabase/auth-client";
+import { authLog } from "./auth-log";
 import { mapAuthErrorMessage } from "./errors";
 import { resolvePostAuthPath } from "./onboarding";
 import {
@@ -41,6 +41,9 @@ type Outcome = OAuthCallbackResult | OAuthCallbackFailure;
 
 /** One exchange in flight per auth code (Strict Mode / remount safe). */
 const inflightByCode = new Map<string, Promise<Outcome>>();
+
+/** Ensure we only hard-navigate once after a successful callback. */
+let postAuthNavigateStarted = false;
 
 /** Exported for smoke tests — used when a second exchange races a successful one. */
 export function isRecoverableExchangeError(error: unknown): boolean {
@@ -77,18 +80,22 @@ function stripOAuthParamsFromUrl(): void {
   url.searchParams.delete("state");
   url.searchParams.delete("error");
   url.searchParams.delete("error_description");
-  // Keep path; drop hash tokens if any.
   const clean = `${url.pathname}${url.search}${url.hash && !url.hash.includes("access_token") ? url.hash : ""}`;
   window.history.replaceState(window.history.state, "", clean || url.pathname);
 }
 
 async function loadProfileSoft(user: User): Promise<MemberProfileStub | null> {
-  // Missing profiles table must never fail OAuth.
   try {
     const stub = await ensureMemberProfileStub(user);
+    authLog("oauth_callback", "profile_stub", {
+      ok: stub.ok,
+      reason: stub.reason ?? null,
+      hasProfile: Boolean(stub.profile),
+    });
     if (stub.profile) return stub.profile;
     return await fetchMemberProfile(user.id);
   } catch {
+    authLog("oauth_callback", "profile_stub_threw_soft");
     return null;
   }
 }
@@ -96,7 +103,17 @@ async function loadProfileSoft(user: User): Promise<MemberProfileStub | null> {
 async function sessionFromClient(): Promise<Session | null> {
   const sb = getSupabaseAuthClient();
   const { data, error } = await sb.auth.getSession();
-  if (error) return null;
+  if (error) {
+    authLog("session", "getSession_error", {
+      name: error.name,
+      hasMessage: Boolean(error.message),
+    });
+    return null;
+  }
+  authLog("session", "getSession", {
+    hasSession: Boolean(data.session),
+    hasUser: Boolean(data.session?.user?.id),
+  });
   return data.session;
 }
 
@@ -107,23 +124,36 @@ async function finishWithSession(session: Session): Promise<Outcome> {
   }
   const profile = await loadProfileSoft(user);
   stripOAuthParamsFromUrl();
+  const nextPath = resolvePostAuthPath(profile, user.id);
+  authLog("oauth_callback", "session_ready", {
+    nextPath,
+    onboardingDone: Boolean(profile?.onboardingCompleted),
+  });
   return {
     ok: true,
     session,
     user,
     profile,
-    nextPath: resolvePostAuthPath(profile, user.id),
+    nextPath,
   };
 }
 
 async function exchangeOnce(code: string): Promise<Outcome> {
   const sb = getSupabaseAuthClient();
+  authLog("oauth_callback", "exchange_start", { hasAuthCodeParam: true });
   const { data, error } = await sb.auth.exchangeCodeForSession(code);
   if (!error && data.session) {
+    authLog("oauth_callback", "exchange_ok");
     return finishWithSession(data.session);
   }
 
-  // Idempotent recovery: init/other mount may have already persisted session.
+  if (error) {
+    authLog("oauth_callback", "exchange_error", {
+      recoverable: isRecoverableExchangeError(error),
+      name: error.name,
+    });
+  }
+
   if (error && isRecoverableExchangeError(error)) {
     const existing = await sessionFromClient();
     if (existing) return finishWithSession(existing);
@@ -145,7 +175,6 @@ async function exchangeOnce(code: string): Promise<Outcome> {
 
 /**
  * Complete OAuth return. Safe to call from React Strict Mode double effects.
- * Redirect only after this returns ok:true (session persisted).
  */
 export async function completeOAuthCallback(
   href = typeof window !== "undefined" ? window.location.href : "",
@@ -173,15 +202,15 @@ export async function completeOAuthCallback(
   const code = url.searchParams.get("code");
   if (code) {
     const existing = inflightByCode.get(code);
-    if (existing) return existing;
-    // Keep the promise for this code for the page lifetime so Strict Mode
-    // remounts / double effects share one exchange (never re-consume PKCE).
+    if (existing) {
+      authLog("oauth_callback", "exchange_reuse_inflight");
+      return existing;
+    }
     const promise = exchangeOnce(code);
     inflightByCode.set(code, promise);
     return promise;
   }
 
-  // No code — maybe already signed in (refresh on /auth/callback).
   const session = await sessionFromClient();
   if (session) return finishWithSession(session);
 
@@ -204,7 +233,27 @@ export async function completeOAuthCallback(
   };
 }
 
-/** Test helper — clears in-flight map. */
+/**
+ * Hard navigate after session is confirmed.
+ * Uses location.replace (not client router) so a changing `router` identity /
+ * cancelled effect cannot drop the only success navigation after Google return.
+ */
+export function navigateAfterOAuthSuccess(nextPath: string): boolean {
+  if (typeof window === "undefined") return false;
+  if (postAuthNavigateStarted) {
+    authLog("navigate", "skip_duplicate", { nextPath });
+    return false;
+  }
+  postAuthNavigateStarted = true;
+  const target =
+    nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/";
+  authLog("navigate", "location_replace", { nextPath: target });
+  window.location.replace(target);
+  return true;
+}
+
+/** Test helper — clears in-flight map / navigate latch. */
 export function __resetOAuthCallbackInflightForTests(): void {
   inflightByCode.clear();
+  postAuthNavigateStarted = false;
 }

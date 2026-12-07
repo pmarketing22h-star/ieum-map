@@ -1,42 +1,45 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
-import { completeOAuthCallback } from "@/lib/auth/oauth-callback";
+import { authLog } from "@/lib/auth/auth-log";
+import {
+  completeOAuthCallback,
+  navigateAfterOAuthSuccess,
+} from "@/lib/auth/oauth-callback";
 
 /**
  * Google OAuth redirect target.
- * Exchanges PKCE code once (idempotent), then redirects only after session is ready.
+ * Exchange once → hard navigate only after session ready.
+ * Do not gate success navigation on effect `cancelled` / `router` identity.
  */
 export default function AuthCallbackPage() {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("Google 로그인을 처리하고 있어요…");
-  const started = useRef(false);
 
   useEffect(() => {
-    // Guard against overlapping starts; completeOAuthCallback also dedupes by code.
-    if (started.current) return;
-    started.current = true;
-
-    let cancelled = false;
+    let alive = true;
     void (async () => {
+      authLog("oauth_callback", "effect_start", {
+        path: window.location.pathname,
+        hasQuery: window.location.search.length > 1,
+      });
       const result = await completeOAuthCallback(window.location.href);
-      if (cancelled) return;
       if (!result.ok) {
-        setError(result.error);
+        authLog("oauth_callback", "effect_fail");
+        if (alive) setError(result.error);
         return;
       }
-      setStatus("로그인 완료! 이동 중…");
-      router.replace(result.nextPath);
+      // Success path must not depend on `alive` — Strict Mode / router churn
+      // previously cancelled the only redirect after a good exchange.
+      if (alive) setStatus("로그인 완료! 이동 중…");
+      navigateAfterOAuthSuccess(result.nextPath);
     })();
-
     return () => {
-      cancelled = true;
+      alive = false;
     };
-  }, [router]);
+  }, []);
 
   if (error) {
     return (

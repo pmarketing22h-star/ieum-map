@@ -20,6 +20,7 @@ import {
 } from "@react-leaflet/core";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { IEUM_LEAFLET_BASEMAP } from "@/lib/map/basemap";
 import type { MapFocusRequest, MapPick } from "@/lib/map/types";
 import { readMapViewSession, type MapView } from "@/lib/map/view-session";
 import type { Room } from "@/lib/rooms/types";
@@ -233,6 +234,32 @@ function PickModeCursor({ enabled }: { enabled: boolean }) {
   return null;
 }
 
+/** Screen-space marker tiers — lat/lng unchanged; labels hide when far. */
+function ZoomTier() {
+  const map = useMap();
+  useEffect(() => {
+    const container = map.getContainer();
+    const tiers = ["ieum-map--z-far", "ieum-map--z-mid", "ieum-map--z-near"] as const;
+
+    const apply = () => {
+      const z = map.getZoom();
+      const next =
+        z <= 10 ? "ieum-map--z-far" : z <= 12 ? "ieum-map--z-mid" : "ieum-map--z-near";
+      for (const tier of tiers) {
+        container.classList.toggle(tier, tier === next);
+      }
+    };
+
+    apply();
+    map.on("zoomend", apply);
+    return () => {
+      map.off("zoomend", apply);
+      for (const tier of tiers) container.classList.remove(tier);
+    };
+  }, [map]);
+  return null;
+}
+
 export function LeafletMap({
   rooms,
   selectedId,
@@ -260,11 +287,14 @@ export function LeafletMap({
       scrollWheelZoom
     >
       <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        attribution={IEUM_LEAFLET_BASEMAP.attribution}
+        url={IEUM_LEAFLET_BASEMAP.url}
+        subdomains={IEUM_LEAFLET_BASEMAP.subdomains}
+        maxZoom={IEUM_LEAFLET_BASEMAP.maxZoom}
       />
       <ZoomControl position="bottomright" />
       <InvalidateSize />
+      <ZoomTier />
       <ViewReporter onViewChange={onViewChange} />
       <PickModeCursor enabled={pickMode} />
       <MapClickHandler enabled={pickMode} onPick={onPick} />

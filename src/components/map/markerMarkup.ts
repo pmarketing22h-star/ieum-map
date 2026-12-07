@@ -13,7 +13,11 @@ export function buildRoomMarkerInnerHtml(
 ): string {
   const badge =
     typeof options?.occupantBadge === "number" && options.occupantBadge >= 1
-      ? `<span class="ieum-marker__badge" aria-label="${options.occupantBadge}명 접속 중">${options.occupantBadge > 99 ? "99+" : options.occupantBadge}</span>`
+      ? (() => {
+          const n = options.occupantBadge;
+          const label = n > 99 ? "99+명" : `${n}명`;
+          return `<span class="ieum-marker__badge" aria-label="${n}명 접속 중">${label}</span>`;
+        })()
       : "";
   return `
       <div class="ieum-marker__building">

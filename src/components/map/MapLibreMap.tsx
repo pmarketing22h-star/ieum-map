@@ -100,26 +100,47 @@ function applyIeumPixelWorld(map: MapLibreMapInstance) {
           IEUM_PIXEL_IMAGE_IDS.treeFlower,
           IEUM_PIXEL_IMAGE_IDS.treeDeciduous,
         ],
-        "icon-size": ["step", ["zoom"], 0.7, 12, 0.9, 14, 1.05, 16, 1.15],
+        "icon-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          10,
+          0.85,
+          13,
+          1.15,
+          16,
+          1.35,
+        ],
         "icon-allow-overlap": false,
         "icon-ignore-placement": false,
-        "icon-padding": 28,
+        // Denser parks — still collision-aware so rooms stay clickable.
+        "icon-padding": 12,
         "icon-anchor": "bottom",
       },
-      paint: { "icon-opacity": 0.95 },
+      paint: { "icon-opacity": 0.96 },
     });
   }
   addTreeLayer(map, "ieum-trees-wood", "landcover", IEUM_PIXEL_IMAGE_IDS.treeConifer, {
     minzoom: 9,
     filter: ["==", ["get", "class"], "wood"],
-    iconPadding: 32,
-    iconSize: ["step", ["zoom"], 0.65, 11, 0.85, 13, 1, 15, 1.1],
+    iconPadding: 14,
+    iconSize: [
+      "interpolate",
+      ["linear"],
+      ["zoom"],
+      9,
+      0.75,
+      13,
+      1.1,
+      15,
+      1.25,
+    ],
   });
   addTreeLayer(map, "ieum-trees-peak", "mountain_peak", IEUM_PIXEL_IMAGE_IDS.treeConifer, {
     minzoom: 8,
     maxzoom: 14,
-    iconPadding: 28,
-    iconSize: ["step", ["zoom"], 0.6, 10, 0.8, 12, 0.95],
+    iconPadding: 16,
+    iconSize: ["interpolate", ["linear"], ["zoom"], 8, 0.7, 12, 1],
   });
 
   applyIeumPoiLayers(map);
@@ -160,30 +181,41 @@ function applyIeumPoiLayers(map: MapLibreMapInstance) {
       minzoom: 8,
       layout: {
         "icon-image": ["get", "sprite"],
-        "icon-size": ["step", ["zoom"], 0.85, 10, 1, 12, 1.15],
+        // ~72×56 × 1.2 ≈ 86px @ z13
+        "icon-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          8,
+          0.9,
+          12,
+          1.15,
+          15,
+          1.3,
+        ],
         "icon-anchor": "bottom",
         "icon-allow-overlap": false,
         "icon-ignore-placement": false,
-        "icon-padding": 20,
+        "icon-padding": 16,
         "symbol-sort-key": ["-", 0, ["coalesce", ["get", "priority"], 0]],
         "text-field": labelField,
         "text-font": ["Noto Sans Bold"],
-        "text-size": ["step", ["zoom"], 10, 11, 11, 13, 12],
-        "text-offset": [0, 0.9],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 8, 11, 13, 13],
+        "text-offset": [0, 0.95],
         "text-anchor": "top",
         "text-optional": true,
-        "text-padding": 8,
+        "text-padding": 6,
       },
       paint: {
         "text-color": "#1e3a2f",
         "text-halo-color": "#fff8ea",
-        "text-halo-width": 1.4,
-        "icon-opacity": 0.96,
+        "text-halo-width": 1.6,
+        "icon-opacity": 0.98,
       },
     });
   }
 
-  // Landmarks — unique sprites, larger than generic buildings
+  // Landmarks — dominate rooms (~100–150px @ z13–14); HTML rooms stay clickable.
   if (!map.getLayer("ieum-poi-landmarks")) {
     map.addLayer({
       id: "ieum-poi-landmarks",
@@ -193,36 +225,49 @@ function applyIeumPoiLayers(map: MapLibreMapInstance) {
       minzoom: 11,
       layout: {
         "icon-image": ["get", "sprite"],
-        "icon-size": ["step", ["zoom"], 0.9, 12, 1.15, 14, 1.35, 16, 1.5],
+        // Native ~64–112px × size → ~100–150px height/width at ref zoom.
+        "icon-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          11,
+          1.0,
+          13,
+          1.3,
+          15,
+          1.5,
+        ],
         "icon-anchor": "bottom",
         "icon-allow-overlap": false,
         "icon-ignore-placement": false,
-        "icon-padding": 18,
+        "icon-padding": 14,
         "symbol-sort-key": ["-", 0, ["coalesce", ["get", "priority"], 0]],
-        "text-field": [
-          "step",
-          ["zoom"],
-          "",
-          12,
-          labelField,
-        ],
+        "text-field": ["step", ["zoom"], "", 12, labelField],
         "text-font": ["Noto Sans Bold"],
-        "text-size": ["step", ["zoom"], 11, 13, 12, 15, 13],
-        "text-offset": [0, 0.85],
+        "text-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          12,
+          12,
+          15,
+          14,
+        ],
+        "text-offset": [0, 0.9],
         "text-anchor": "top",
         "text-optional": true,
-        "text-padding": 10,
+        "text-padding": 8,
       },
       paint: {
         "text-color": "#1e3a2f",
         "text-halo-color": "#fff8ea",
-        "text-halo-width": 1.5,
+        "text-halo-width": 1.8,
         "icon-opacity": 1,
       },
     });
   }
 
-  // Major rail stations
+  // Major rail stations — ~80–100px @ z13
   if (!map.getLayer("ieum-poi-stations")) {
     map.addLayer({
       id: "ieum-poi-stations",
@@ -232,36 +277,48 @@ function applyIeumPoiLayers(map: MapLibreMapInstance) {
       minzoom: 10,
       layout: {
         "icon-image": ["get", "sprite"],
-        "icon-size": ["step", ["zoom"], 0.8, 12, 1, 14, 1.2],
+        "icon-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          10,
+          1.05,
+          13,
+          1.4,
+          15,
+          1.55,
+        ],
         "icon-anchor": "bottom",
         "icon-allow-overlap": false,
         "icon-ignore-placement": false,
-        "icon-padding": 22,
+        "icon-padding": 16,
         "symbol-sort-key": ["-", 0, ["coalesce", ["get", "priority"], 0]],
-        "text-field": [
-          "step",
-          ["zoom"],
-          "",
-          11,
-          labelField,
-        ],
+        "text-field": ["step", ["zoom"], "", 11, labelField],
         "text-font": ["Noto Sans Bold"],
-        "text-size": 11,
-        "text-offset": [0, 0.85],
+        "text-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          11,
+          11,
+          14,
+          13,
+        ],
+        "text-offset": [0, 0.9],
         "text-anchor": "top",
         "text-optional": true,
-        "text-padding": 8,
+        "text-padding": 6,
       },
       paint: {
         "text-color": "#1e3a2f",
         "text-halo-color": "#fff8ea",
-        "text-halo-width": 1.3,
-        "icon-opacity": 0.96,
+        "text-halo-width": 1.5,
+        "icon-opacity": 0.98,
       },
     });
   }
 
-  // Metro entrances — denser at high zoom; pad so chat rooms keep space
+  // Metro — smaller M badges; padding protects room click targets
   if (!map.getLayer("ieum-poi-metro")) {
     map.addLayer({
       id: "ieum-poi-metro",
@@ -271,31 +328,33 @@ function applyIeumPoiLayers(map: MapLibreMapInstance) {
       minzoom: 13,
       layout: {
         "icon-image": ["get", "sprite"],
-        "icon-size": ["step", ["zoom"], 0.85, 14, 1, 16, 1.1],
+        "icon-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          13,
+          1.0,
+          16,
+          1.2,
+        ],
         "icon-anchor": "center",
         "icon-allow-overlap": false,
         "icon-ignore-placement": false,
-        "icon-padding": 26,
+        "icon-padding": 28,
         "symbol-sort-key": ["-", 0, ["coalesce", ["get", "priority"], 0]],
-        "text-field": [
-          "step",
-          ["zoom"],
-          "",
-          14,
-          labelField,
-        ],
+        "text-field": ["step", ["zoom"], "", 14, labelField],
         "text-font": ["Noto Sans Regular"],
-        "text-size": 10,
-        "text-offset": [0, 1.15],
+        "text-size": 11,
+        "text-offset": [0, 1.2],
         "text-anchor": "top",
         "text-optional": true,
-        "text-padding": 6,
+        "text-padding": 8,
       },
       paint: {
         "text-color": "#1f6fb8",
         "text-halo-color": "#fff8ea",
-        "text-halo-width": 1.2,
-        "icon-opacity": 0.94,
+        "text-halo-width": 1.4,
+        "icon-opacity": 0.95,
       },
     });
   }

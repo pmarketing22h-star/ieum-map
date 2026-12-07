@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { startGoogleOAuth } from "@/lib/auth/google";
 import { resolvePostAuthPath } from "@/lib/auth/onboarding";
@@ -13,6 +13,7 @@ export default function LoginPage() {
   const { ready, user, userId, profile } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const clickLock = useRef(false);
 
   useEffect(() => {
     if (!ready || !user || !userId) return;
@@ -20,14 +21,18 @@ export default function LoginPage() {
   }, [ready, user, userId, profile, router]);
 
   async function handleGoogle() {
+    if (clickLock.current || busy) return;
+    clickLock.current = true;
     setError(null);
     setBusy(true);
     const { error: oauthError } = await startGoogleOAuth();
     if (oauthError) {
       setError(oauthError);
       setBusy(false);
+      clickLock.current = false;
+      return;
     }
-    // On success browser redirects to Google → callback.
+    // Navigating away — keep busy/disabled; no unlock.
   }
 
   return (
@@ -53,7 +58,8 @@ export default function LoginPage() {
       <button
         type="button"
         className="auth-google-btn"
-        disabled={busy}
+        disabled={busy || !ready}
+        aria-busy={busy}
         onClick={() => {
           void handleGoogle();
         }}
@@ -61,8 +67,15 @@ export default function LoginPage() {
         <span className="auth-google-btn__mark" aria-hidden>
           G
         </span>
-        {busy ? "Google로 이동 중…" : "Google로 계속하기"}
+        {busy ? "Google로 이동 중…" : !ready ? "준비 중…" : "Google로 계속하기"}
       </button>
+      {busy ? (
+        <div className="auth-loading" aria-hidden>
+          <span className="auth-loading__dot" />
+          <span className="auth-loading__dot" />
+          <span className="auth-loading__dot" />
+        </div>
+      ) : null}
       <p className="auth-shell__hint">
         Preview에서 Google provider·리다이렉트 URL을 설정하기 전에는 로그인이
         실패할 수 있어요.

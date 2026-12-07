@@ -14,6 +14,10 @@ export function hasSupabaseAuthEnv(): boolean {
  * Member Auth client (Google OAuth via Supabase). Separate from guest anon.
  * Identity = auth.uid() / session.user — never nickname/localStorage/email.
  * Google Client Secret stays in Supabase Dashboard only — never in this client.
+ *
+ * detectSessionInUrl MUST stay false: PKCE exchange is owned by
+ * `completeOAuthCallback` so init cannot consume the verifier before the
+ * callback runs (Phase 5.1.2 first-login race).
  */
 export function getSupabaseAuthClient(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
@@ -28,7 +32,7 @@ export function getSupabaseAuthClient(): SupabaseClient {
     auth: {
       persistSession: true,
       autoRefreshToken: true,
-      detectSessionInUrl: true,
+      detectSessionInUrl: false,
       flowType: "pkce",
       storageKey: IEUM_AUTH_STORAGE_KEY,
     },

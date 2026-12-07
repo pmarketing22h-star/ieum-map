@@ -82,8 +82,9 @@ export default function LoginPage() {
         </div>
       ) : null}
       <p className="auth-shell__hint">
-        Preview에서 Google provider·리다이렉트 URL을 설정하기 전에는 로그인이
-        실패할 수 있어요.
+        Preview가 Vercel 로그인을 먼저 물으면, Google 로그인 전에 Vercel SSO를
+        완료하세요 (임시 진단 절차). 설정/리다이렉트가 안 되어 있으면 Google
+        로그인이 실패할 수 있어요. 진단: /auth/debug
       </p>
     </AuthShell>
   );

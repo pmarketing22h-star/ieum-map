@@ -7,7 +7,9 @@ import { authLog } from "@/lib/auth/auth-log";
 import {
   completeOAuthCallback,
   navigateAfterOAuthSuccess,
+  recordAuthCallbackFailure,
 } from "@/lib/auth/oauth-callback";
+import { writeAuthLastAttempt } from "@/lib/auth/last-attempt";
 
 /**
  * Google OAuth redirect target.
@@ -28,9 +30,28 @@ export default function AuthCallbackPage() {
       const result = await completeOAuthCallback(window.location.href);
       if (!result.ok) {
         authLog("oauth_callback", "effect_fail");
+        recordAuthCallbackFailure(true);
         if (alive) setError(result.error);
         return;
       }
+      writeAuthLastAttempt({
+        t: Date.now(),
+        ok: true,
+        errorPresent: false,
+        nextPath: result.nextPath,
+        hasSession: Boolean(result.session),
+        hasUser: Boolean(result.user?.id),
+        profilePresent: Boolean(result.profile),
+        onboardingCompleted: result.profile
+          ? Boolean(result.profile.onboardingCompleted)
+          : null,
+        navigated: false,
+        pathAtCapture: window.location.pathname,
+        hasAuthCodeParam: new URL(window.location.href).searchParams.has(
+          "code",
+        ),
+        hasOAuthErrorParam: false,
+      });
       // Success path must not depend on `alive` — Strict Mode / router churn
       // previously cancelled the only redirect after a good exchange.
       if (alive) setStatus("로그인 완료! 이동 중…");

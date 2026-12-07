@@ -11,6 +11,10 @@ import {
   readAuthDebugRing,
   type AuthDebugStep,
 } from "@/lib/auth/auth-debug";
+import {
+  readAuthLastAttempt,
+  type AuthLastAttempt,
+} from "@/lib/auth/last-attempt";
 import { useAuth } from "@/lib/auth/use-auth";
 import {
   getSupabaseAuthClient,
@@ -34,6 +38,7 @@ export default function AuthDebugPage() {
   const allowed = isAuthDebugEnabled();
   const auth = useAuth();
   const [steps, setSteps] = useState<AuthDebugStep[]>([]);
+  const [lastAttempt, setLastAttempt] = useState<AuthLastAttempt | null>(null);
   const [storage, setStorage] = useState(() => inspectAuthStorageFlags());
   const [urlFlags, setUrlFlags] = useState(() => currentUrlFlags());
   const [build, setBuild] = useState<BuildInfo | null>(null);
@@ -44,6 +49,7 @@ export default function AuthDebugPage() {
 
   const refresh = useCallback(() => {
     setSteps(readAuthDebugRing());
+    setLastAttempt(readAuthLastAttempt());
     setStorage(inspectAuthStorageFlags());
     setUrlFlags(currentUrlFlags());
     if (hasSupabaseAuthEnv()) {
@@ -130,6 +136,15 @@ export default function AuthDebugPage() {
       <section className="auth-debug-block">
         <h2>Storage presence</h2>
         <pre className="auth-debug-pre">{JSON.stringify(storage, null, 2)}</pre>
+      </section>
+
+      <section className="auth-debug-block">
+        <h2>Last Google attempt</h2>
+        <pre className="auth-debug-pre">
+          {lastAttempt
+            ? JSON.stringify(lastAttempt, null, 2)
+            : "(none — complete one Google login, then reopen /auth/debug)"}
+        </pre>
       </section>
 
       <section className="auth-debug-block">

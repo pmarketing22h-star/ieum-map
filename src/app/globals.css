@@ -488,8 +488,9 @@ button {
   background:
     linear-gradient(180deg, #b86a3c 0 38%, #fff1d4 38% 100%);
   box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--ieum-mint) 55%, white),
-    0 0 8px color-mix(in srgb, var(--ieum-mint) 50%, transparent);
+    0 0 0 1px #9af8d8,
+    0 0 10px rgba(31, 191, 154, 0.85),
+    0 0 18px rgba(120, 255, 210, 0.55);
   position: relative;
 }
 
@@ -500,9 +501,11 @@ button {
   left: 3px;
   width: 5px;
   height: 5px;
-  background: color-mix(in srgb, var(--ieum-mint) 70%, #f6ff9a);
+  background: #c8ffe0;
   border: 1px solid #5a3420;
-  box-shadow: 0 0 4px color-mix(in srgb, var(--ieum-mint) 60%, transparent);
+  box-shadow:
+    0 0 5px #7dffc8,
+    0 0 10px rgba(31, 191, 154, 0.7);
 }
 
 .map-legend__swatch--park {
@@ -808,61 +811,115 @@ button {
 }
 
 /*
- * Phase 3 mint active glow — real presence ≥ 1 only (never mock occupantCount).
- * Selected (.is-selected) and active (.is-active) are independent.
+ * Phase 3.1 mint active glow (visual polish) — real presence ≥ 1 only.
+ * Selected (.is-selected) = soft rim; active (.is-active) = lit window + bloom.
+ * Outer glow ~1.5–2× Phase 3 for contrast on bright green basemap.
  */
 .ieum-marker.is-active .ieum-marker__window {
+  background: #d4ffe8;
+  border-color: #1a7a58;
   box-shadow:
-    inset 1px 1px 0 rgba(255, 255, 255, 0.45),
-    0 0 0 1px color-mix(in srgb, var(--ieum-mint) 70%, white),
-    0 0 8px color-mix(in srgb, var(--ieum-mint) 55%, transparent);
-  background: color-mix(in srgb, var(--ieum-mint) 55%, #f6ff9a);
-  animation: ieum-active-window-pulse 2.5s ease-in-out infinite;
+    inset 1px 1px 0 rgba(255, 255, 255, 0.75),
+    0 0 0 1.5px #9af8d8,
+    0 0 10px #5dffc0,
+    0 0 18px rgba(31, 191, 154, 0.85);
+  animation: ieum-active-window-pulse 3s ease-in-out infinite;
 }
 
 .ieum-marker.is-active .ieum-marker__building {
-  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--ieum-mint) 48%, transparent));
+  filter:
+    drop-shadow(0 0 6px rgba(120, 255, 210, 0.95))
+    drop-shadow(0 0 14px rgba(31, 191, 154, 0.75))
+    drop-shadow(0 0 22px rgba(31, 191, 154, 0.45));
+  animation: ieum-active-building-pulse 3s ease-in-out infinite;
+}
+
+.ieum-marker.is-active .ieum-marker__house {
+  /* Soft ambient bloom halo behind the pixel house */
+  box-shadow:
+    0 0 12px 4px rgba(120, 255, 210, 0.55),
+    0 0 28px 10px rgba(31, 191, 154, 0.35);
+  border-radius: 2px;
 }
 
 .ieum-marker__badge {
   position: absolute;
-  top: -6px;
-  right: -4px;
+  top: -8px;
+  right: -8px;
   z-index: 4;
-  min-width: 1.05rem;
-  height: 1.05rem;
-  padding: 0 0.2rem;
+  min-width: 1.4rem;
+  height: 1.35rem;
+  padding: 0 0.32rem;
   display: grid;
   place-items: center;
   font-family: var(--font-pixel), monospace;
-  font-size: 8px;
+  font-size: 10px;
+  letter-spacing: 0.02em;
   line-height: 1;
-  color: #16352c;
-  background: color-mix(in srgb, var(--ieum-mint) 72%, white);
-  border: 1.5px solid var(--house-trim);
-  box-shadow: 1px 1px 0 rgba(30, 58, 47, 0.2);
+  color: #b8ffe8;
+  background: #163d2a;
+  border: 1.5px solid #0f2a1c;
+  box-shadow:
+    1px 1px 0 rgba(15, 42, 28, 0.45),
+    0 0 6px rgba(31, 191, 154, 0.35);
   pointer-events: none;
+  white-space: nowrap;
 }
 
 @keyframes ieum-active-window-pulse {
   0%,
   100% {
+    background: #c8ffe0;
     box-shadow:
-      inset 1px 1px 0 rgba(255, 255, 255, 0.45),
-      0 0 0 1px color-mix(in srgb, var(--ieum-mint) 70%, white),
-      0 0 6px color-mix(in srgb, var(--ieum-mint) 40%, transparent);
+      inset 1px 1px 0 rgba(255, 255, 255, 0.7),
+      0 0 0 1.5px #8ef0d0,
+      0 0 8px #4af0b8,
+      0 0 14px rgba(31, 191, 154, 0.65);
   }
   50% {
+    background: #e8fff4;
     box-shadow:
-      inset 1px 1px 0 rgba(255, 255, 255, 0.55),
-      0 0 0 1px color-mix(in srgb, var(--ieum-mint) 85%, white),
-      0 0 12px color-mix(in srgb, var(--ieum-mint) 65%, transparent);
+      inset 1px 1px 0 rgba(255, 255, 255, 0.9),
+      0 0 0 2px #b8ffe8,
+      0 0 14px #7dffc8,
+      0 0 26px rgba(31, 191, 154, 0.95);
+  }
+}
+
+@keyframes ieum-active-building-pulse {
+  0%,
+  100% {
+    filter:
+      drop-shadow(0 0 5px rgba(120, 255, 210, 0.85))
+      drop-shadow(0 0 12px rgba(31, 191, 154, 0.65))
+      drop-shadow(0 0 18px rgba(31, 191, 154, 0.35));
+  }
+  50% {
+    filter:
+      drop-shadow(0 0 8px rgba(160, 255, 220, 1))
+      drop-shadow(0 0 18px rgba(31, 191, 154, 0.9))
+      drop-shadow(0 0 28px rgba(31, 191, 154, 0.55));
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ieum-marker.is-active .ieum-marker__window {
     animation: none;
+    /* Stay lit and high-contrast without motion */
+    background: #d4ffe8;
+    box-shadow:
+      inset 1px 1px 0 rgba(255, 255, 255, 0.8),
+      0 0 0 2px #9af8d8,
+      0 0 12px #5dffc0,
+      0 0 20px rgba(31, 191, 154, 0.9);
+  }
+
+  .ieum-marker.is-active .ieum-marker__building {
+    animation: none;
+    filter:
+      drop-shadow(0 0 7px rgba(120, 255, 210, 1))
+      drop-shadow(0 0 16px rgba(31, 191, 154, 0.8))
+      drop-shadow(0 0 24px rgba(31, 191, 154, 0.5));
   }
 }
 

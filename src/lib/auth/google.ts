@@ -8,7 +8,6 @@ import {
   getSupabaseAuthClient,
   hasSupabaseAuthEnv,
 } from "@/lib/supabase/auth-client";
-import { authLog } from "./auth-log";
 import { mapAuthErrorMessage } from "./errors";
 
 let oauthStartInflight: Promise<{ error: string | null }> | null = null;
@@ -41,28 +40,19 @@ export async function startGoogleOAuth(): Promise<{ error: string | null }> {
           },
         },
       });
-      if (error) {
-        authLog("oauth_start", "signIn_error", { name: error.name });
-        return { error: mapAuthErrorMessage(error) };
-      }
+      if (error) return { error: mapAuthErrorMessage(error) };
       if (!data.url) {
-        authLog("oauth_start", "missing_url");
         return {
-          error: "Google 로그인 URL을 만들지 못했어요. provider 설정을 확인해 주세요.",
+          error:
+            "Google 로그인 URL을 만들지 못했어요. provider 설정을 확인해 주세요.",
         };
       }
-      authLog("oauth_start", "assign_provider", {
-        redirectTo,
-        hasUrl: true,
-      });
       // Full navigation — keeps PKCE verifier in localStorage for the return hop.
       window.location.assign(data.url);
       return { error: null };
     } catch (err) {
       return { error: mapAuthErrorMessage(err) };
     } finally {
-      // Release after a tick so a double-click in the same event loop shares this promise;
-      // if redirect did not happen (error), button can be used again.
       queueMicrotask(() => {
         oauthStartInflight = null;
       });

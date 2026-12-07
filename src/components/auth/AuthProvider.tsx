@@ -10,7 +10,6 @@ import {
   type ReactNode,
 } from "react";
 import type { AuthChangeEvent, Session, User } from "@supabase/supabase-js";
-import { authLog } from "@/lib/auth/auth-log";
 import { mapAuthErrorMessage } from "@/lib/auth/errors";
 import {
   ensureMemberProfileStub,
@@ -89,14 +88,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     if (!hasSupabaseAuthEnv()) {
       setState({ ...initial, ready: true, configured: false });
-      authLog("session", "refresh_unconfigured");
       return;
     }
     try {
       const sb = getSupabaseAuthClient();
       const { data, error } = await sb.auth.getSession();
       if (error) {
-        authLog("session", "refresh_error", { name: error.name });
         setState({
           ...initial,
           ready: true,
@@ -107,10 +104,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       const session = data.session;
       const profile = await loadProfile(session?.user ?? null);
-      authLog("session", "refresh_ok", {
-        hasSession: Boolean(session),
-        hasUser: Boolean(session?.user?.id),
-      });
       setState(applySession(session, profile));
     } catch (error) {
       setState({
@@ -127,12 +120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!hasSupabaseAuthEnv()) return;
     const sb = getSupabaseAuthClient();
     const { data } = sb.auth.onAuthStateChange(
-      (event: AuthChangeEvent, session) => {
-        authLog("session", "auth_event", {
-          event,
-          hasSession: Boolean(session),
-          hasUser: Boolean(session?.user?.id),
-        });
+      (_event: AuthChangeEvent, session) => {
         // INITIAL_SESSION / SIGNED_IN / TOKEN_REFRESHED / SIGNED_OUT —
         // always sync from the event session (do not ignore INITIAL_SESSION).
         void (async () => {
@@ -150,7 +138,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!hasSupabaseAuthEnv()) return;
     const sb = getSupabaseAuthClient();
     await sb.auth.signOut();
-    authLog("session", "signed_out");
     setState({
       ready: true,
       configured: true,

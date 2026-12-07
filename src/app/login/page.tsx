@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
-import { authLog } from "@/lib/auth/auth-log";
 import { startGoogleOAuth } from "@/lib/auth/google";
 import { resolvePostAuthPath } from "@/lib/auth/onboarding";
 import { useAuth } from "@/lib/auth/use-auth";
@@ -18,9 +17,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!ready || !user || !userId) return;
-    const next = resolvePostAuthPath(profile, userId);
-    authLog("ui", "login_existing_session_redirect", { nextPath: next });
-    router.replace(next);
+    router.replace(resolvePostAuthPath(profile, userId));
   }, [ready, user, userId, profile, router]);
 
   async function handleGoogle() {
@@ -28,10 +25,8 @@ export default function LoginPage() {
     clickLock.current = true;
     setError(null);
     setBusy(true);
-    authLog("oauth_start", "button_click");
     const { error: oauthError } = await startGoogleOAuth();
     if (oauthError) {
-      authLog("oauth_start", "button_error");
       setError(oauthError);
       setBusy(false);
       clickLock.current = false;
@@ -82,9 +77,8 @@ export default function LoginPage() {
         </div>
       ) : null}
       <p className="auth-shell__hint">
-        Preview가 Vercel 로그인을 먼저 물으면, Google 로그인 전에 Vercel SSO를
-        완료하세요 (임시 진단 절차). 설정/리다이렉트가 안 되어 있으면 Google
-        로그인이 실패할 수 있어요. 진단: /auth/debug
+        Preview에서 Google provider·리다이렉트 URL을 설정하기 전에는 로그인이
+        실패할 수 있어요.
       </p>
     </AuthShell>
   );

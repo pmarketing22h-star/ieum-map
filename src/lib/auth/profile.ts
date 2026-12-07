@@ -266,12 +266,13 @@ export async function saveMemberNickname(
       readLocalMemberAvatar(user.id) ??
       DEFAULT_PIXEL_AVATAR;
     const avatarId = guestAvatarIdFromConfig(avatar);
+    // User-editable cols only — created_at/updated_at/onboarding_completed_at
+    // are trigger-owned (SQL 006). Never send onboarding_completed_at (5.3).
     const payload = {
       user_id: user.id,
       nickname: v.value,
       avatar_id: avatarId,
       avatar_json: avatar,
-      updated_at: new Date().toISOString(),
     };
 
     const { error } = await sb.from("profiles").upsert(payload, {
@@ -288,7 +289,6 @@ export async function saveMemberNickname(
             user_id: user.id,
             nickname: v.value,
             avatar_id: avatarId,
-            updated_at: new Date().toISOString(),
           },
           { onConflict: "user_id" },
         );
@@ -325,7 +325,6 @@ export async function saveMemberAvatar(
         nickname: nick,
         avatar_id: avatarId,
         avatar_json: avatar,
-        updated_at: new Date().toISOString(),
       },
       { onConflict: "user_id" },
     );
@@ -335,7 +334,6 @@ export async function saveMemberAvatar(
           user_id: user.id,
           nickname: nick,
           avatar_id: avatarId,
-          updated_at: new Date().toISOString(),
         },
         { onConflict: "user_id" },
       );

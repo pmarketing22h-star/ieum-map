@@ -13,7 +13,9 @@ const EMPTY: EventsListResponse = {
     stale: false,
     configured: false,
     source: "none",
+    sources: { tourapi: false, seoul: false },
     callCount: 0,
+    callCounts: { tourapi: 0, seoul: 0 },
   },
 };
 

@@ -29,6 +29,10 @@ interface MapChromeProps {
 const FILTERS: { id: EventFilterChip; label: string }[] = [
   { id: "all", label: "전체" },
   { id: "festival", label: "축제" },
+  { id: "concert", label: "음악" },
+  { id: "theater", label: "공연" },
+  { id: "exhibition", label: "전시" },
+  { id: "other", label: "기타" },
   { id: "ongoing", label: "진행" },
   { id: "today", label: "오늘" },
   { id: "week", label: "이번주" },

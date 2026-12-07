@@ -23,6 +23,14 @@ export function filterEvents(
     switch (chip) {
       case "festival":
         return event.type === "festival";
+      case "concert":
+        return event.type === "concert";
+      case "theater":
+        return event.type === "performance";
+      case "exhibition":
+        return event.type === "exhibition";
+      case "other":
+        return event.type === "other" || event.type === "culture";
       case "ongoing":
         return (
           event.calendarState === "ongoing" ||

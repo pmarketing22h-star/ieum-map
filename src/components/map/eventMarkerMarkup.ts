@@ -1,5 +1,6 @@
 /**
- * Phase 4.1/4.2 — ORIGINAL CSS pixel event sprites (festival tent, stage, theater, gallery).
+ * Phase 4.1–4.3 — ORIGINAL CSS pixel event sprites.
+ * Types: tent / stage / theater / gallery / hall / culture.
  * Never copy Stardew assets. No popup sprite until a legal source exists.
  * Phase 4.2: ~25% smaller sprites; labels hidden unless hover/selected.
  */
@@ -23,6 +24,10 @@ function spriteClass(type: EventType): string {
       return "ieum-event-sprite--theater";
     case "exhibition":
       return "ieum-event-sprite--gallery";
+    case "culture":
+      return "ieum-event-sprite--culture";
+    case "other":
+      return "ieum-event-sprite--hall";
     case "festival":
     default:
       return "ieum-event-sprite--tent";

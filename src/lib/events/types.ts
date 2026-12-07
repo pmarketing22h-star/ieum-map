@@ -1,16 +1,23 @@
 /**
- * Phase 4.1 — Live Event World common model (TourAPI slice).
- * Only fields backed by a provider; no fabricated metrics.
+ * Phase 4.1–4.3 — Live Event World common model (multi-source).
+ * Extensible for future regional APIs. Only fields backed by a provider;
+ * no fabricated metrics. Fake events forbidden.
  */
 
-export type EventSource = "tourapi";
+/** Known providers today; leave room for kopis / regional later. */
+export type EventSource = "tourapi" | "seoul";
 
-/** TourAPI festivals default to festival; never invent popup without a legal source. */
+/**
+ * Classification used for filters + sprites.
+ * concert = music/concert; performance = musical/theater/dance;
+ * culture = lectures/experience; other = film/misc.
+ */
 export type EventType =
   | "festival"
   | "concert"
   | "performance"
   | "exhibition"
+  | "culture"
   | "other";
 
 export type EventStatus =
@@ -63,12 +70,27 @@ export interface IeumEventView extends IeumEvent {
   dDay: number | null;
 }
 
+export interface EventsSourceFlags {
+  tourapi: boolean;
+  seoul: boolean;
+}
+
+export interface EventsCallCounts {
+  tourapi: number;
+  seoul: number;
+}
+
 export interface EventsSnapshotMeta {
   lastUpdatedAt: string | null;
   stale: boolean;
+  /** True when at least one provider key is configured. */
   configured: boolean;
-  source: EventSource | "none";
+  /** Which providers contributed / are configured. */
+  source: EventSource | "mixed" | "none";
+  sources: EventsSourceFlags;
+  /** Total upstream calls used to build the last snapshot. */
   callCount: number;
+  callCounts: EventsCallCounts;
   message?: string;
 }
 
@@ -82,9 +104,14 @@ export interface EventDetailResponse {
   meta: EventsSnapshotMeta;
 }
 
+/** Type chips + existing date chips. */
 export type EventFilterChip =
   | "all"
   | "festival"
+  | "concert"
+  | "theater"
+  | "exhibition"
+  | "other"
   | "today"
   | "week"
   | "ongoing";

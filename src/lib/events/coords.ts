@@ -25,3 +25,24 @@ export function validateKoreaCoords(
   if (Math.abs(lat) < 1 && Math.abs(lng) < 1) return null;
   return { lat, lng };
 }
+
+/**
+ * Seoul culturalEventInfo LOT/LAT.
+ * Live sample (2026-12-07): LOT≈127 (lng), LAT≈37 (lat) — English orientation.
+ * Some older docs claim LOT=위도 / LAT=경도; try English first, then swap.
+ * Never plot without a validated pair.
+ */
+export function validateSeoulLotLat(
+  lotRaw: string | number | null | undefined,
+  latRaw: string | number | null | undefined,
+): { lat: number; lng: number } | null {
+  const lot = parseCoord(lotRaw);
+  const latField = parseCoord(latRaw);
+  if (lot === null || latField === null) return null;
+
+  const english = validateKoreaCoords(latField, lot);
+  if (english) return english;
+
+  const swapped = validateKoreaCoords(lot, latField);
+  return swapped;
+}

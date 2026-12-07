@@ -1,60 +1,181 @@
 /**
- * KV-free in-memory TourAPI snapshot cache for Vercel Hobby.
+ * KV-free in-memory multi-source event snapshot cache (Vercel Hobby).
  *
- * Concurrent serverless note:
- * Each warm instance keeps its own Map. Cold starts may each refresh TourAPI
- * until warm. Keep MAX_LIST_PAGES low + TTL ≥ 3h so N instances × pages/day
- * stays under the free 1,000/day ceiling. Response Cache-Control also helps
- * the CDN edge absorb client traffic so handlers are not hit every pan.
+ * Providers refresh independently. One failure does not wipe the other.
+ * Clients hit IEUM /api/events (CDN cached) — never TourAPI/Seoul per pan/zoom.
  */
 
+import { mergeEventSources } from "./merge";
+import {
+  fetchSeoulCulturalEvents,
+  isSeoulApiConfigured,
+} from "./seoul";
+import { isMapVisible, toEventView } from "./status";
 import {
   fetchTourFestivalDetail,
   fetchTourFestivals,
   isTourApiConfigured,
 } from "./tourapi";
-import { isMapVisible, toEventView } from "./status";
 import type {
   EventDetailResponse,
+  EventsCallCounts,
   EventsListResponse,
   EventsSnapshotMeta,
+  EventsSourceFlags,
   IeumEvent,
   IeumEventView,
 } from "./types";
 
 const FRESH_TTL_MS = 3 * 60 * 60 * 1000; // 3h within 1–6h band
-const STALE_MAX_MS = 24 * 60 * 60 * 1000; // serve stale up to 24h
+const STALE_MAX_MS = 24 * 60 * 60 * 1000;
 
 interface Snapshot {
   events: IeumEvent[];
   fetchedAt: number;
-  callCount: number;
+  callCounts: EventsCallCounts;
+  sourcesPresent: EventsSourceFlags;
+  message?: string;
+  partialFailure?: boolean;
 }
 
 let snapshot: Snapshot | null = null;
 let inflight: Promise<Snapshot> | null = null;
 const detailCache = new Map<string, { event: IeumEvent; fetchedAt: number }>();
 
+function configuredFlags(): EventsSourceFlags {
+  return {
+    tourapi: isTourApiConfigured(),
+    seoul: isSeoulApiConfigured(),
+  };
+}
+
+function anyConfigured(flags: EventsSourceFlags): boolean {
+  return flags.tourapi || flags.seoul;
+}
+
+function metaSource(
+  flags: EventsSourceFlags,
+  present: EventsSourceFlags,
+): EventsSnapshotMeta["source"] {
+  if (!anyConfigured(flags)) return "none";
+  const hasTour = present.tourapi;
+  const hasSeoul = present.seoul;
+  if (hasTour && hasSeoul) return "mixed";
+  if (hasTour) return "tourapi";
+  if (hasSeoul) return "seoul";
+  // Keys configured but both empty/failed this round.
+  if (flags.tourapi && flags.seoul) return "mixed";
+  if (flags.tourapi) return "tourapi";
+  if (flags.seoul) return "seoul";
+  return "none";
+}
+
 function metaFrom(
   snap: Snapshot | null,
-  opts: { stale: boolean; configured: boolean; message?: string },
+  opts: {
+    stale: boolean;
+    configured: boolean;
+    flags: EventsSourceFlags;
+    message?: string;
+  },
 ): EventsSnapshotMeta {
+  const present = snap?.sourcesPresent ?? { tourapi: false, seoul: false };
+  const callCounts = snap?.callCounts ?? { tourapi: 0, seoul: 0 };
   return {
     lastUpdatedAt: snap ? new Date(snap.fetchedAt).toISOString() : null,
-    stale: opts.stale,
+    stale: opts.stale || Boolean(snap?.partialFailure),
     configured: opts.configured,
-    source: opts.configured ? "tourapi" : "none",
-    callCount: snap?.callCount ?? 0,
-    message: opts.message,
+    source: metaSource(opts.flags, present),
+    sources: {
+      tourapi: opts.flags.tourapi,
+      seoul: opts.flags.seoul,
+    },
+    callCount: callCounts.tourapi + callCounts.seoul,
+    callCounts,
+    message: opts.message ?? snap?.message,
   };
 }
 
 async function refreshSnapshot(): Promise<Snapshot> {
-  const result = await fetchTourFestivals();
+  const flags = configuredFlags();
+  const callCounts: EventsCallCounts = { tourapi: 0, seoul: 0 };
+  const messages: string[] = [];
+  let tourEvents: IeumEvent[] = [];
+  let seoulEvents: IeumEvent[] = [];
+  let tourOk = false;
+  let seoulOk = false;
+
+  const tasks: Promise<void>[] = [];
+
+  if (flags.tourapi) {
+    tasks.push(
+      (async () => {
+        try {
+          const result = await fetchTourFestivals();
+          tourEvents = result.events;
+          callCounts.tourapi = result.callCount;
+          tourOk = true;
+        } catch (err) {
+          const message =
+            err instanceof Error ? err.message : "TourAPI refresh failed";
+          console.error("[ieum-events] TourAPI refresh failed:", message);
+          messages.push(`TourAPI: ${message}`);
+        }
+      })(),
+    );
+  }
+
+  if (flags.seoul) {
+    tasks.push(
+      (async () => {
+        try {
+          const result = await fetchSeoulCulturalEvents();
+          seoulEvents = result.events;
+          callCounts.seoul = result.callCount;
+          seoulOk = true;
+        } catch (err) {
+          const message =
+            err instanceof Error ? err.message : "Seoul OpenAPI refresh failed";
+          // Never log raw key — SeoulApiError already masks URLs.
+          console.error("[ieum-events] Seoul refresh failed:", message);
+          messages.push(`Seoul: ${message}`);
+        }
+      })(),
+    );
+  }
+
+  await Promise.all(tasks);
+
+  // On partial failure, keep previous events from the failed source if fresh-ish.
+  if (!tourOk && flags.tourapi && snapshot) {
+    tourEvents = snapshot.events.filter((e) => e.source === "tourapi");
+  }
+  if (!seoulOk && flags.seoul && snapshot) {
+    seoulEvents = snapshot.events.filter((e) => e.source === "seoul");
+  }
+
+  const { events, droppedDuplicates } = mergeEventSources(
+    tourEvents,
+    seoulEvents,
+  );
+
+  if (droppedDuplicates > 0) {
+    messages.push(`deduped ${droppedDuplicates}`);
+  }
+
+  const partialFailure =
+    (flags.tourapi && !tourOk) || (flags.seoul && !seoulOk);
+
   const next: Snapshot = {
-    events: result.events,
+    events,
     fetchedAt: Date.now(),
-    callCount: result.callCount,
+    callCounts,
+    sourcesPresent: {
+      tourapi: tourEvents.length > 0,
+      seoul: seoulEvents.length > 0,
+    },
+    message: messages.length ? messages.join(" · ") : undefined,
+    partialFailure,
   };
   snapshot = next;
   return next;
@@ -65,13 +186,18 @@ async function getSnapshot(): Promise<{
   stale: boolean;
   message?: string;
 }> {
-  if (!isTourApiConfigured()) {
-    return { snap: null, stale: false, message: "TOUR_API_SERVICE_KEY not set" };
+  const flags = configuredFlags();
+  if (!anyConfigured(flags)) {
+    return {
+      snap: null,
+      stale: false,
+      message: "No event API keys configured",
+    };
   }
 
   const now = Date.now();
   if (snapshot && now - snapshot.fetchedAt < FRESH_TTL_MS) {
-    return { snap: snapshot, stale: false };
+    return { snap: snapshot, stale: Boolean(snapshot.partialFailure) };
   }
 
   if (!inflight) {
@@ -82,12 +208,15 @@ async function getSnapshot(): Promise<{
 
   try {
     const snap = await inflight;
-    return { snap, stale: false };
+    return {
+      snap,
+      stale: Boolean(snap.partialFailure),
+      message: snap.message,
+    };
   } catch (err) {
     const message =
-      err instanceof Error ? err.message : "TourAPI refresh failed";
-    // Never log secrets — message from TourAPI errors is safe.
-    console.error("[ieum-events] TourAPI refresh failed:", message);
+      err instanceof Error ? err.message : "Event refresh failed";
+    console.error("[ieum-events] refresh failed:", message);
     if (snapshot && now - snapshot.fetchedAt < STALE_MAX_MS) {
       return { snap: snapshot, stale: true, message };
     }
@@ -109,7 +238,6 @@ function applyStatus(event: IeumEvent): IeumEvent {
 function toViews(events: IeumEvent[], mapOnly: boolean): IeumEventView[] {
   const views = events.map((e) => toEventView(applyStatus(e)));
   const filtered = mapOnly ? views.filter(isMapVisible) : views;
-  // Stable sort: ongoing/ends_today first, then soonest start.
   const rank = (v: IeumEventView) => {
     if (v.calendarState === "ends_today") return 0;
     if (v.calendarState === "ongoing") return 1;
@@ -126,7 +254,8 @@ function toViews(events: IeumEvent[], mapOnly: boolean): IeumEventView[] {
 export async function listCachedEvents(options?: {
   mapOnly?: boolean;
 }): Promise<EventsListResponse> {
-  const configured = isTourApiConfigured();
+  const flags = configuredFlags();
+  const configured = anyConfigured(flags);
   const { snap, stale, message } = await getSnapshot();
   if (!snap) {
     return {
@@ -134,20 +263,22 @@ export async function listCachedEvents(options?: {
       meta: metaFrom(null, {
         stale: false,
         configured,
+        flags,
         message: message ?? (configured ? undefined : "Events unavailable"),
       }),
     };
   }
   return {
     events: toViews(snap.events, options?.mapOnly !== false),
-    meta: metaFrom(snap, { stale, configured, message }),
+    meta: metaFrom(snap, { stale, configured, flags, message }),
   };
 }
 
 export async function getCachedEventDetail(
   eventId: string,
 ): Promise<EventDetailResponse> {
-  const configured = isTourApiConfigured();
+  const flags = configuredFlags();
+  const configured = anyConfigured(flags);
   const { snap, stale, message } = await getSnapshot();
   const listHit = snap?.events.find((e) => e.id === eventId) ?? null;
 
@@ -157,8 +288,17 @@ export async function getCachedEventDetail(
       meta: metaFrom(snap, {
         stale,
         configured,
+        flags,
         message: message ?? "Event not found",
       }),
+    };
+  }
+
+  // Seoul list rows already carry detail fields — no second upstream call.
+  if (listHit.source === "seoul") {
+    return {
+      event: toEventView(applyStatus(listHit)),
+      meta: metaFrom(snap, { stale, configured, flags }),
     };
   }
 
@@ -167,14 +307,14 @@ export async function getCachedEventDetail(
     const merged = { ...listHit, ...pickEnrichment(cachedDetail.event) };
     return {
       event: toEventView(applyStatus(merged)),
-      meta: metaFrom(snap, { stale, configured }),
+      meta: metaFrom(snap, { stale, configured, flags }),
     };
   }
 
-  if (!configured) {
+  if (!flags.tourapi || listHit.source !== "tourapi") {
     return {
       event: toEventView(applyStatus(listHit)),
-      meta: metaFrom(snap, { stale, configured }),
+      meta: metaFrom(snap, { stale, configured, flags }),
     };
   }
 
@@ -183,7 +323,6 @@ export async function getCachedEventDetail(
     if (detail) {
       detailCache.set(eventId, { event: detail, fetchedAt: Date.now() });
       const merged = { ...listHit, ...pickEnrichment(detail) };
-      // Preserve list dates if detail omitted them.
       if (!merged.startAt) merged.startAt = listHit.startAt;
       if (!merged.endAt) merged.endAt = listHit.endAt;
       if (!merged.coordsValidated && listHit.coordsValidated) {
@@ -193,7 +332,7 @@ export async function getCachedEventDetail(
       }
       return {
         event: toEventView(applyStatus(merged)),
-        meta: metaFrom(snap, { stale, configured }),
+        meta: metaFrom(snap, { stale, configured, flags }),
       };
     }
   } catch (err) {
@@ -206,6 +345,7 @@ export async function getCachedEventDetail(
     meta: metaFrom(snap, {
       stale: true,
       configured,
+      flags,
       message: message ?? "Showing list fields only",
     }),
   };

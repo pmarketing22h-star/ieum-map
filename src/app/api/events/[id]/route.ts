@@ -6,8 +6,8 @@ interface RouteContext {
 }
 
 /**
- * GET /api/events/[id] — list hit + optional TourAPI detailCommon2/detailIntro2.
- * Id may be URL-encoded `tourapi%3A123` or raw `tourapi:123`.
+ * GET /api/events/[id] — list hit + optional TourAPI detail enrich.
+ * Seoul rows already include detail fields. Id may be `tourapi:…` / `seoul:…`.
  */
 export async function GET(_request: Request, context: RouteContext) {
   try {
@@ -23,7 +23,9 @@ export async function GET(_request: Request, context: RouteContext) {
             stale: false,
             configured: false,
             source: "none",
+            sources: { tourapi: false, seoul: false },
             callCount: 0,
+            callCounts: { tourapi: 0, seoul: 0 },
             message: "Invalid event id",
           },
         },
@@ -51,7 +53,9 @@ export async function GET(_request: Request, context: RouteContext) {
           stale: true,
           configured: false,
           source: "none",
+          sources: { tourapi: false, seoul: false },
           callCount: 0,
+          callCounts: { tourapi: 0, seoul: 0 },
           message: "Event detail unavailable",
         },
       },

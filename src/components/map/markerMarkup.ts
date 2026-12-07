@@ -45,8 +45,8 @@ export function roomMarkerClassName(options?: {
  * Phase 2 ~1.5× house vs Phase 1 (28×34 → 42×51).
  * Anchor = house foot (horizontal center of sprite).
  */
-export const ROOM_MARKER_ICON_SIZE: [number, number] = [220, 64];
-export const ROOM_MARKER_ICON_ANCHOR: [number, number] = [21, 62];
+export const ROOM_MARKER_ICON_SIZE: [number, number] = [330, 96];
+export const ROOM_MARKER_ICON_ANCHOR: [number, number] = [32, 93];
 /** Kakao CustomOverlay: house foot ≈ sprite center-x / icon width, bottom. */
-export const ROOM_MARKER_KAKAO_X_ANCHOR = 21 / 220;
+export const ROOM_MARKER_KAKAO_X_ANCHOR = 32 / 330;
 export const ROOM_MARKER_KAKAO_Y_ANCHOR = 1;

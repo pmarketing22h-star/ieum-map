@@ -25,6 +25,9 @@ function applyIeumPixelWorld(map: MapLibreMapInstance) {
     { layerId: "water", imageId: IEUM_PIXEL_IMAGE_IDS.waterWave },
     { layerId: "landuse_park", imageId: IEUM_PIXEL_IMAGE_IDS.parkGrass },
     { layerId: "landcover_wood", imageId: IEUM_PIXEL_IMAGE_IDS.woodPixel },
+    // Pixel-ish building fill (still driven purely by OFM building polygons).
+    { layerId: "building", imageId: IEUM_PIXEL_IMAGE_IDS.buildingBrick },
+    { layerId: "building_roof", imageId: IEUM_PIXEL_IMAGE_IDS.buildingBrick },
   ];
 
   for (const { layerId, imageId } of patternLayers) {

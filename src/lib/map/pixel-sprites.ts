@@ -7,8 +7,21 @@ export const IEUM_PIXEL_IMAGE_IDS = {
   waterWave: "ieum-water-wave",
   parkGrass: "ieum-park-grass",
   woodPixel: "ieum-wood-pixel",
+  buildingBrick: "ieum-building-brick",
   tree: "ieum-tree",
 } as const;
+
+function mulberry32(seed: number): () => number {
+  // Deterministic PRNG (stable across builds) for pixel dithering.
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 function createCanvas(size: number): {
   canvas: HTMLCanvasElement;
@@ -37,80 +50,121 @@ export function createWaterWaveImageData(): {
   data: ImageData;
   pixelRatio: number;
 } {
-  const size = 16;
+  const size = 32;
   const { canvas, ctx } = createCanvas(size);
-  // Base water
+
+  // Base water.
   ctx.fillStyle = "#2b6f9e";
   ctx.fillRect(0, 0, size, size);
-  // Deeper troughs
-  ctx.fillStyle = "#1f567c";
-  for (let y = 0; y < size; y += 4) {
-    ctx.fillRect(0, y, size, 2);
+
+  // Deeper troughs.
+  ctx.fillStyle = "#1e4f72";
+  for (let y = 0; y < size; y += 6) {
+    ctx.fillRect(0, y, size, 3);
   }
-  // Foam / highlight dashes (mint-leaning, sparse)
+
+  // Foam dashes with deterministic dithering.
+  const rnd = mulberry32(0x0f0a77);
   ctx.fillStyle = "#7ec8e8";
-  for (let row = 0; row < 4; row++) {
-    const y = row * 4 + 1;
-    const offset = (row % 2) * 4;
-    for (let x = offset; x < size; x += 8) {
-      ctx.fillRect(x, y, 3, 1);
+  for (let y = 1; y < size; y += 7) {
+    const offset = Math.floor(rnd() * 6);
+    for (let x = offset; x < size; x += 10) {
+      const w = rnd() > 0.7 ? 4 : 3;
+      ctx.fillRect(x, y, w, 1);
     }
   }
-  // Soft secondary ripple
+
+  // Secondary ripple bands.
   ctx.fillStyle = "#3f8fbe";
-  for (let row = 0; row < 4; row++) {
-    const y = row * 4 + 3;
-    const offset = ((row + 1) % 2) * 5;
-    for (let x = offset; x < size; x += 8) {
-      ctx.fillRect(x, y, 2, 1);
+  for (let y = 3; y < size; y += 8) {
+    const offset = Math.floor(rnd() * 7);
+    for (let x = offset; x < size; x += 12) {
+      const w = rnd() > 0.6 ? 3 : 2;
+      ctx.fillRect(x, y, w, 1);
     }
   }
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
 }
 
-/** 16×16 warm park grass tile. */
+/** 32×32 warm park grass tile (higher res => less visible tiling). */
 export function createParkGrassImageData(): {
   data: ImageData;
   pixelRatio: number;
 } {
-  const size = 16;
+  const size = 32;
   const { canvas, ctx } = createCanvas(size);
+
+  // Base grass.
   ctx.fillStyle = "#4a7a52";
   ctx.fillRect(0, 0, size, size);
-  ctx.fillStyle = "#3d6846";
-  for (let y = 0; y < size; y += 4) {
-    for (let x = (y / 4) % 2 === 0 ? 0 : 2; x < size; x += 4) {
-      ctx.fillRect(x, y, 2, 2);
+
+  // Dither blocks.
+  const rnd = mulberry32(0x22c0ffee);
+  for (let y = 0; y < size; y += 2) {
+    for (let x = 0; x < size; x += 2) {
+      const r = rnd();
+      if (r < 0.12) {
+        ctx.fillStyle = "#3d6846";
+        ctx.fillRect(x, y, 2, 2);
+      } else if (r < 0.2) {
+        ctx.fillStyle = "#6b9a58";
+        ctx.fillRect(x, y, 2, 2);
+      } else if (r < 0.25) {
+        ctx.fillStyle = "#2f5d3b";
+        ctx.fillRect(x, y, 1, 2);
+      }
     }
   }
-  ctx.fillStyle = "#6b9a58";
-  for (let i = 0; i < 8; i++) {
-    const x = (i * 5) % size;
-    const y = (i * 7) % size;
-    ctx.fillRect(x, y, 1, 2);
+
+  // Sparse bright pixels to feel like “game ground”.
+  ctx.fillStyle = "#7acb6b";
+  for (let i = 0; i < 90; i++) {
+    const x = Math.floor(rnd() * size);
+    const y = Math.floor(rnd() * size);
+    ctx.fillRect(x, y, 1, 1);
   }
+
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
 }
 
-/** 16×16 wood / forest canopy tile (darker green). */
+/** 32×32 wood / forest canopy tile (darker green, deterministic). */
 export function createWoodPixelImageData(): {
   data: ImageData;
   pixelRatio: number;
 } {
-  const size = 16;
+  const size = 32;
   const { canvas, ctx } = createCanvas(size);
+
   ctx.fillStyle = "#3a5f44";
   ctx.fillRect(0, 0, size, size);
-  ctx.fillStyle = "#2f4e38";
-  for (let y = 0; y < size; y += 4) {
-    for (let x = 0; x < size; x += 4) {
-      if ((x + y) % 8 === 0) ctx.fillRect(x, y, 3, 3);
+
+  const rnd = mulberry32(0x99aa11cc);
+  for (let y = 0; y < size; y += 2) {
+    for (let x = 0; x < size; x += 2) {
+      const r = rnd();
+      if (r < 0.14) {
+        ctx.fillStyle = "#2f4e38";
+        ctx.fillRect(x, y, 2, 2);
+      } else if (r < 0.22) {
+        ctx.fillStyle = "#2a3f30";
+        ctx.fillRect(x, y, 2, 2);
+      } else if (r < 0.28) {
+        ctx.fillStyle = "#527a4f";
+        ctx.fillRect(x, y, 2, 2);
+      }
     }
   }
-  ctx.fillStyle = "#527a4f";
-  for (let i = 0; i < 6; i++) {
-    ctx.fillRect((i * 3) % size, (i * 5) % size, 2, 1);
+
+  // Occasional canopy streaks.
+  ctx.fillStyle = "#4a7a4c";
+  for (let i = 0; i < 220; i++) {
+    const x = Math.floor(rnd() * size);
+    const y = Math.floor(rnd() * size);
+    const w = rnd() > 0.7 ? 2 : 1;
+    const h = rnd() > 0.75 ? 2 : 1;
+    ctx.fillRect(x, y, w, h);
   }
+
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
 }
 
@@ -139,6 +193,50 @@ export function createTreeImageData(): {
   return { data: canvasToImageData(canvas), pixelRatio: 1 };
 }
 
+/** 32×32 building brick / block tile (used for pixel-ish building fills). */
+export function createBuildingBrickImageData(): {
+  data: ImageData;
+  pixelRatio: number;
+} {
+  const size = 32;
+  const { canvas, ctx } = createCanvas(size);
+
+  // Base (tinted by fill-color in style).
+  ctx.fillStyle = "#c4b59a";
+  ctx.fillRect(0, 0, size, size);
+
+  // Brick grid.
+  const rnd = mulberry32(0x1b1e22);
+  const brick = 4; // 8×8 bricks in a 32 tile
+  for (let by = 0; by < size; by += brick) {
+    for (let bx = 0; bx < size; bx += brick) {
+      // Dark mortar border.
+      ctx.fillStyle = "#2a241c";
+      ctx.fillRect(bx, by, brick, 1);
+      ctx.fillRect(bx, by, 1, brick);
+      // Brick interior.
+      ctx.fillStyle = rnd() > 0.5 ? "#9a8368" : "#b09b7a";
+      ctx.fillRect(bx + 1, by + 1, brick - 2, brick - 2);
+
+      // Occasional highlight pixels to feel “pixel painted”.
+      if (rnd() > 0.88) {
+        ctx.fillStyle = "#efe6c8";
+        ctx.fillRect(bx + 2, by + 2, 1, 1);
+      }
+    }
+  }
+
+  // Extra small dither to break perfect grid.
+  for (let i = 0; i < 160; i++) {
+    const x = Math.floor(rnd() * size);
+    const y = Math.floor(rnd() * size);
+    ctx.fillStyle = rnd() > 0.5 ? "#2a241c" : "#efe6c8";
+    ctx.fillRect(x, y, 1, 1);
+  }
+
+  return { data: canvasToImageData(canvas), pixelRatio: 1 };
+}
+
 export type IeumPixelMapLike = {
   hasImage: (id: string) => boolean;
   addImage: (
@@ -157,6 +255,10 @@ export function registerIeumPixelImages(map: IeumPixelMapLike): void {
     { id: IEUM_PIXEL_IMAGE_IDS.waterWave, factory: createWaterWaveImageData },
     { id: IEUM_PIXEL_IMAGE_IDS.parkGrass, factory: createParkGrassImageData },
     { id: IEUM_PIXEL_IMAGE_IDS.woodPixel, factory: createWoodPixelImageData },
+    {
+      id: IEUM_PIXEL_IMAGE_IDS.buildingBrick,
+      factory: createBuildingBrickImageData,
+    },
     { id: IEUM_PIXEL_IMAGE_IDS.tree, factory: createTreeImageData },
   ];
 

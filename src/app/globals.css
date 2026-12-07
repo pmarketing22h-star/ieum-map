@@ -1,12 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  /* Phase 2.4 cozy daytime UI accents (cream / deep-green / mint) */
+  /* Phase 3.2 Stardew-cozy UI (cream / warm brown / deep-green / mint) */
   --ieum-foam: #fff8ea;
   --ieum-mist: #f3ecda;
   --ieum-ink: #1e3a2f;
   --ieum-slate: #3d5c4a;
-  --ieum-wave: #3aa0ef;
+  --ieum-brown: #5a3420;
+  --ieum-cream: #fff8ea;
+  --ieum-gold: #e8b84a;
+  --ieum-wave: #5eb8f5;
   --ieum-wave-deep: #1f6fb8;
   --ieum-mint: #1fbf9a;
   --ieum-coral: #ff5a45;
@@ -82,8 +85,8 @@ button {
 }
 
 .ieum-map-canvas--maplibre {
-  /* Phase 2.4 bright lime under WebGL canvas */
-  background: #9ee36f;
+  /* Phase 3.2 warm lime under WebGL canvas */
+  background: #a8e878;
 }
 
 .ieum-maplibre-marker {
@@ -107,9 +110,11 @@ button {
 }
 
 .ieum-map-canvas--maplibre .maplibregl-ctrl-group {
-  background: color-mix(in srgb, #fff8ea 94%, white);
-  border: 1px solid color-mix(in srgb, #1f5c3a 28%, #fff8ea);
-  box-shadow: 2px 2px 0 rgba(30, 58, 47, 0.12);
+  background: color-mix(in srgb, #fff8ea 96%, white);
+  border: 2px solid color-mix(in srgb, #1f5c3a 35%, #c4a878);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 2px 2px 0 rgba(90, 52, 32, 0.14);
 }
 
 .ieum-map-canvas--maplibre .maplibregl-ctrl-group button {
@@ -161,10 +166,11 @@ button {
   align-items: center;
   gap: 0.75rem;
   padding: 0.7rem 0.95rem;
-  background: color-mix(in srgb, #fff8ea 94%, transparent);
+  background: color-mix(in srgb, #fff8ea 96%, transparent);
   backdrop-filter: blur(8px);
-  border: 2px solid color-mix(in srgb, var(--ieum-forest) 35%, #fff8ea);
-  box-shadow: 3px 3px 0 rgba(30, 58, 47, 0.12);
+  border: 2px solid color-mix(in srgb, var(--ieum-forest) 42%, #c4a878);
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 rgba(90, 52, 32, 0.14);
   animation: brand-rise 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
@@ -174,8 +180,9 @@ button {
   width: 2.4rem;
   height: 2.4rem;
   background: var(--ieum-forest);
-  color: #9af0d8;
+  color: #b8ffe8;
   font-size: 1.1rem;
+  border-radius: 6px;
   image-rendering: pixelated;
 }
 
@@ -186,7 +193,7 @@ button {
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1;
-  color: var(--ieum-ink);
+  color: var(--ieum-forest);
 }
 
 .map-chrome__tag {
@@ -194,7 +201,7 @@ button {
   font-family: var(--font-pixel), monospace;
   font-size: 9px;
   letter-spacing: 0.12em;
-  color: var(--ieum-wave-deep);
+  color: var(--ieum-brown);
   text-transform: uppercase;
 }
 
@@ -209,8 +216,9 @@ button {
 
 .map-chrome__stat {
   padding: 0.55rem 0.75rem;
-  background: color-mix(in srgb, white 80%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ieum-ink) 8%, white);
+  background: color-mix(in srgb, #fff8ea 88%, white);
+  border: 1.5px solid color-mix(in srgb, var(--ieum-brown) 22%, #fff8ea);
+  border-radius: 8px;
   font-size: 0.82rem;
   color: var(--ieum-slate);
 }
@@ -218,6 +226,7 @@ button {
 .map-chrome__create {
   appearance: none;
   border: 2px solid color-mix(in srgb, #0f3a24 70%, black);
+  border-radius: 10px;
   cursor: pointer;
   padding: 0.7rem 1rem;
   background: var(--ieum-forest);
@@ -234,9 +243,16 @@ button {
   transform: translateY(-1px);
 }
 
+.map-chrome__create:focus-visible,
+.map-chrome__gps:focus-visible {
+  outline: 2px solid var(--ieum-mint);
+  outline-offset: 2px;
+}
+
 .map-chrome__gps {
   appearance: none;
-  border: 2px solid color-mix(in srgb, var(--ieum-forest) 28%, #fff8ea);
+  border: 2px solid color-mix(in srgb, var(--ieum-forest) 35%, #c4a878);
+  border-radius: 10px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -247,7 +263,7 @@ button {
   font-family: var(--font-display), sans-serif;
   font-weight: 700;
   letter-spacing: -0.02em;
-  box-shadow: 2px 2px 0 rgba(30, 58, 47, 0.1);
+  box-shadow: 2px 2px 0 rgba(90, 52, 32, 0.12);
   transition: transform 180ms ease, background 180ms ease, opacity 160ms ease;
 }
 
@@ -334,21 +350,22 @@ button {
 .place-search__input {
   width: 100%;
   appearance: none;
-  border: 1px solid color-mix(in srgb, var(--ieum-wave) 28%, white);
-  background: color-mix(in srgb, white 92%, #e7f6fb);
+  border: 2px solid color-mix(in srgb, var(--ieum-forest) 32%, #c4a878);
+  border-radius: 14px;
+  background: color-mix(in srgb, #fff8ea 94%, white);
   backdrop-filter: blur(10px);
   padding: 0.72rem 2.4rem 0.72rem 0.95rem;
   font-size: 0.92rem;
   color: var(--ieum-ink);
-  box-shadow: 0 10px 28px rgba(16, 37, 50, 0.08);
+  box-shadow: 3px 3px 0 rgba(90, 52, 32, 0.1);
 }
 
 .place-search__input::placeholder {
-  color: color-mix(in srgb, var(--ieum-slate) 70%, white);
+  color: color-mix(in srgb, var(--ieum-brown) 45%, #fff8ea);
 }
 
 .place-search__input:focus {
-  outline: 2px solid color-mix(in srgb, var(--ieum-wave) 55%, white);
+  outline: 2px solid color-mix(in srgb, var(--ieum-forest) 55%, var(--ieum-mint));
   outline-offset: 1px;
 }
 
@@ -372,9 +389,10 @@ button {
   margin-top: 0.35rem;
   max-height: min(42dvh, 280px);
   overflow: auto;
-  background: color-mix(in srgb, white 96%, #eef8fb);
-  border: 1px solid color-mix(in srgb, var(--ieum-ink) 10%, white);
-  box-shadow: 0 14px 32px rgba(16, 37, 50, 0.12);
+  background: color-mix(in srgb, #fff8ea 96%, white);
+  border: 2px solid color-mix(in srgb, var(--ieum-forest) 28%, #c4a878);
+  border-radius: 12px;
+  box-shadow: 3px 4px 0 rgba(90, 52, 32, 0.12);
 }
 
 .place-search__status {
@@ -406,12 +424,12 @@ button {
 
 .place-search__item:hover,
 .place-search__item:focus-visible {
-  background: color-mix(in srgb, var(--ieum-wave) 10%, white);
+  background: color-mix(in srgb, var(--ieum-forest) 8%, #fff8ea);
 }
 
 .place-search__item strong {
   font-size: 0.9rem;
-  color: var(--ieum-ink);
+  color: var(--ieum-brown);
 }
 
 .place-search__item span {
@@ -425,7 +443,7 @@ button {
   animation: wave-bob 2.4s ease-in-out infinite;
 }
 
-/* Phase 2.4 optional legend — shipped types only */
+/* Phase 3.2 parchment legend — cream / deep-green */
 .map-legend {
   position: absolute;
   left: 1.15rem;
@@ -433,9 +451,10 @@ button {
   z-index: 18;
   min-width: 9.5rem;
   padding: 0.65rem 0.8rem 0.75rem;
-  background: color-mix(in srgb, #fff8ea 94%, transparent);
-  border: 2px solid color-mix(in srgb, var(--ieum-forest) 30%, #fff8ea);
-  box-shadow: 3px 3px 0 rgba(30, 58, 47, 0.12);
+  background: color-mix(in srgb, #fff8ea 96%, #f0e0b8);
+  border: 2px solid color-mix(in srgb, var(--ieum-forest) 40%, #c4a878);
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 rgba(90, 52, 32, 0.14);
   pointer-events: none;
 }
 
@@ -475,13 +494,13 @@ button {
 
 .map-legend__swatch--room {
   background:
-    linear-gradient(180deg, #b86a3c 0 38%, #fff1d4 38% 100%);
+    linear-gradient(180deg, #c47a48 0 38%, #fff4dc 38% 100%);
 }
 
 .map-legend__swatch--selected {
   background:
-    linear-gradient(180deg, #b86a3c 0 38%, #fff1d4 38% 100%);
-  box-shadow: 0 0 0 2px rgba(31, 191, 154, 0.75);
+    linear-gradient(180deg, #c47a48 0 38%, #fff4dc 38% 100%);
+  box-shadow: 0 0 0 2px rgba(232, 184, 74, 0.9);
 }
 
 .map-legend__swatch--active {
@@ -548,17 +567,17 @@ button {
 
 /* —— Markers —— */
 .ieum-marker {
-  /* Phase 2.4 cozy chat-room houses (warmer than generic OSM buildings) */
-  --house-cream: #fff1d4;
+  /* Phase 3.2 cozy chat-room houses — warm brown roofs (Stardew-like ORIGINAL) */
+  --house-cream: #fff4dc;
   --house-cream-deep: #f0d9a8;
-  --house-roof: #b86a3c;
+  --house-roof: #c47a48;
   --house-roof-deep: #8f4a28;
   --house-trim: #5a3420;
   --house-door: #7a4528;
-  --house-window: #7ed7ef;
+  --house-window: #9ec8e8;
   --house-chimney: #a07048;
-  /* Selection only — not live occupant “active” (occupantCount is mock). */
-  --house-soft-glow: rgba(31, 191, 154, 0.6);
+  /* Selected = warm gold (distinct from active mint). */
+  --house-soft-glow: rgba(232, 184, 74, 0.75);
   background: transparent !important;
   border: 0 !important;
 }
@@ -591,8 +610,8 @@ button {
   transform: translateY(-2px);
   filter:
     drop-shadow(0 0 8px var(--house-soft-glow))
-    drop-shadow(0 0 3px rgba(154, 240, 216, 0.55))
-    drop-shadow(1px 2px 0 rgba(16, 37, 50, 0.35));
+    drop-shadow(0 0 3px rgba(232, 184, 74, 0.55))
+    drop-shadow(1px 2px 0 rgba(90, 52, 32, 0.3));
 }
 
 /* Phase 2.6 — chat rooms ~72×86 (64–80px band, slightly tall for RPG house) */
@@ -627,6 +646,41 @@ button {
   background: var(--house-roof-deep);
   border: 2px solid var(--house-trim);
   box-sizing: border-box;
+}
+
+/* Active rooms — soft pixel smoke plume (visual only; Presence unchanged) */
+.ieum-marker.is-active .ieum-marker__chimney::before {
+  content: "";
+  position: absolute;
+  top: -14px;
+  left: 2px;
+  width: 6px;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow:
+    3px -4px 0 1px rgba(255, 255, 255, 0.65),
+    6px -9px 0 2px rgba(255, 255, 255, 0.4);
+  animation: ieum-chimney-smoke 3s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes ieum-chimney-smoke {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 0.95;
+    transform: translateY(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ieum-marker.is-active .ieum-marker__chimney::before {
+    animation: none;
+    opacity: 0.8;
+  }
 }
 
 .ieum-marker__roof {
@@ -689,12 +743,17 @@ button {
   z-index: 3;
 }
 
-/* Selection mint window glow only — not live presence */
+/* Selected = warm gold rim (Phase 3.2); active mint stays independent */
 .ieum-marker.is-selected .ieum-marker__window {
-  background: #9af0d8;
+  background: #ffe9a8;
   box-shadow:
-    inset 1px 1px 0 rgba(255, 255, 255, 0.5),
-    0 0 6px rgba(31, 191, 154, 0.65);
+    inset 1px 1px 0 rgba(255, 255, 255, 0.55),
+    0 0 0 1px #f0d078,
+    0 0 8px rgba(232, 184, 74, 0.8);
+}
+
+.ieum-marker.is-selected .ieum-marker__label {
+  box-shadow: 0 0 0 2px rgba(232, 184, 74, 0.55);
 }
 
 /* Draft / search still use chip pins */
@@ -735,11 +794,11 @@ button {
   max-width: 12.5rem;
   padding: 0.22rem 0.45rem 0.26rem;
   line-height: 1.2;
-  /* Cream + deep-green chip over bright grass basemap */
-  background: color-mix(in srgb, #1e3a2f 92%, #1fbf9a);
-  border: 1px solid color-mix(in srgb, #1fbf9a 45%, #1e3a2f);
-  box-shadow: 2px 2px 0 rgba(30, 58, 47, 0.22);
-  border-radius: 2px;
+  /* Phase 3.2 cream + warm-brown chip (reference labels) */
+  background: #fff8ea;
+  border: 1.5px solid #5a3420;
+  box-shadow: 2px 2px 0 rgba(90, 52, 32, 0.18);
+  border-radius: 6px;
 }
 
 .ieum-marker__pin .ieum-marker__label {
@@ -754,7 +813,7 @@ button {
   font-family: var(--font-display), sans-serif;
   font-size: 0.86rem;
   font-weight: 750;
-  color: #f4fafc;
+  color: #5a3420;
   letter-spacing: 0.01em;
   white-space: nowrap;
   overflow: hidden;
@@ -765,7 +824,7 @@ button {
   font-family: var(--font-pixel), monospace;
   font-size: 0.62rem;
   letter-spacing: 0.04em;
-  color: #9af0d8;
+  color: #1f5c3a;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

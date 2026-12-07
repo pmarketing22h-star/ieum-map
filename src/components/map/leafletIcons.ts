@@ -1,7 +1,10 @@
 import L from "leaflet";
 import type { IeumEventView } from "@/lib/events/types";
 import {
+  buildClusterMarkerInnerHtml,
   buildEventMarkerInnerHtml,
+  CLUSTER_MARKER_ICON_ANCHOR,
+  CLUSTER_MARKER_ICON_SIZE,
   EVENT_MARKER_ICON_ANCHOR,
   EVENT_MARKER_ICON_SIZE,
   eventMarkerClassName,
@@ -110,20 +113,32 @@ function escapeHtml(value: string): string {
 
 export function createEventDivIcon(
   view: IeumEventView,
-  options?: { selected?: boolean },
+  options?: { selected?: boolean; stackCount?: number },
 ): L.DivIcon {
+  const stackCount = options?.stackCount ?? 1;
   return L.divIcon({
     className: eventMarkerClassName({
       selected: options?.selected,
       calendarState: view.calendarState,
+      stackCount,
     }),
     html: buildEventMarkerInnerHtml(
       escapeHtml(view.title),
       escapeHtml(eventSubLabel(view)),
       view,
+      { stackCount },
     ),
     iconSize: EVENT_MARKER_ICON_SIZE,
     iconAnchor: EVENT_MARKER_ICON_ANCHOR,
     popupAnchor: [40, -36],
+  });
+}
+
+export function createClusterDivIcon(count: number): L.DivIcon {
+  return L.divIcon({
+    className: "ieum-event-marker ieum-event-marker--cluster",
+    html: buildClusterMarkerInnerHtml(count),
+    iconSize: CLUSTER_MARKER_ICON_SIZE,
+    iconAnchor: CLUSTER_MARKER_ICON_ANCHOR,
   });
 }

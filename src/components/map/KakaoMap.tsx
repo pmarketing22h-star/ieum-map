@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { IeumEventView } from "@/lib/events/types";
+import type { EventMapItem } from "@/lib/events/collision";
 import type { MapFocusRequest, MapPick } from "@/lib/map/types";
 import type { MapView } from "@/lib/map/view-session";
 import type { Room } from "@/lib/rooms/types";
 import {
+  buildClusterMarkerInnerHtml,
   buildEventMarkerInnerHtml,
   EVENT_MARKER_KAKAO_X_ANCHOR,
   EVENT_MARKER_KAKAO_Y_ANCHOR,
@@ -85,10 +86,10 @@ interface KakaoMapProps {
   focusRequest?: MapFocusRequest | null;
   /** Phase 3 real presence counts — never mock occupantCount. */
   activeCounts?: Record<string, number>;
-  /** Phase 4.1 TourAPI events (filtered + thinned). */
-  events?: IeumEventView[];
+  /** Phase 4.2 layout items (events + clusters). */
+  eventItems?: EventMapItem[];
   selectedEventId?: string | null;
-  onSelectEvent?: (event: IeumEventView) => void;
+  onEventItemClick?: (item: EventMapItem) => void;
 }
 
 function loadKakaoSdk(appKey: string): Promise<void> {
@@ -134,9 +135,9 @@ export function KakaoMap({
   searchHighlight = null,
   activeCounts = {},
   focusRequest = null,
-  events = [],
+  eventItems = [],
   selectedEventId = null,
-  onSelectEvent,
+  onEventItemClick,
 }: KakaoMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<KakaoMapInstance | null>(null);
@@ -156,7 +157,7 @@ export function KakaoMap({
     setMap: (map: KakaoMapInstance | null) => void;
   } | null>(null);
   const onSelectRef = useRef(onSelect);
-  const onSelectEventRef = useRef(onSelectEvent);
+  const onEventItemClickRef = useRef(onEventItemClick);
   const onPickRef = useRef(onPick);
   const pickModeRef = useRef(pickMode);
   const onViewChangeRef = useRef(onViewChange);
@@ -166,11 +167,11 @@ export function KakaoMap({
 
   useEffect(() => {
     onSelectRef.current = onSelect;
-    onSelectEventRef.current = onSelectEvent;
+    onEventItemClickRef.current = onEventItemClick;
     onPickRef.current = onPick;
     pickModeRef.current = pickMode;
     onViewChangeRef.current = onViewChange;
-  }, [onSelect, onSelectEvent, onPick, pickMode, onViewChange]);
+  }, [onSelect, onEventItemClick, onPick, pickMode, onViewChange]);
 
   useEffect(() => {
     let cancelled = false;
@@ -277,49 +278,67 @@ export function KakaoMap({
     eventOverlaysRef.current.forEach((overlay) => overlay.setMap(null));
     eventOverlaysRef.current = [];
 
-    for (const eventItem of events) {
-      if (
-        eventItem.lat === null ||
-        eventItem.lng === null ||
-        !eventItem.coordsValidated
-      ) {
-        continue;
-      }
-      const selected = selectedEventId === eventItem.id;
+    for (const item of eventItems) {
       const content = document.createElement("button");
       content.type = "button";
+
+      if (item.kind === "cluster") {
+        content.className =
+          "ieum-event-marker ieum-event-marker--kakao ieum-event-marker--cluster";
+        content.innerHTML = buildClusterMarkerInnerHtml(item.count);
+        content.addEventListener("click", (event) => {
+          event.stopPropagation();
+          if (pickModeRef.current) {
+            onPickRef.current?.({ lat: item.lat, lng: item.lng });
+            return;
+          }
+          onEventItemClickRef.current?.(item);
+        });
+        const overlay = new maps.CustomOverlay({
+          position: new maps.LatLng(item.lat, item.lng),
+          content,
+          yAnchor: 0.5,
+          xAnchor: 0.5,
+          zIndex: 5,
+        });
+        overlay.setMap(map);
+        eventOverlaysRef.current.push(overlay);
+        continue;
+      }
+
+      const selected = selectedEventId === item.event.id;
       content.className = eventMarkerClassName({
         kakao: true,
         selected,
-        calendarState: eventItem.calendarState,
+        calendarState: item.event.calendarState,
+        stackCount: item.stack.length,
       });
-      content.innerHTML = buildEventMarkerInnerHtml("", "", eventItem);
-      content.querySelector("strong")!.textContent = eventItem.title;
+      content.innerHTML = buildEventMarkerInnerHtml("", "", item.event, {
+        stackCount: item.stack.length,
+      });
+      content.querySelector("strong")!.textContent = item.event.title;
       content.querySelector(".ieum-event-marker__label span")!.textContent =
-        eventSubLabel(eventItem);
+        eventSubLabel(item.event);
       content.addEventListener("click", (event) => {
         event.stopPropagation();
         if (pickModeRef.current) {
-          onPickRef.current?.({
-            lat: eventItem.lat!,
-            lng: eventItem.lng!,
-          });
+          onPickRef.current?.({ lat: item.lat, lng: item.lng });
           return;
         }
-        onSelectEventRef.current?.(eventItem);
+        onEventItemClickRef.current?.(item);
       });
 
       const overlay = new maps.CustomOverlay({
-        position: new maps.LatLng(eventItem.lat, eventItem.lng),
+        position: new maps.LatLng(item.lat, item.lng),
         content,
         yAnchor: EVENT_MARKER_KAKAO_Y_ANCHOR,
         xAnchor: EVENT_MARKER_KAKAO_X_ANCHOR,
-        zIndex: selected ? 18 : 4,
+        zIndex: selected ? 18 : 6,
       });
       overlay.setMap(map);
       eventOverlaysRef.current.push(overlay);
     }
-  }, [events, selectedEventId]);
+  }, [eventItems, selectedEventId]);
 
   useEffect(() => {
     if (!mapRef.current || !window.kakao) return;

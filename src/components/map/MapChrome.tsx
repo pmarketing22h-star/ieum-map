@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import type { EventFilterChip } from "@/lib/events/types";
 import type { GeoStatus, PlaceSearchResult } from "@/lib/map/types";
 import { PlaceSearch } from "./PlaceSearch";
@@ -26,11 +27,11 @@ interface MapChromeProps {
 }
 
 const FILTERS: { id: EventFilterChip; label: string }[] = [
-  { id: "all", label: "전체 행사" },
+  { id: "all", label: "전체" },
   { id: "festival", label: "축제" },
-  { id: "ongoing", label: "진행중" },
+  { id: "ongoing", label: "진행" },
   { id: "today", label: "오늘" },
-  { id: "week", label: "이번 주" },
+  { id: "week", label: "이번주" },
 ];
 
 export function MapChrome({
@@ -50,6 +51,7 @@ export function MapChrome({
   eventsStale = false,
   eventsConfigured = false,
 }: MapChromeProps) {
+  const [legendOpen, setLegendOpen] = useState(false);
   const locating = geoStatus === "locating";
   const locateLabel = locating
     ? "위치 확인 중…"
@@ -127,13 +129,11 @@ export function MapChrome({
           ))}
           {eventsLastUpdatedLabel ? (
             <span className="map-event-filters__updated">
-              갱신 {eventsLastUpdatedLabel}
+              {eventsLastUpdatedLabel}
               {eventsStale ? " · 지연" : ""}
             </span>
           ) : eventsConfigured === false ? (
-            <span className="map-event-filters__updated">
-              행사 키 미설정
-            </span>
+            <span className="map-event-filters__updated">키 미설정</span>
           ) : null}
         </div>
       ) : null}
@@ -144,55 +144,72 @@ export function MapChrome({
         <span>스크롤로 확대</span>
       </div>
 
-      <aside className="map-legend" aria-label="맵 범례">
-        <p className="map-legend__title">범례</p>
-        <ul className="map-legend__list">
-          <li>
-            <span className="map-legend__swatch map-legend__swatch--room" aria-hidden />
-            채팅 방
-          </li>
-          <li>
-            <span className="map-legend__swatch map-legend__swatch--selected" aria-hidden />
-            선택된 방
-          </li>
-          {showActiveLegend ? (
+      <aside
+        className={
+          legendOpen ? "map-legend is-open" : "map-legend is-collapsed"
+        }
+        aria-label="맵 범례"
+      >
+        <button
+          type="button"
+          className="map-legend__toggle"
+          aria-expanded={legendOpen}
+          onClick={() => setLegendOpen((open) => !open)}
+        >
+          <span className="map-legend__title">범례</span>
+          <span className="map-legend__chevron" aria-hidden>
+            {legendOpen ? "▾" : "▴"}
+          </span>
+        </button>
+        {legendOpen ? (
+          <ul className="map-legend__list">
             <li>
-              <span
-                className="map-legend__swatch map-legend__swatch--active"
-                aria-hidden
-              />
-              활성 채팅방
+              <span className="map-legend__swatch map-legend__swatch--room" aria-hidden />
+              채팅 방
             </li>
-          ) : null}
-          <li>
-            <span className="map-legend__swatch map-legend__swatch--festival" aria-hidden />
-            축제 · 행사
-          </li>
-          <li>
-            <span className="map-legend__swatch map-legend__swatch--event-live" aria-hidden />
-            진행중 행사
-          </li>
-          <li>
-            <span className="map-legend__swatch map-legend__swatch--landmark" aria-hidden />
-            랜드마크
-          </li>
-          <li>
-            <span className="map-legend__swatch map-legend__swatch--rail" aria-hidden />
-            기차역
-          </li>
-          <li>
-            <span className="map-legend__swatch map-legend__swatch--metro" aria-hidden />
-            지하철
-          </li>
-          <li>
-            <span className="map-legend__swatch map-legend__swatch--airport" aria-hidden />
-            공항
-          </li>
-          <li>
-            <span className="map-legend__swatch map-legend__swatch--park" aria-hidden />
-            공원 · 나무
-          </li>
-        </ul>
+            <li>
+              <span className="map-legend__swatch map-legend__swatch--selected" aria-hidden />
+              선택된 방
+            </li>
+            {showActiveLegend ? (
+              <li>
+                <span
+                  className="map-legend__swatch map-legend__swatch--active"
+                  aria-hidden
+                />
+                활성 채팅방
+              </li>
+            ) : null}
+            <li>
+              <span className="map-legend__swatch map-legend__swatch--festival" aria-hidden />
+              축제 · 행사
+            </li>
+            <li>
+              <span className="map-legend__swatch map-legend__swatch--event-live" aria-hidden />
+              진행중 행사
+            </li>
+            <li>
+              <span className="map-legend__swatch map-legend__swatch--landmark" aria-hidden />
+              랜드마크
+            </li>
+            <li>
+              <span className="map-legend__swatch map-legend__swatch--rail" aria-hidden />
+              기차역
+            </li>
+            <li>
+              <span className="map-legend__swatch map-legend__swatch--metro" aria-hidden />
+              지하철
+            </li>
+            <li>
+              <span className="map-legend__swatch map-legend__swatch--airport" aria-hidden />
+              공항
+            </li>
+            <li>
+              <span className="map-legend__swatch map-legend__swatch--park" aria-hidden />
+              공원 · 나무
+            </li>
+          </ul>
+        ) : null}
       </aside>
     </>
   );

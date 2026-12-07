@@ -10,12 +10,14 @@ import {
   registerIeumPixelImages,
 } from "@/lib/map/pixel-sprites";
 import { registerIeumPoiSprites } from "@/lib/map/poi-sprites";
-import type { IeumEventView } from "@/lib/events/types";
+import type { EventMapItem } from "@/lib/events/collision";
 import type { MapFocusRequest, MapPick } from "@/lib/map/types";
 import { readMapViewSession, type MapView } from "@/lib/map/view-session";
 import type { Room } from "@/lib/rooms/types";
 import {
+  buildClusterMarkerInnerHtml,
   buildEventMarkerInnerHtml,
+  CLUSTER_MARKER_ICON_ANCHOR,
   EVENT_MARKER_ICON_ANCHOR,
   eventMarkerClassName,
   eventSubLabel,
@@ -64,7 +66,10 @@ function addTreeLayer(
   });
 }
 
-/** Phase 3.2 — softens OFM roads/buildings/labels toward Stardew-cozy village. */
+/**
+ * Phase 4.2 — calm Stardew-cozy basemap: soft ground, quiet buildings,
+ * alleys only at detail zoom. Landmarks/POIs stay.
+ */
 function applyStardewCozyBasemapTweaks(map: MapLibreMapInstance) {
   const setPaint = (id: string, prop: string, value: unknown) => {
     if (!map.getLayer(id)) return;
@@ -83,109 +88,139 @@ function applyStardewCozyBasemapTweaks(map: MapLibreMapInstance) {
     }
   };
 
-  // Warm lime / sky-blue fallbacks (patterns cover most fills).
-  setPaint("background", "background-color", "#a8e878");
-  setPaint("water", "fill-color", "#5eb8f5");
-  setPaint("landuse_residential", "fill-color", "#a6e878");
-  setPaint("landuse_park", "fill-color", "#68c85a");
-  setPaint("landcover_wood", "fill-color", "#458f3e");
-  setPaint("ieum-water-shore", "line-color", "#2b7ec8");
-  setPaint("ieum-water-shore", "line-width", 1.4);
-  setPaint("waterway", "line-color", "#3aa0ef");
+  // Phase 4.2 palette — calm background, rooms/events foreground.
+  setPaint("background", "background-color", "#DFE8C5");
+  setPaint("water", "fill-color", "#A3CDDC");
+  setPaint("landuse_residential", "fill-color", "#DFE8C5");
+  setPaint("landuse_park", "fill-color", "#B8CEA0");
+  setPaint("landcover_wood", "fill-color", "#89A875");
+  setPaint("ieum-water-shore", "line-color", "#7BA8B8");
+  setPaint("ieum-water-shore", "line-width", 1.1);
+  setPaint("waterway", "line-color", "#8BB8C8");
 
-  // Wider beige dirt roads; clearer majors; alleys earlier.
-  setPaint("highway_path", "line-color", "#e2d0a4");
-  setPaint("highway_path", "line-opacity", 0.75);
+  // Soft roads; de-emphasize alleys at low zoom.
+  setPaint("highway_path", "line-color", "#E8DFC9");
+  setPaint("highway_path", "line-opacity", [
+    "interpolate",
+    ["linear"],
+    ["zoom"],
+    14,
+    0,
+    15,
+    0.35,
+    17,
+    0.55,
+  ]);
   setPaint("highway_path", "line-width", [
     "step",
     ["zoom"],
-    1.2,
-    14,
+    0.8,
+    15,
+    1.4,
+    17,
     2,
-    16,
-    2.8,
   ]);
-  setLayout("highway_path", "visibility", "visible");
   if (map.getLayer("highway_path")) {
     try {
-      map.setLayerZoomRange("highway_path", 13, 24);
+      map.setLayerZoomRange("highway_path", 15, 24);
     } catch {
       // ignore
     }
   }
-  setPaint("highway_minor", "line-color", "#f0e2b8");
+  setPaint("highway_minor", "line-color", "#F5EBD5");
   setPaint("highway_minor", "line-opacity", [
     "interpolate",
     ["linear"],
     ["zoom"],
-    12,
-    0,
     13,
-    0.45,
-    15,
-    0.8,
+    0,
+    14,
+    0.25,
+    16,
+    0.55,
     18,
-    0.92,
+    0.7,
   ]);
   setPaint("highway_minor", "line-width", [
     "step",
     ["zoom"],
-    1.6,
-    14,
-    2.4,
-    16,
-    3.4,
-    18,
-    4.2,
+    1.2,
+    15,
+    1.8,
+    17,
+    2.6,
   ]);
   if (map.getLayer("highway_minor")) {
     try {
-      map.setLayerZoomRange("highway_minor", 13, 24);
+      map.setLayerZoomRange("highway_minor", 14, 24);
     } catch {
       // ignore
     }
   }
-  setPaint("highway_major_inner", "line-color", "#f2e2b0");
-  setPaint("highway_major_subtle", "line-color", "#f2e2b0");
-  setPaint("highway_motorway_inner", "line-color", "#eed9a0");
-  setPaint("highway_major_casing", "line-color", "#a07040");
-  setPaint("highway_motorway_casing", "line-color", "#a07040");
-  // Soften mint motorway glow → warm dirt accent
-  setPaint("ieum-mint-motorway-glow", "line-color", "#d4b878");
-  setPaint("ieum-mint-motorway-glow", "line-opacity", 0.35);
+  setPaint("highway_major_inner", "line-color", "#F5EBD5");
+  setPaint("highway_major_subtle", "line-color", "#F5EBD5");
+  setPaint("highway_motorway_inner", "line-color", "#EDE0C4");
+  setPaint("highway_major_casing", "line-color", "#C8B69C");
+  setPaint("highway_motorway_casing", "line-color", "#C8B69C");
+  setPaint("ieum-mint-motorway-glow", "line-color", "#C8B69C");
+  setPaint("ieum-mint-motorway-glow", "line-opacity", 0.22);
 
-  // Cute wood/cream bridges (existing pier layers)
-  setPaint("road_area_pier", "fill-color", "#d4b890");
-  setPaint("road_pier", "line-color", "#c4a878");
-  setPaint("road_pier", "line-width", 3.2);
+  setPaint("road_area_pier", "fill-color", "#E8DFC9");
+  setPaint("road_pier", "line-color", "#C8B69C");
+  setPaint("road_pier", "line-width", 2.6);
 
-  // Reduce generic building dominance
+  // Generic buildings: hidden low zoom; soft blocks mid; detail only high.
+  // No fill-pattern (avoids stripe double-render with solid fill).
+  for (const id of ["building", "building_roof"]) {
+    try {
+      if (map.getLayer(id)) map.setPaintProperty(id, "fill-pattern", undefined as never);
+    } catch {
+      // ignore — some styles reject clearing pattern
+    }
+  }
+  if (map.getLayer("building")) {
+    try {
+      map.setLayerZoomRange("building", 13, 24);
+    } catch {
+      // ignore
+    }
+  }
+  if (map.getLayer("building_roof")) {
+    try {
+      map.setLayerZoomRange("building_roof", 15, 24);
+    } catch {
+      // ignore
+    }
+  }
+  setPaint("building", "fill-color", "#E8DFC9");
+  setPaint("building_roof", "fill-color", "#E0D4BC");
+  setPaint("building", "fill-outline-color", "#C8B69C");
+  setPaint("building_roof", "fill-outline-color", "#C8B69C");
   setPaint("building", "fill-opacity", [
     "interpolate",
     ["linear"],
     ["zoom"],
-    12,
-    0.35,
+    13,
+    0.18,
     14,
-    0.55,
-    16,
-    0.7,
+    0.28,
+    15.5,
+    0.4,
+    17,
+    0.52,
   ]);
   setPaint("building_roof", "fill-opacity", [
     "interpolate",
     ["linear"],
     ["zoom"],
-    12,
-    0.3,
-    14,
-    0.5,
-    16,
-    0.65,
+    15,
+    0.22,
+    16.5,
+    0.36,
+    18,
+    0.48,
   ]);
-  setPaint("building", "fill-color", "#f3e6c8");
-  setPaint("building_roof", "fill-color", "#e8d4a8");
 
-  // Cut noisy road name clutter; keep place names cream/brown
   setLayout("highway_name_other", "visibility", "none");
   setLayout("highway_name_motorway", "visibility", "none");
   for (const id of [
@@ -196,21 +231,20 @@ function applyStardewCozyBasemapTweaks(map: MapLibreMapInstance) {
     "place_city",
     "place_city_large",
   ]) {
-    setPaint(id, "text-color", "#5a3420");
-    setPaint(id, "text-halo-color", "#fff8ea");
-    setPaint(id, "text-halo-width", 1.8);
+    setPaint(id, "text-color", "#28543A");
+    setPaint(id, "text-halo-color", "#FFF8E7");
+    setPaint(id, "text-halo-width", 1.6);
   }
-  // Suburb/other labels only at neighborhood zoom
   if (map.getLayer("place_other")) {
     try {
-      map.setLayerZoomRange("place_other", 12, 24);
+      map.setLayerZoomRange("place_other", 13, 24);
     } catch {
       // ignore
     }
   }
   if (map.getLayer("place_suburb")) {
     try {
-      map.setLayerZoomRange("place_suburb", 11, 24);
+      map.setLayerZoomRange("place_suburb", 12, 24);
     } catch {
       // ignore
     }
@@ -221,14 +255,13 @@ function applyStardewCozyBasemapTweaks(map: MapLibreMapInstance) {
 function applyIeumPixelWorld(map: MapLibreMapInstance) {
   registerIeumPixelImages(map);
 
+  // Phase 4.2: do NOT pattern-fill buildings (stripe + solid = double render).
+  // Soft solid #E8DFC9 residential blocks only; landmarks stay as POI sprites.
   const patternLayers: Array<{ layerId: string; imageId: string }> = [
     { layerId: "water", imageId: IEUM_PIXEL_IMAGE_IDS.waterWave },
     { layerId: "landuse_residential", imageId: IEUM_PIXEL_IMAGE_IDS.grassCity },
     { layerId: "landuse_park", imageId: IEUM_PIXEL_IMAGE_IDS.grassPark },
     { layerId: "landcover_wood", imageId: IEUM_PIXEL_IMAGE_IDS.grassForest },
-    // Soft apartment/house fills from real OFM building polygons only.
-    { layerId: "building", imageId: IEUM_PIXEL_IMAGE_IDS.buildingWall },
-    { layerId: "building_roof", imageId: IEUM_PIXEL_IMAGE_IDS.buildingWall },
   ];
 
   for (const { layerId, imageId } of patternLayers) {
@@ -650,15 +683,15 @@ interface MapLibreMapProps {
   focusRequest?: MapFocusRequest | null;
   /** Phase 3 real presence counts — never mock occupantCount. */
   activeCounts?: Record<string, number>;
-  /** Phase 4.1 TourAPI events (already filtered + thinned). */
-  events?: IeumEventView[];
+  /** Phase 4.2 layout items (events + clusters). */
+  eventItems?: EventMapItem[];
   selectedEventId?: string | null;
-  onSelectEvent?: (event: IeumEventView) => void;
+  onEventItemClick?: (item: EventMapItem) => void;
   /** Fired once when MapLibre or its style/tiles cannot start — parent falls back to Leaflet. */
   onEngineFailure?: (reason: string) => void;
 }
 
-type OverlayKind = "room" | "draft" | "user" | "search" | "event";
+type OverlayKind = "room" | "draft" | "user" | "search" | "event" | "cluster";
 
 interface OverlayHandle {
   kind: OverlayKind;
@@ -732,9 +765,9 @@ export function MapLibreMap({
   searchHighlight = null,
   focusRequest = null,
   activeCounts = {},
-  events = [],
+  eventItems = [],
   selectedEventId = null,
-  onSelectEvent,
+  onEventItemClick,
   onEngineFailure,
 }: MapLibreMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -744,7 +777,7 @@ export function MapLibreMap({
   const pickModeRef = useRef(pickMode);
   const onPickRef = useRef(onPick);
   const onSelectRef = useRef(onSelect);
-  const onSelectEventRef = useRef(onSelectEvent);
+  const onEventItemClickRef = useRef(onEventItemClick);
   const onViewChangeRef = useRef(onViewChange);
   const onEngineFailureRef = useRef(onEngineFailure);
   const roomsRef = useRef(rooms);
@@ -755,7 +788,7 @@ export function MapLibreMap({
   pickModeRef.current = pickMode;
   onPickRef.current = onPick;
   onSelectRef.current = onSelect;
-  onSelectEventRef.current = onSelectEvent;
+  onEventItemClickRef.current = onEventItemClick;
   onViewChangeRef.current = onViewChange;
   onEngineFailureRef.current = onEngineFailure;
   roomsRef.current = rooms;
@@ -989,44 +1022,59 @@ export function MapLibreMap({
       }
     }
 
-    for (const eventItem of events) {
-      if (
-        eventItem.lat === null ||
-        eventItem.lng === null ||
-        !eventItem.coordsValidated
-      ) {
+    for (const item of eventItems) {
+      if (item.kind === "cluster") {
+        upsert(
+          item.id,
+          "cluster",
+          item.lat,
+          item.lng,
+          "ieum-event-marker ieum-event-marker--cluster",
+          buildClusterMarkerInnerHtml(item.count),
+          () => {
+            if (pickModeRef.current) {
+              onPickRef.current?.({ lat: item.lat, lng: item.lng });
+              return;
+            }
+            onEventItemClickRef.current?.(item);
+          },
+          CLUSTER_MARKER_ICON_ANCHOR,
+        );
+        const handle = overlaysRef.current.get(item.id);
+        if (handle) handle.element.style.zIndex = "50";
         continue;
       }
-      const selected = selectedEventId === eventItem.id;
+
+      const selected = selectedEventId === item.event.id;
       upsert(
-        `event:${eventItem.id}`,
+        item.id,
         "event",
-        eventItem.lat,
-        eventItem.lng,
+        item.lat,
+        item.lng,
         eventMarkerClassName({
           selected,
-          calendarState: eventItem.calendarState,
+          calendarState: item.event.calendarState,
+          stackCount: item.stack.length,
         }),
         buildEventMarkerInnerHtml(
-          escapeHtml(eventItem.title),
-          escapeHtml(eventSubLabel(eventItem)),
-          eventItem,
+          escapeHtml(item.event.title),
+          escapeHtml(eventSubLabel(item.event)),
+          item.event,
+          { stackCount: item.stack.length },
         ),
         () => {
           if (pickModeRef.current) {
-            onPickRef.current?.({
-              lat: eventItem.lat!,
-              lng: eventItem.lng!,
-            });
+            onPickRef.current?.({ lat: item.lat, lng: item.lng });
             return;
           }
-          onSelectEventRef.current?.(eventItem);
+          onEventItemClickRef.current?.(item);
         },
         EVENT_MARKER_ICON_ANCHOR,
       );
-      const handle = overlaysRef.current.get(`event:${eventItem.id}`);
+      const handle = overlaysRef.current.get(item.id);
       if (handle) {
-        handle.element.style.zIndex = selected ? "180" : "40";
+        // Rooms/events above soft basemap; presence rooms stay higher via room z-index.
+        handle.element.style.zIndex = selected ? "180" : "55";
       }
     }
 
@@ -1102,7 +1150,7 @@ export function MapLibreMap({
     userLocation,
     searchHighlight,
     activeCounts,
-    events,
+    eventItems,
     selectedEventId,
   ]);
 

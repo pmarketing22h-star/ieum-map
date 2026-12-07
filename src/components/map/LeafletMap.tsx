@@ -20,12 +20,13 @@ import {
 } from "@react-leaflet/core";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import type { IeumEventView } from "@/lib/events/types";
+import type { EventMapItem } from "@/lib/events/collision";
 import { IEUM_LEAFLET_BASEMAP } from "@/lib/map/basemap";
 import type { MapFocusRequest, MapPick } from "@/lib/map/types";
 import { readMapViewSession, type MapView } from "@/lib/map/view-session";
 import type { Room } from "@/lib/rooms/types";
 import {
+  createClusterDivIcon,
   createDraftDivIcon,
   createEventDivIcon,
   createRoomDivIcon,
@@ -53,10 +54,10 @@ interface LeafletMapProps {
   activeCounts?: Record<string, number>;
   /** External pan from GPS / search — independent of room FocusSelected. */
   focusRequest?: MapFocusRequest | null;
-  /** Phase 4.1 TourAPI events (filtered + thinned). */
-  events?: IeumEventView[];
+  /** Phase 4.2 layout items (events + clusters). */
+  eventItems?: EventMapItem[];
   selectedEventId?: string | null;
-  onSelectEvent?: (event: IeumEventView) => void;
+  onEventItemClick?: (item: EventMapItem) => void;
 }
 
 type LeafletContextValue = ReturnType<typeof createLeafletContext>;
@@ -281,9 +282,9 @@ export function LeafletMap({
   searchHighlight = null,
   focusRequest = null,
   activeCounts = {},
-  events = [],
+  eventItems = [],
   selectedEventId = null,
-  onSelectEvent,
+  onEventItemClick,
 }: LeafletMapProps) {
   useEffect(() => {
     // Avoid default marker asset 404s under Next bundling.
@@ -342,30 +343,45 @@ export function LeafletMap({
           />
         );
       })}
-      {events.map((eventItem) => {
-        if (
-          eventItem.lat === null ||
-          eventItem.lng === null ||
-          !eventItem.coordsValidated
-        ) {
-          return null;
+      {eventItems.map((item) => {
+        if (item.kind === "cluster") {
+          return (
+            <Marker
+              key={item.id}
+              position={[item.lat, item.lng]}
+              icon={createClusterDivIcon(item.count)}
+              eventHandlers={{
+                click: () => {
+                  if (pickMode) {
+                    onPick?.({ lat: item.lat, lng: item.lng });
+                    return;
+                  }
+                  onEventItemClick?.(item);
+                },
+              }}
+              zIndexOffset={50}
+            />
+          );
         }
-        const selected = selectedEventId === eventItem.id;
+        const selected = selectedEventId === item.event.id;
         return (
           <Marker
-            key={eventItem.id}
-            position={[eventItem.lat, eventItem.lng]}
-            icon={createEventDivIcon(eventItem, { selected })}
+            key={item.id}
+            position={[item.lat, item.lng]}
+            icon={createEventDivIcon(item.event, {
+              selected,
+              stackCount: item.stack.length,
+            })}
             eventHandlers={{
               click: () => {
                 if (pickMode) {
-                  onPick?.({ lat: eventItem.lat!, lng: eventItem.lng! });
+                  onPick?.({ lat: item.lat, lng: item.lng });
                   return;
                 }
-                onSelectEvent?.(eventItem);
+                onEventItemClick?.(item);
               },
             }}
-            zIndexOffset={selected ? 180 : 40}
+            zIndexOffset={selected ? 180 : 55}
           />
         );
       })}

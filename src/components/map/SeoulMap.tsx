@@ -3,7 +3,10 @@
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { fetchEventsList } from "@/lib/events/client";
-import { thinEventsForZoom } from "@/lib/events/collision";
+import {
+  layoutEventsForZoom,
+  type EventMapItem,
+} from "@/lib/events/collision";
 import { filterEvents } from "@/lib/events/filters";
 import { formatSeoulTimestamp } from "@/lib/events/status";
 import type {
@@ -34,6 +37,7 @@ import { hasHostToken, listHostRoomHints } from "@/lib/rooms/host-token";
 import type { Room } from "@/lib/rooms/types";
 import { CreateRoomShell } from "./CreateRoomShell";
 import { EventPreview } from "./EventPreview";
+import { EventStackList } from "./EventStackList";
 import { MapChrome } from "./MapChrome";
 import { RoomPreview } from "./RoomPreview";
 
@@ -123,6 +127,10 @@ function SeoulMapClient({
   const [eventsMeta, setEventsMeta] = useState<EventsSnapshotMeta | null>(null);
   const [eventFilter, setEventFilter] = useState<EventFilterChip>("all");
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [eventStack, setEventStack] = useState<{
+    title: string;
+    events: IeumEventView[];
+  } | null>(null);
 
   useEffect(() => {
     writeMapViewSession({
@@ -161,8 +169,8 @@ function SeoulMapClient({
     [events, eventFilter],
   );
 
-  const visibleEvents = useMemo(
-    () => thinEventsForZoom(filteredEvents, view.zoom),
+  const eventItems = useMemo(
+    () => layoutEventsForZoom(filteredEvents, view.zoom),
     [filteredEvents, view.zoom],
   );
 
@@ -204,18 +212,51 @@ function SeoulMapClient({
   function openCreate() {
     setSelectedId(null);
     setSelectedEventId(null);
+    setEventStack(null);
     setDraftPick(null);
     setCreateOpen(true);
   }
 
   function handleSelectRoom(room: Room) {
     setSelectedEventId(null);
+    setEventStack(null);
     setSelectedId(room.id);
   }
 
   function handleSelectEvent(event: IeumEventView) {
     setSelectedId(null);
+    setEventStack(null);
     setSelectedEventId(event.id);
+  }
+
+  function handleEventItemClick(item: EventMapItem) {
+    // Create-mode pick is handled inside map engines via onPick.
+    if (item.kind === "cluster") {
+      if (view.zoom + 0.35 < item.expandZoom) {
+        setEventStack(null);
+        requestFocus({ lat: item.lat, lng: item.lng }, item.expandZoom);
+        return;
+      }
+      setSelectedId(null);
+      setSelectedEventId(null);
+      setEventStack({
+        title: `이 일대 행사 ${item.count}건`,
+        events: item.events,
+      });
+      return;
+    }
+
+    if (item.stack.length > 1) {
+      setSelectedId(null);
+      setSelectedEventId(null);
+      setEventStack({
+        title: `같은 장소 행사 ${item.stack.length}건`,
+        events: item.stack,
+      });
+      return;
+    }
+
+    handleSelectEvent(item.event);
   }
 
   function closeCreate() {
@@ -320,9 +361,9 @@ function SeoulMapClient({
     searchHighlight,
     focusRequest,
     activeCounts,
-    events: visibleEvents,
+    eventItems,
     selectedEventId,
-    onSelectEvent: handleSelectEvent,
+    onEventItemClick: handleEventItemClick,
   };
 
   return (
@@ -390,7 +431,16 @@ function SeoulMapClient({
         />
       ) : null}
 
-      {!createOpen && !selected && selectedEvent ? (
+      {!createOpen && !selected && eventStack ? (
+        <EventStackList
+          title={eventStack.title}
+          events={eventStack.events}
+          onSelect={handleSelectEvent}
+          onClose={() => setEventStack(null)}
+        />
+      ) : null}
+
+      {!createOpen && !selected && !eventStack && selectedEvent ? (
         <EventPreview
           key={selectedEvent.id}
           event={selectedEvent}

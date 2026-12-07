@@ -153,6 +153,11 @@ export async function fetchMemberProfile(
   }
 }
 
+/**
+ * Merge local drafts under server row.
+ * Prefer server nickname/avatar/bio/onboardingCompleted when DB has them.
+ * Never invent onboarding_completed_at from localStorage (5.3 only).
+ */
 function mergeLocalOnly(
   userId: string,
   remote: MemberProfileStub | null,
@@ -178,7 +183,7 @@ function mergeLocalOnly(
     avatar,
     bio: remote?.bio ?? null,
     onboardingCompleted: remote?.onboardingCompleted ?? false,
-    profileBasicsDone: Boolean(nickname && avatar) || Boolean(remote?.profileBasicsDone),
+    profileBasicsDone: Boolean(nickname && avatar),
   };
 }
 
@@ -208,15 +213,27 @@ export async function checkNicknameAvailable(
 
   try {
     const sb = getSupabaseAuthClient();
+    // Public projection only — base `profiles` is own-row SELECT after hardened RLS.
     const { data, error } = await sb
-      .from("profiles")
-      .select("user_id")
+      .from("profiles_public")
+      .select("user_id, nickname")
       .ilike("nickname", v.value)
       .maybeSingle();
     if (error) {
-      // Table missing → treat as available (local uniqueness only).
-      if (isMissingTableError(error)) return { available: true, reason: "offline" };
-      // Case-insensitive: use lower match via filter if ilike unsupported
+      if (isMissingTableError(error) || (error.message || "").includes("profiles_public")) {
+        // Fallback: legacy broad profiles read (pre-harden) or table missing.
+        const legacy = await sb
+          .from("profiles")
+          .select("user_id")
+          .ilike("nickname", v.value)
+          .maybeSingle();
+        if (legacy.error) {
+          return { available: true, reason: "offline" };
+        }
+        if (!legacy.data) return { available: true };
+        if ((legacy.data.user_id as string) === userId) return { available: true };
+        return { available: false, reason: "taken" };
+      }
       return { available: true, reason: "offline" };
     }
     if (!data) return { available: true };

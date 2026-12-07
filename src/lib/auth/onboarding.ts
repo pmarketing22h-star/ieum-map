@@ -56,25 +56,32 @@ export function resolveOnboardingStep(
   return "interests";
 }
 
+/**
+ * Nickname + pixel avatar required before map soft-complete counts.
+ * Prefers server profile fields when present; local drafts fill gaps pre-SQL.
+ */
 export function hasProfileBasics(
   profile: MemberProfileStub | null,
   userId: string,
 ): boolean {
-  if (profile?.profileBasicsDone) return true;
   if (profile?.nickname && profile?.avatar) return true;
+  if (profile?.profileBasicsDone) return true;
+  // Server row incomplete — allow local drafts only as Preview fallback.
   return hasLocalProfileBasics(userId);
 }
 
 /**
  * Where to send the member after Google callback / login.
- * Completed (5.3 flag) or soft-complete after 5.2 wizard → `/`.
- * Otherwise → `/onboarding`.
+ *
+ * Soft-complete alone must NOT skip onboarding (fixes 5.1.2 stub latch).
+ * Require nickname+avatar basics first; full onboarding_completed_at is 5.3 only.
  */
 export function resolvePostAuthPath(
   profile: MemberProfileStub | null,
   userId: string,
 ): string {
   if (profile?.onboardingCompleted) return "/";
+  if (!hasProfileBasics(profile, userId)) return "/onboarding";
   if (isOnboardingSoftComplete(userId)) return "/";
   return "/onboarding";
 }

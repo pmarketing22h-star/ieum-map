@@ -58,9 +58,9 @@ button {
   width: 100%;
   overflow: hidden;
   background:
-    radial-gradient(1200px 600px at 12% -10%, rgba(31, 191, 154, 0.16), transparent 55%),
-    radial-gradient(900px 500px at 90% 0%, rgba(11, 111, 150, 0.28), transparent 50%),
-    linear-gradient(180deg, #0b1822 0%, #102532 45%, #0b2230 100%);
+    radial-gradient(1200px 600px at 12% -10%, rgba(31, 191, 154, 0.18), transparent 55%),
+    radial-gradient(900px 500px at 90% 0%, rgba(20, 148, 194, 0.2), transparent 50%),
+    linear-gradient(180deg, #eef8fb 0%, #f7fcfd 40%, #eaf4f8 100%);
 }
 
 .seoul-map__stage {
@@ -72,7 +72,7 @@ button {
 .ieum-map-canvas {
   width: 100%;
   height: 100%;
-  background: #0b1822;
+  background: #d9ecf2;
 }
 
 .ieum-map-canvas--kakao {
@@ -86,35 +86,18 @@ button {
   font-family: var(--font-pixel), monospace;
   font-size: 12px;
   letter-spacing: 0.08em;
-  color: #9af0d8;
-  background: linear-gradient(135deg, #102532, #0b6f96 60%, #0b1822);
+  color: var(--ieum-wave-deep);
+  background: linear-gradient(135deg, #dff1f6, #f4fafc);
 }
 
 .leaflet-container {
   font: inherit;
-  background: #0b1822;
+  background: #d9ecf2;
 }
 
-/*
- * Phase 2 basemap is Carto Dark Matter (real styled tiles).
- * Mild contrast only — not a CSS-filter “fake pixel map”.
- */
+/* OSM tiles (Phase 2 reverted from Carto key wall) — mild foam soften only */
 .leaflet-tile-pane {
-  filter: contrast(1.06) saturate(0.92) brightness(0.98);
-}
-
-.leaflet-tile-pane img {
-  image-rendering: auto;
-}
-
-.leaflet-control-attribution {
-  background: color-mix(in srgb, #102532 88%, transparent) !important;
-  color: color-mix(in srgb, white 70%, #9af0d8) !important;
-  font-size: 10px !important;
-}
-
-.leaflet-control-attribution a {
-  color: #9af0d8 !important;
+  filter: saturate(0.88) contrast(0.96) brightness(1.03);
 }
 
 /* —— Chrome —— */
@@ -584,9 +567,10 @@ button {
   max-width: 11.5rem;
   padding: 0.22rem 0.45rem 0.26rem;
   line-height: 1.2;
-  background: color-mix(in srgb, #102532 92%, #1fbf9a);
-  border: 1px solid color-mix(in srgb, #9af0d8 45%, transparent);
-  box-shadow: 2px 2px 0 rgba(16, 37, 50, 0.55);
+  /* Navy + mint accents readable on light OSM */
+  background: color-mix(in srgb, #102532 88%, #1fbf9a);
+  border: 1px solid color-mix(in srgb, #1fbf9a 40%, #102532);
+  box-shadow: 2px 2px 0 rgba(16, 37, 50, 0.18);
   border-radius: 2px;
 }
 

@@ -79,6 +79,40 @@ button {
   min-height: 100%;
 }
 
+.ieum-map-canvas--maplibre {
+  background: #071422;
+}
+
+.ieum-maplibre-marker {
+  position: relative;
+  pointer-events: auto;
+}
+
+.ieum-map-canvas--maplibre .maplibregl-canvas,
+.ieum-map-canvas--maplibre .maplibregl-canvas-container {
+  image-rendering: auto;
+}
+
+.ieum-map-canvas--maplibre .maplibregl-ctrl-attrib {
+  font-size: 10px;
+  background: color-mix(in srgb, #071422 82%, transparent);
+  color: #a8f7e8;
+}
+
+.ieum-map-canvas--maplibre .maplibregl-ctrl-attrib a {
+  color: #5eead4;
+}
+
+.ieum-map-canvas--maplibre .maplibregl-ctrl-group {
+  background: color-mix(in srgb, #0c1d33 92%, white);
+  border: 1px solid color-mix(in srgb, #5eead4 35%, #0c1d33);
+  box-shadow: none;
+}
+
+.ieum-map-canvas--maplibre .maplibregl-ctrl-group button {
+  background-color: transparent;
+}
+
 .ieum-map-loading {
   display: grid;
   place-items: center;
@@ -619,7 +653,7 @@ button {
   }
 }
 
-/* Leaflet zoom tiers (ZoomTier in LeafletMap) — keep lat/lng fixed, scale UI only */
+/* Zoom tiers (Leaflet + MapLibre) — keep lat/lng fixed, scale UI only */
 .ieum-map-canvas.ieum-map--z-far .ieum-marker__label {
   display: none;
 }
@@ -640,6 +674,19 @@ button {
 .ieum-map-canvas.ieum-map--z-mid .ieum-marker__house {
   transform: scale(0.88);
   transform-origin: bottom center;
+}
+
+/*
+ * Future mint active glow — CSS hook only.
+ * Do not add .is-active from mock occupantCount; wait for real presence.
+ */
+.ieum-marker.is-active .ieum-marker__window {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ieum-mint) 70%, white);
+  background: color-mix(in srgb, var(--ieum-mint) 55%, #f6ff9a);
+}
+
+.ieum-marker.is-active .ieum-marker__building {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--ieum-mint) 45%, transparent));
 }
 
 /* —— Preview panel —— */
@@ -827,7 +874,9 @@ button {
 }
 
 .ieum-map-canvas.is-pick-mode,
-.ieum-map-canvas.is-pick-mode .leaflet-container {
+.ieum-map-canvas.is-pick-mode .leaflet-container,
+.ieum-map-canvas--maplibre.is-pick-mode,
+.ieum-map-canvas--maplibre.is-pick-mode .maplibregl-canvas {
   cursor: crosshair;
 }
 

@@ -43,6 +43,14 @@ const LeafletMap = dynamic(
   },
 );
 
+const MapLibreMap = dynamic(
+  () => import("./MapLibreMap").then((m) => m.MapLibreMap),
+  {
+    ssr: false,
+    loading: () => <div className="ieum-map-loading">픽셀 맵 불러오는 중…</div>,
+  },
+);
+
 const KakaoMap = dynamic(
   () => import("./KakaoMap").then((m) => m.KakaoMap),
   {
@@ -53,7 +61,7 @@ const KakaoMap = dynamic(
 
 interface SeoulMapProps {
   rooms: Room[];
-  provider: "kakao" | "leaflet";
+  provider: "kakao" | "maplibre" | "leaflet";
   kakaoAppKey?: string;
   persistenceLabel?: string;
 }
@@ -94,6 +102,10 @@ function SeoulMapClient({
   const focusSeq = useRef(0);
   const bannerTimer = useRef<number | null>(null);
   const [geoSupported] = useState(() => isGeolocationAvailable());
+  /** MapLibre → Leaflet OSM fallback (tile/style/WebGL failure). Kakao path unchanged. */
+  const [mapEngine, setMapEngine] = useState<"maplibre" | "leaflet">(() =>
+    provider === "leaflet" ? "leaflet" : "maplibre",
+  );
 
   useEffect(() => {
     writeMapViewSession({
@@ -115,7 +127,11 @@ function SeoulMapClient({
   );
 
   const providerLabel = [
-    provider === "kakao" ? "Kakao Maps" : "Leaflet · OSM",
+    provider === "kakao"
+      ? "Kakao Maps"
+      : mapEngine === "maplibre"
+        ? "MapLibre · OpenFreeMap"
+        : "Leaflet · OSM",
     persistenceLabel,
   ]
     .filter(Boolean)
@@ -276,6 +292,18 @@ function SeoulMapClient({
       <div className="seoul-map__stage">
         {provider === "kakao" && kakaoAppKey ? (
           <KakaoMap appKey={kakaoAppKey} {...mapSharedProps} />
+        ) : mapEngine === "maplibre" ? (
+          <MapLibreMap
+            {...mapSharedProps}
+            onEngineFailure={(reason) => {
+              console.warn("[ieum-map] MapLibre fallback to Leaflet:", reason);
+              setMapEngine("leaflet");
+              showBanner(
+                "픽셀 맵을 불러오지 못해 OSM 지도로 전환했습니다.",
+                5200,
+              );
+            }}
+          />
         ) : (
           <LeafletMap {...mapSharedProps} />
         )}

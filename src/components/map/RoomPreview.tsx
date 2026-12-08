@@ -17,13 +17,24 @@ interface RoomPreviewProps {
   onDeleted?: (roomId: string) => void;
   /** Same-tab creator hint when localStorage read would otherwise lag. */
   assumeHost?: boolean;
+  /** Real Presence count (≥1 when active). Never mock. */
+  liveCount?: number;
 }
 
+function formatPin(lat: number, lng: number): string {
+  return `${lat.toFixed(3)}°, ${lng.toFixed(3)}°`;
+}
+
+/**
+ * Phase 5.4.4 — village board / invite card on the map.
+ * Cream card + sage border; keeps join/close/host delete + marker behavior.
+ */
 export function RoomPreview({
   room,
   onClose,
   onDeleted,
   assumeHost = false,
+  liveCount = 0,
 }: RoomPreviewProps) {
   const router = useRouter();
   const coverUrl = room.coverUrl?.trim() || null;
@@ -32,8 +43,8 @@ export function RoomPreview({
   const [deleting, setDeleting] = useState(false);
   const [entering, setEntering] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const active = liveCount >= 1;
 
-  // Reset confirm UI when switching pins without unmounting the preview shell.
   useEffect(() => {
     setConfirming(false);
     setDeleting(false);
@@ -41,7 +52,6 @@ export function RoomPreview({
     setError(null);
   }, [room.id]);
 
-  // Warm the room route while the preview is open.
   useEffect(() => {
     router.prefetch(`/room/${room.id}`);
   }, [router, room.id]);
@@ -49,7 +59,6 @@ export function RoomPreview({
   function handleEnter() {
     if (entering) return;
     setEntering(true);
-    // Snapshot so /room/[id] can paint the room immediately (no Suspense blank).
     writeEnterRoom(room);
     router.push(`/room/${room.id}`, { scroll: false });
   }
@@ -75,10 +84,12 @@ export function RoomPreview({
 
   return (
     <aside
-      className="room-preview"
+      className={`room-preview${active ? " room-preview--active" : ""}`}
       role="dialog"
-      aria-label={`${room.name} 미리보기`}
+      aria-label={`${room.name} 초대 카드`}
     >
+      <div className="room-preview__board-edge" aria-hidden />
+
       <div className="room-preview__cover" aria-hidden={!coverUrl}>
         {coverUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- remote Storage + static demo covers
@@ -92,6 +103,12 @@ export function RoomPreview({
         ) : (
           <div className="room-preview__wave" />
         )}
+        <span
+          className={`room-preview__live${active ? " is-on" : ""}`}
+          aria-live="polite"
+        >
+          {active ? `● ${liveCount}명 접속` : "○ 쉬는 중"}
+        </span>
       </div>
 
       <button
@@ -104,13 +121,30 @@ export function RoomPreview({
       </button>
 
       <div className="room-preview__body">
-        <p className="room-preview__category">{room.category}</p>
+        <p className="room-preview__eyebrow">VILLAGE BOARD</p>
         <h2 className="room-preview__name">{room.name}</h2>
-        <p className="room-preview__topic">{room.topic}</p>
-        <p className="room-preview__intro">{room.intro}</p>
+        <p className="room-preview__location" title="지도 핀 위치">
+          PIN {formatPin(room.lat, room.lng)}
+        </p>
+
+        <div className="room-preview__tags" aria-label="태그">
+          <span className="room-preview__tag">{room.category}</span>
+          {room.topic ? (
+            <span className="room-preview__tag room-preview__tag--topic">
+              {room.topic}
+            </span>
+          ) : null}
+        </div>
+
+        {room.intro ? (
+          <p className="room-preview__intro">{room.intro}</p>
+        ) : null}
 
         <div className="room-preview__meta">
           <CreatorByline room={room} className="room-preview__host" />
+          <span className="room-preview__count">
+            {active ? `참여자 ${liveCount}` : "참여자 —"}
+          </span>
         </div>
 
         {error ? <p className="room-preview__error">{error}</p> : null}

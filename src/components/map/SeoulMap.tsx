@@ -449,6 +449,7 @@ function SeoulMapClient({
           key={selected.id}
           room={selected}
           assumeHost={Boolean(createdHostIds[selected.id])}
+          liveCount={activeCounts[selected.id] ?? 0}
           onClose={() => setSelectedId(null)}
           onDeleted={handleDeleted}
         />

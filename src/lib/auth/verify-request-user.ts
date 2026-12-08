@@ -1,23 +1,48 @@
 /**
  * Server-only: verify Supabase Auth JWT from Authorization Bearer.
- * Returns auth.uid() — never trust client-supplied user ids.
+ * Never trust client-supplied user ids.
+ *
+ * Phase 5.5.3 C:
+ *   • No Bearer → guest
+ *   • Bearer present but invalid/expired → invalid (API must 401; never guest)
+ *   • Valid JWT → member with auth.uid()
  */
 
 import { createClient } from "@supabase/supabase-js";
 import { getSupabasePublicKey, hasSupabaseEnv } from "@/lib/supabase/client";
 
-export async function verifyRequestUserId(
+export type RequestAuthResult =
+  | { status: "guest" }
+  | { status: "invalid"; reason: "malformed" | "verify_failed" }
+  | { status: "member"; userId: string };
+
+/**
+ * Resolve request Auth for room create and similar write APIs.
+ * Distinguishes missing token (guest) from bad token (must not fall through).
+ */
+export async function resolveRequestAuth(
   request: Request,
-): Promise<string | null> {
-  if (!hasSupabaseEnv()) return null;
+): Promise<RequestAuthResult> {
   const header = request.headers.get("authorization")?.trim() || "";
   const match = /^Bearer\s+(.+)$/i.exec(header);
   const token = match?.[1]?.trim();
-  if (!token) return null;
+  if (!token) {
+    return { status: "guest" };
+  }
+  // Bearer present but empty / whitespace-only after capture
+  if (!token.length) {
+    return { status: "invalid", reason: "malformed" };
+  }
+
+  if (!hasSupabaseEnv()) {
+    return { status: "invalid", reason: "verify_failed" };
+  }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const key = getSupabasePublicKey();
-  if (!url || !key) return null;
+  if (!url || !key) {
+    return { status: "invalid", reason: "verify_failed" };
+  }
 
   try {
     const sb = createClient(url, key, {
@@ -25,14 +50,28 @@ export async function verifyRequestUserId(
       global: { headers: { Authorization: `Bearer ${token}` } },
     });
     const { data, error } = await sb.auth.getUser(token);
-    if (error || !data.user?.id) return null;
-    return data.user.id;
+    if (error || !data.user?.id) {
+      return { status: "invalid", reason: "verify_failed" };
+    }
+    return { status: "member", userId: data.user.id };
   } catch {
-    return null;
+    return { status: "invalid", reason: "verify_failed" };
   }
 }
 
-/** Load nickname for verified Auth UUID (service or user-scoped). */
+/**
+ * @deprecated Prefer resolveRequestAuth — this collapses invalid→null (guest),
+ * which is unsafe for create. Kept only for non-create callers that treat
+ * null as “no member”; do not use for room create.
+ */
+export async function verifyRequestUserId(
+  request: Request,
+): Promise<string | null> {
+  const result = await resolveRequestAuth(request);
+  return result.status === "member" ? result.userId : null;
+}
+
+/** Load nickname for verified Auth UUID (anon-readable profiles_public). */
 export async function fetchProfileNicknameForUser(
   userId: string,
 ): Promise<string | null> {

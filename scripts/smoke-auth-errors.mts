@@ -168,6 +168,60 @@ assert.equal(escapeIlikeExact("a_b%c\\d"), "a\\_b\\%c\\\\d");
 assert.equal(validateNickname("이음민트").ok, true);
 assert.equal(validateNickname("a").ok, false);
 
+// Phase 5.5.3 C — create allowlist + guest nick; bad Bearer ≠ guest (unit).
+{
+  const { parseCreateRoomBody } = await import("../src/lib/rooms/validate.ts");
+  const { resolveRequestAuth } = await import(
+    "../src/lib/auth/verify-request-user.ts"
+  );
+
+  const forged = parseCreateRoomBody({
+    name: "테스트방",
+    topic: "한줄주제",
+    category: "자유 주제",
+    intro: "소개입니다요",
+    lat: 37.56,
+    lng: 126.98,
+    createdByUserId: "attacker-uuid",
+    host_token_hash: "deadbeef",
+    occupantCount: 999,
+    createdByNickname: "게스트닉",
+  });
+  assert.ok(!("error" in forged));
+  if (!("error" in forged)) {
+    assert.equal(forged.createdByUserId, undefined);
+    assert.equal(forged.createdByNickname, "게스트닉");
+    assert.ok(!("host_token_hash" in forged));
+    assert.ok(!("occupantCount" in forged));
+  }
+
+  const badNick = parseCreateRoomBody({
+    name: "테스트방",
+    topic: "한줄주제",
+    category: "자유 주제",
+    intro: "소개입니다요",
+    lat: 37.56,
+    lng: 126.98,
+    createdByNickname: "a",
+  });
+  assert.ok("error" in badNick);
+
+  const guestReq = new Request("http://localhost/api/rooms", { method: "POST" });
+  const guestAuth = await resolveRequestAuth(guestReq);
+  assert.equal(guestAuth.status, "guest");
+
+  const badJwtReq = new Request("http://localhost/api/rooms", {
+    method: "POST",
+    headers: { Authorization: "Bearer not-a-real-jwt" },
+  });
+  // Without live Supabase, verify fails → invalid (never guest).
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY =
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "eyJhbGciOiJub25lIn0.e30.";
+  const badAuth = await resolveRequestAuth(badJwtReq);
+  assert.equal(badAuth.status, "invalid");
+}
+
 assert.equal(INTEREST_CATALOG.length, 24);
 assert.equal(MIN_INTERESTS, 3);
 assert.equal(validateInterestSelection(["cafe", "music"]).ok, false);

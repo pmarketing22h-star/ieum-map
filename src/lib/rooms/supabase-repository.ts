@@ -23,10 +23,10 @@ export { hasSupabaseEnv };
 export { isMissingHostTokenHashColumnError } from "./host-token-schema";
 
 /**
- * Phase 5.4.5.1 Rollback A (app-only feature off):
- * Set false to stop stamping rooms.created_by_user_id via service_role.
- * SQL anti-forge (column GRANT + trigger + RLS) must stay applied — do NOT
- * restore table-wide INSERT. Existing UUID column values are preserved.
+ * Phase 5.4.5.1 / 5.5.3 C Rollback A (app-only feature off for UUID stamp):
+ * Set false to stop stamping rooms.created_by_user_id.
+ * Create INSERT still uses service_role for guest+member (hash + anti-bypass).
+ * SQL anti-forge must stay — do NOT restore client INSERT. UUID rows preserved.
  */
 export const STAMP_ROOM_CREATOR_USER_ID = true;
 
@@ -86,6 +86,10 @@ function rowToRoom(row: RoomRow): Room {
   });
 }
 
+/**
+ * Server-built INSERT payload only. Never copies arbitrary client keys.
+ * occupant_count is always 1 (DB default compat) — NOT live Presence occupancy.
+ */
 function buildCreatePayload(
   input: CreateRoomInput,
   hostTokenHash: string | null,
@@ -100,6 +104,7 @@ function buildCreatePayload(
     lng: input.lng,
     created_by_nickname:
       (input.createdByNickname ?? "게스트").trim() || "게스트",
+    // Cosmetic DB default — map mint glow uses Presence, not this column.
     occupant_count: 1,
   };
   if (opts?.includeCreatorUserId !== false && input.createdByUserId) {
@@ -160,29 +165,28 @@ export class SupabaseRoomRepository implements RoomRepository {
   }
 
   async createRoom(input: CreateRoomInput): Promise<CreateRoomResult> {
+    /**
+     * Phase 5.5.3 C — ALL creates (guest + member) use service_role INSERT.
+     * Removes anon PostgREST create path from the app. Works before and after
+     * SQL 009 (009 revokes client INSERT). Never import admin client in browser.
+     */
+    if (!hasSupabaseAdminEnv()) {
+      throw new Error(
+        "Supabase 연결이 필요합니다 (server admin env for room create).",
+      );
+    }
+    const writeClient = getSupabaseAdminClient();
     const hostToken = generateHostToken();
     const hostTokenHash = hashHostToken(hostToken);
-    /**
-     * Phase 5.4.5.1 — created_by_user_id is server-only (service_role) after SQL harden.
-     * Evidence: /api/rooms calls verifyRequestUserId (Bearer JWT → auth.getUser)
-     * then createRoom with createdByUserId; here we write that UUID only via
-     * getSupabaseAdminClient() (SUPABASE_SERVICE_ROLE_KEY). Anon cannot INSERT
-     * the column once 008 grants are applied. Guests keep anon insert (NULL).
-     * Rollback A: STAMP_ROOM_CREATOR_USER_ID = false (SQL harden stays).
-     */
-    const canWriteUid =
-      STAMP_ROOM_CREATOR_USER_ID &&
-      Boolean(input.createdByUserId) &&
-      hasSupabaseAdminEnv();
-    const writeClient = canWriteUid
-      ? getSupabaseAdminClient()
-      : getSupabaseAnonClient();
+    const stampUid =
+      STAMP_ROOM_CREATOR_USER_ID && Boolean(input.createdByUserId);
 
     async function insertReturning(
       hash: string | null,
       includeCreatorUserId: boolean,
     ): Promise<{ room: Room; error?: undefined } | { room?: undefined; error: unknown }> {
       const payload = buildCreatePayload(input, hash, { includeCreatorUserId });
+      // Explicit public cols only — never select host_token_hash into API shape.
       const selectCols = includeCreatorUserId
         ? PUBLIC_ROOM_COLUMNS_WITH_CREATOR_UID
         : PUBLIC_ROOM_COLUMNS;
@@ -234,7 +238,7 @@ export class SupabaseRoomRepository implements RoomRepository {
 
     // Prefer issuing a host token. If Preview DB lacks migration 005, retry
     // without the column so room create keeps working (delete needs SQL).
-    const withHash = await insertReturning(hostTokenHash, canWriteUid);
+    const withHash = await insertReturning(hostTokenHash, stampUid);
     if (withHash.room) {
       return { room: withHash.room, hostToken };
     }
@@ -248,7 +252,7 @@ export class SupabaseRoomRepository implements RoomRepository {
       withHash.error,
     );
 
-    const legacy = await insertReturning(null, canWriteUid);
+    const legacy = await insertReturning(null, stampUid);
     if (!legacy.room) throw legacy.error;
 
     return {

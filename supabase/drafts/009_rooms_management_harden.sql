@@ -1,13 +1,16 @@
 -- =============================================================================
--- IEUM MAP — Phase 5.5.3 rooms management harden (DRAFT 009) — FIX
+-- IEUM MAP — Phase 5.5.3 rooms management harden (DRAFT 009) — FINAL
 -- =============================================================================
 -- DO NOT AUTO-RUN. Preview (ieum-preview) only after explicit approval.
 -- Never Production. No data DELETE/TRUNCATE. $0. Phase 5.5.4 / Phase 6 off.
 --
 -- FIX (vs tip 0970409): Table-level REVOKE INSERT does NOT remove 008
 -- column-level GRANT INSERT (col…). Explicitly REVOKE INSERT/UPDATE on EVERY
--- rooms column for anon/authenticated/PUBLIC. Then dual-protect with RLS
--- INSERT WITH CHECK (false) for clients. Keep 008 UUID INVOKER trigger.
+-- rooms column for anon/authenticated/PUBLIC.
+--
+-- Phase 5.5.3 C: Client INSERT deny policy is AS RESTRICTIVE so it AND-fails
+-- even if a permissive INSERT policy is later re-added. Keep SELECT policy,
+-- RLS ON, 008 UUID INVOKER trigger. App create = service_role for guest+member.
 --
 -- Prerequisites:
 --   • Migrations 001–005 applied
@@ -123,11 +126,10 @@ comment on column public.rooms.host_token_hash is
   'SHA-256 hex of host token. Server (service_role) read/write only. Never grant SELECT/INSERT/UPDATE to anon/authenticated/PUBLIC. NULL = legacy / not deletable via host token.';
 
 -- -----------------------------------------------------------------------------
--- 3) RLS dual protection — client INSERT deny; keep SELECT + UUID trigger
+-- 3) RLS dual protection — RESTRICTIVE client INSERT deny; keep SELECT + UUID trigger
 -- -----------------------------------------------------------------------------
--- All creates go through service_role (bypasses RLS). Client PostgREST INSERT
--- must fail even if column INSERT grants are mistakenly restored.
--- Replace 008 permissive-ish INSERT check with hard deny for clients.
+-- All creates go through service_role (bypasses RLS). AS RESTRICTIVE WITH CHECK
+-- (false) AND-fails client INSERT even if a permissive INSERT policy returns.
 -- Keep rooms_enforce_created_by_user_id INVOKER trigger (service_role pass-through;
 -- FK ON DELETE SET NULL still allowed on UPDATE-to-NULL).
 
@@ -136,7 +138,9 @@ drop policy if exists "rooms insert creator uid check" on public.rooms;
 drop policy if exists "rooms insert denied for clients" on public.rooms;
 
 create policy "rooms insert denied for clients"
-  on public.rooms for insert
+  on public.rooms
+  as restrictive
+  for insert
   to anon, authenticated
   with check (false);
 
@@ -147,7 +151,7 @@ alter table public.rooms enable row level security;
 
 -- Trigger from 008 must remain (do not drop). Reaffirm comment only.
 comment on function public.rooms_enforce_created_by_user_id() is
-  'Phase 5.4.5.1 INVOKER + 5.5.3: clients forced to auth.uid(); service_role/admin pass-through; UPDATE to NULL always allowed for FK. Kept under 009 client INSERT deny.';
+  'Phase 5.4.5.1 INVOKER + 5.5.3: clients forced to auth.uid(); service_role/admin pass-through; UPDATE to NULL always allowed for FK. Kept under 009 RESTRICTIVE client INSERT deny.';
 
 -- occupant_count default for trusted inserts that omit the column.
 alter table public.rooms
@@ -161,7 +165,7 @@ commit;
 --   • grant select on table public.rooms (table-wide)
 --   • grant select (host_token_hash) to anon/authenticated/PUBLIC
 --   • grant insert on table / grant insert (any col) to clients
---   • drop client-deny INSERT policy OR restore WITH CHECK (true)
+--   • drop RESTRICTIVE client-deny INSERT policy OR restore WITH CHECK (true)
 --   • drop 008 UUID trigger
 -- SQL: no-op. App keeps service_role create.
 -- =============================================================================

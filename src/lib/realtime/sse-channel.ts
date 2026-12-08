@@ -1,3 +1,5 @@
+import { postRoomChat } from "@/lib/chat/client";
+import { stripOpenChatMessage } from "@/lib/auth/presence-trust";
 import type { GuestIdentity } from "@/lib/guest/identity";
 import type {
   ChatMessage,
@@ -6,7 +8,6 @@ import type {
   RoomSyncChannel,
   RoomSyncEvent,
 } from "./types";
-import { sanitizeChatBody } from "./types";
 
 export function createSseRoomChannel(
   roomId: string,
@@ -52,7 +53,9 @@ export function createSseRoomChannel(
       peers.clear();
       for (const peer of event.peers) peers.set(peer.sessionId, peer);
       occupancy = event.occupancy;
-      messages = event.messages.slice();
+      const safe = event.messages.map(stripOpenChatMessage);
+      event.messages = safe;
+      messages = safe.slice();
     } else if (event.type === "peer_join" || event.type === "peer_move") {
       peers.set(event.peer.sessionId, event.peer);
       occupancy = event.occupancy;
@@ -60,8 +63,10 @@ export function createSseRoomChannel(
       peers.delete(event.sessionId);
       occupancy = event.occupancy;
     } else if (event.type === "chat") {
-      if (!messages.some((item) => item.id === event.message.id)) {
-        messages = [...messages, event.message].slice(-40);
+      const message = stripOpenChatMessage(event.message);
+      event.message = message;
+      if (!messages.some((item) => item.id === message.id)) {
+        messages = [...messages, message].slice(-40);
       }
     } else if (event.type === "room_closed") {
       // Handled by RoomExperience — leave peer state as-is until disconnect.
@@ -139,11 +144,26 @@ export function createSseRoomChannel(
       void post("move", { ...pose });
     },
     async publishChat(raw) {
-      if (closed) return false;
-      const body = sanitizeChatBody(raw);
-      if (!body) return false;
-      const res = await post("chat", { body });
-      return res.ok;
+      if (closed) {
+        return { ok: false as const, error: "연결이 끊어졌어요." };
+      }
+      // B2: same server-verified API as Supabase transport (hub fanout inside).
+      const result = await postRoomChat({
+        roomId,
+        sessionId: identity.sessionId,
+        body: raw,
+        nickname: identity.nickname,
+        asMember: Boolean(identity.userId),
+      });
+      if (!result.ok) return result;
+      const message = result.message;
+      if (!messages.some((item) => item.id === message.id)) {
+        messages = [...messages, message].slice(-40);
+      }
+      for (const handler of handlers) {
+        handler({ type: "chat", message });
+      }
+      return result;
     },
     subscribe(handler) {
       handlers.add(handler);

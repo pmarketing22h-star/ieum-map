@@ -35,6 +35,9 @@ export interface LocalPose {
   facing: Facing;
 }
 
+/** Where a chat row came from — never trust client-claimed "server". */
+export type ChatTrustSource = "server" | "open" | "db";
+
 export interface ChatMessage {
   id: string;
   sessionId: string;
@@ -42,15 +45,27 @@ export interface ChatMessage {
   body: string;
   createdAt: number;
   /**
-   * Claimed Auth UUID (live broadcast). Not attested unless displayTier member.
-   * Durable DB rows have no userId until optional SQL 010 / B2 stamp.
+   * Auth UUID — only trust when trustSource === "server" (API response path).
+   * Open Realtime / DB rows without sender_user_id must not set this for peers.
    */
   userId?: string | null;
-  /** Pixel avatar snapshot for live chat bubbles (attested / self only in B1). */
+  /** Pixel avatar — only for server-verified member chat (self API path in B2). */
   avatar?: PixelAvatarConfig | null;
-  /** Display trust after B1 sanitize. Omit/unset = treat as guest. */
+  /** Display trust after sanitize. Omit/unset = treat as guest. */
   displayTier?: "member" | "guest";
+  /**
+   * True only on the local API 2xx response path. Network payloads that set
+   * this MUST be stripped (never trust client verified=true).
+   */
+  serverVerified?: boolean;
+  /** Provenance after sanitize. Network fanout → "open"; postgres → "db". */
+  trustSource?: ChatTrustSource;
 }
+
+/** Result of publishChat — includes friendly rate-limit errors. */
+export type PublishChatResult =
+  | { ok: true; message: ChatMessage }
+  | { ok: false; error?: string; status?: number };
 
 export type RoomSyncEvent =
   | {
@@ -68,7 +83,7 @@ export type RoomSyncEvent =
 export interface RoomSyncChannel {
   readonly transport: "sse" | "supabase";
   publishMove(pose: LocalPose): void;
-  publishChat(body: string): Promise<boolean>;
+  publishChat(body: string): Promise<PublishChatResult>;
   subscribe(handler: (event: RoomSyncEvent) => void): () => void;
   disconnect(): Promise<void>;
 }

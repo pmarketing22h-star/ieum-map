@@ -1,7 +1,9 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { postRoomChat } from "@/lib/chat/client";
+import { stripOpenChatMessage } from "@/lib/auth/presence-trust";
 import type { GuestIdentity } from "@/lib/guest/identity";
 import { getSupabaseAnonClient } from "@/lib/supabase/client";
-import { fetchRecentMessages, insertChatMessage } from "./messages";
+import { fetchRecentMessages } from "./messages";
 import type {
   ChatMessage,
   LocalPose,
@@ -269,8 +271,10 @@ export function createSupabaseRoomChannel(
       })
       .on("broadcast", { event: "chat" }, ({ payload }) => {
         if (generation !== channelGeneration) return;
-        const message = payload as ChatMessage;
-        if (!message?.id || !message.body) return;
+        const raw = payload as ChatMessage;
+        if (!raw?.id || !raw.body) return;
+        // Open Realtime — never trust client serverVerified / userId / avatar.
+        const message = stripOpenChatMessage(raw);
         if (rememberChat(message)) {
           emit({ type: "chat", message });
         }
@@ -299,13 +303,15 @@ export function createSupabaseRoomChannel(
             created_at: string;
           };
           if (!row?.id) return;
-          const message: ChatMessage = {
+          // DB row has no sender_user_id until optional 010 — guest display.
+          const message: ChatMessage = stripOpenChatMessage({
             id: row.id,
             sessionId: row.session_id,
             nickname: row.nickname,
             body: row.body,
             createdAt: new Date(row.created_at).getTime(),
-          };
+            trustSource: "db",
+          });
           if (rememberChat(message)) {
             emit({ type: "chat", message });
           }
@@ -408,42 +414,55 @@ export function createSupabaseRoomChannel(
       void safeSend({ type: "broadcast", event: "move", payload: peer });
     },
     async publishChat(raw) {
-      if (closed) return false;
+      if (closed) {
+        return { ok: false as const, error: "연결이 끊어졌어요." };
+      }
       try {
-        const inserted = await insertChatMessage({
+        // B2: server-verified write — ignore client UUID/nick for members.
+        const result = await postRoomChat({
           roomId,
           sessionId: identity.sessionId,
-          nickname: identity.nickname,
           body: raw,
+          nickname: identity.nickname,
+          asMember: Boolean(identity.userId),
         });
-        if (!inserted) return false;
-        // Stamp live avatar/userId for chat bubbles (DB row has nick only).
-        const message: ChatMessage = {
-          ...inserted,
-          userId: identity.userId ?? null,
-          avatar: identity.avatar ?? null,
-        };
-        // Always update local UI; also broadcast so peers see chat even if
-        // postgres_changes Realtime is not enabled yet on the table.
+        if (!result.ok) return result;
+
+        const message = result.message;
         if (rememberChat(message)) {
           emit({ type: "chat", message });
         }
+
+        // Fan out OPEN (stripped) payload only — peers must not see member stamps.
+        const openPayload: ChatMessage = {
+          id: message.id,
+          sessionId: message.sessionId,
+          nickname: message.nickname,
+          body: message.body,
+          createdAt: message.createdAt,
+          userId: null,
+          avatar: null,
+          displayTier: "guest",
+          serverVerified: false,
+          trustSource: "open",
+        };
         const sent = await safeSend({
           type: "broadcast",
           event: "chat",
-          payload: message,
+          payload: openPayload,
         });
         if (!sent) {
-          // DB insert already succeeded; reconnect path + postgres_changes
-          // (or gap fetch on SUBSCRIBED) should still deliver to peers.
           console.warn(
             "[ieum-realtime] chat broadcast failed; relying on DB/realtime recovery",
           );
         }
-        return true;
+        return result;
       } catch (error) {
         console.error(error);
-        return false;
+        return {
+          ok: false as const,
+          error: "메시지를 보내지 못했습니다.",
+        };
       }
     },
     subscribe(handler) {

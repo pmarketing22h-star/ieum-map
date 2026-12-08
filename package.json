@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:smoke": "npx --yes tsx scripts/smoke-vercel-file-store.mts && npx --yes tsx scripts/smoke-geo-search.mts && npx --yes tsx scripts/smoke-room-cover.mts && npx --yes tsx scripts/smoke-host-room-delete.mts && npx --yes tsx scripts/smoke-map-active-presence.mts && npx --yes tsx scripts/smoke-events-status.mts && npx --yes tsx scripts/smoke-naver-directions.mts && npx --yes tsx scripts/smoke-auth-errors.mts"
+    "test:smoke": "npx --yes tsx scripts/smoke-vercel-file-store.mts && npx --yes tsx scripts/smoke-geo-search.mts && npx --yes tsx scripts/smoke-room-cover.mts && npx --yes tsx scripts/smoke-host-room-delete.mts && npx --yes tsx scripts/smoke-map-active-presence.mts && npx --yes tsx scripts/smoke-events-status.mts && npx --yes tsx scripts/smoke-naver-directions.mts && npx --yes tsx scripts/smoke-auth-errors.mts && npx --yes tsx scripts/smoke-chat-b2.mts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

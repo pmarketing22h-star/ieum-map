@@ -289,10 +289,15 @@ export function RoomExperience({ room }: RoomExperienceProps) {
 
   const resolveChatAvatar = useCallback(
     (message: ChatMessage): PixelAvatarConfig | null => {
-      if (message.displayTier === "member") {
+      // B2: custom avatar only for server-verified member chat (API path).
+      if (
+        message.trustSource === "server" &&
+        message.serverVerified &&
+        message.displayTier === "member"
+      ) {
         if (message.avatar) return message.avatar;
         const uid = message.userId?.trim();
-        if (uid && uid === attestedSelfUserId) {
+        if (uid) {
           const fromPublic = peekCachedPublicAvatar(uid);
           if (fromPublic) return fromPublic;
         }
@@ -300,13 +305,16 @@ export function RoomExperience({ room }: RoomExperienceProps) {
           return actor.avatar ?? null;
         }
       }
-      // Guests / unverified remotes: no custom avatar_json upgrade.
+      // Guests / open Realtime / DB history: palette or self guest look only.
       if (message.sessionId === actor?.sessionId) {
-        return actor.avatar ?? null;
+        return actor?.kind === "member"
+          ? (actor.avatar ?? null)
+          : (actor?.avatar ?? null);
       }
+      // Remote Presence avatar_json = B3 later (palette only here).
       return peerAvatarBySession.get(message.sessionId) ?? null;
     },
-    [actor, attestedSelfUserId, peerAvatarBySession, profileTick],
+    [actor, peerAvatarBySession, profileTick],
   );
 
   const liveChannel = useMemo(() => {

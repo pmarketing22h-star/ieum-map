@@ -39,42 +39,31 @@ export interface MemberProfileStub {
   persistedToDb?: boolean;
 }
 
-function cleanLabel(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  if (raw.includes("@")) return null;
-  const n = raw.trim().slice(0, 16);
-  return n.length > 0 ? n : null;
-}
-
+/**
+ * Opaque member label — never Google `full_name` / `name` / email / photo.
+ * Public chrome must wait for profiles.nickname (or local draft) instead.
+ */
 export function displayNameFromUser(user: User): string {
-  const meta = user.user_metadata ?? {};
-  const fromMeta =
-    cleanLabel(typeof meta.nickname === "string" ? meta.nickname : null) ??
-    cleanLabel(typeof meta.full_name === "string" ? meta.full_name : null) ??
-    cleanLabel(typeof meta.name === "string" ? meta.name : null) ??
-    cleanLabel(
-      typeof meta.preferred_username === "string"
-        ? meta.preferred_username
-        : null,
-    );
-  return fromMeta ?? `이음${user.id.replace(/-/g, "").slice(0, 4)}`;
+  const id = user.id.replace(/-/g, "");
+  return `회원 ${id.slice(0, 6)}`;
 }
 
+/**
+ * Public nick for members: profiles.nickname → per-uid local draft → opaque.
+ * Never surfaces Google real name/email. Callers should show a loading state
+ * while profileReady is false (do not treat null profile as a display nick).
+ */
 export function publicMemberLabel(
   profile: MemberProfileStub | null,
   userId: string,
-  user?: User | null,
+  _user?: User | null,
 ): string {
   const nick = profile?.nickname?.trim();
   if (nick && !nick.includes("@")) return nick;
   const local =
     typeof window !== "undefined" ? readLocalMemberNickname(userId) : null;
-  if (local) return local;
-  if (user) {
-    const fromMeta = displayNameFromUser(user);
-    if (!fromMeta.includes("@")) return fromMeta;
-  }
-  return `회원 ${userId.slice(0, 6)}`;
+  if (local && !local.includes("@")) return local;
+  return `회원 ${userId.replace(/-/g, "").slice(0, 6)}`;
 }
 
 function mapRow(data: Record<string, unknown>): MemberProfileStub {

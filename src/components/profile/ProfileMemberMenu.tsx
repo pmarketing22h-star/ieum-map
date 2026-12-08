@@ -10,7 +10,8 @@ import { useAuth } from "@/lib/auth/use-auth";
  * Edits live on /my only (Phase 5.4.1). Guests see login.
  */
 export function ProfileMemberMenu() {
-  const { ready, configured, user, userId, profile, profileReady } = useAuth();
+  const { ready, configured, user, userId, profile, profileReady } =
+    useAuth();
 
   if (!ready || !configured) {
     return (
@@ -38,13 +39,13 @@ export function ProfileMemberMenu() {
     );
   }
 
-  const label = publicMemberLabel(profile, userId, user);
-  const href =
-    profile?.persistedToDb && profile.onboardingCompleted
-      ? "/my"
-      : "/onboarding";
-  const title =
-    href === "/my" ? "MY ROOM 열기" : "온보딩 이어서 하기";
+  // profiles.nickname only — never Google real name / photo as public chrome.
+  const label = publicMemberLabel(profile, userId);
+  const complete =
+    Boolean(profile?.persistedToDb) && Boolean(profile?.onboardingCompleted);
+  const href = complete ? "/my" : "/onboarding";
+  const title = complete ? "MY ROOM 열기" : "온보딩 이어서 하기";
+  const pixelAvatar = profile?.avatar ?? null;
 
   return (
     <Link
@@ -53,9 +54,9 @@ export function ProfileMemberMenu() {
       title={title}
       aria-label={title}
     >
-      {profile?.avatar ? (
+      {pixelAvatar ? (
         <PixelAvatar
-          config={profile.avatar}
+          config={pixelAvatar}
           size="xs"
           className="auth-chrome__avatar"
           title={label}

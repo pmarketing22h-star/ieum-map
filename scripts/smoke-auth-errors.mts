@@ -4,7 +4,10 @@
 import assert from "node:assert/strict";
 import { BIO_MAX, validateBio } from "../src/lib/auth/bio.ts";
 import { mapAuthErrorMessage } from "../src/lib/auth/errors.ts";
-import { roomIdentityFromMember } from "../src/lib/auth/room-identity.ts";
+import {
+  roomIdentityFromGuest,
+  roomIdentityFromMember,
+} from "../src/lib/auth/room-identity.ts";
 import {
   INTEREST_CATALOG,
   MIN_INTERESTS,
@@ -20,36 +23,56 @@ import {
 } from "../src/lib/auth/onboarding.ts";
 import { isRecoverableExchangeError } from "../src/lib/auth/oauth-callback.ts";
 import {
+  displayNameFromUser,
   escapeIlikeExact,
   nicknameOwnedByOther,
   publicMemberLabel,
 } from "../src/lib/auth/profile.ts";
 import { DEFAULT_PIXEL_AVATAR } from "../src/lib/avatar/types.ts";
+import {
+  clearHostToken,
+  getHostToken,
+  hasHostToken,
+  hostTokenStorageKey,
+  legacyHostTokenStorageKey,
+  saveHostToken,
+  setHostTokenOwner,
+} from "../src/lib/rooms/host-token.ts";
 
 const mem = new Map<string, string>();
+const sessionMem = new Map<string, string>();
+const memoryStorage = (store: Map<string, string>): Storage =>
+  ({
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      store.set(k, String(v));
+    },
+    removeItem: (k: string) => {
+      store.delete(k);
+    },
+    clear: () => store.clear(),
+    key: () => null,
+    get length() {
+      return store.size;
+    },
+  }) as Storage;
 (
   globalThis as unknown as {
     localStorage: Storage;
-    window: { localStorage: Storage };
+    sessionStorage: Storage;
+    window: { localStorage: Storage; sessionStorage: Storage };
   }
-).localStorage = {
-  getItem: (k: string) => mem.get(k) ?? null,
-  setItem: (k: string, v: string) => {
-    mem.set(k, String(v));
-  },
-  removeItem: (k: string) => {
-    mem.delete(k);
-  },
-  clear: () => mem.clear(),
-  key: () => null,
-  get length() {
-    return mem.size;
-  },
-} as Storage;
-(globalThis as unknown as { window: { localStorage: Storage } }).window = {
-  localStorage: (
-    globalThis as unknown as { localStorage: Storage }
-  ).localStorage,
+).localStorage = memoryStorage(mem);
+(
+  globalThis as unknown as { sessionStorage: Storage }
+).sessionStorage = memoryStorage(sessionMem);
+(globalThis as unknown as {
+  window: { localStorage: Storage; sessionStorage: Storage };
+}).window = {
+  localStorage: (globalThis as unknown as { localStorage: Storage })
+    .localStorage,
+  sessionStorage: (globalThis as unknown as { sessionStorage: Storage })
+    .sessionStorage,
 };
 
 assert.match(
@@ -61,6 +84,7 @@ assert.equal(
   true,
 );
 
+// Phase 5.5.1 — never surface Google full_name / email as public nick.
 const label = publicMemberLabel(null, "abcd-efgh-ijkl", {
   id: "abcd-efgh-ijkl",
   app_metadata: {},
@@ -68,7 +92,32 @@ const label = publicMemberLabel(null, "abcd-efgh-ijkl", {
   aud: "authenticated",
   created_at: "",
 } as never);
-assert.equal(label, "Pixel Mina");
+assert.equal(label, "회원 abcdef");
+assert.notEqual(label, "Pixel Mina");
+assert.ok(!label.includes("@"));
+assert.ok(!label.includes("Pixel"));
+
+const nickLabel = publicMemberLabel(
+  {
+    userId: "abcd-efgh-ijkl",
+    nickname: "이음민트",
+    avatarId: "mint",
+    avatar: DEFAULT_PIXEL_AVATAR,
+    bio: null,
+    onboardingCompleted: true,
+    profileBasicsDone: true,
+    persistedToDb: true,
+  },
+  "abcd-efgh-ijkl",
+  {
+    id: "abcd-efgh-ijkl",
+    app_metadata: {},
+    user_metadata: { full_name: "Pixel Mina" },
+    aud: "authenticated",
+    created_at: "",
+  } as never,
+);
+assert.equal(nickLabel, "이음민트");
 
 const localOnly = {
   userId: "u1",
@@ -173,5 +222,61 @@ const customActor = roomIdentityFromMember("uid-2", {
 assert.equal(customActor?.avatar?.hairStyle, "spiky");
 assert.equal(customActor?.avatar?.outfit, "hoodie");
 assert.equal(customActor?.avatar?.accessory, "glasses");
+
+// Opaque fallback — never Google metadata.
+assert.equal(
+  displayNameFromUser({
+    id: "abcd-efgh-ijkl",
+    app_metadata: {},
+    user_metadata: { full_name: "Pixel Mina", name: "Mina" },
+    aud: "authenticated",
+    created_at: "",
+  } as never),
+  "회원 abcdef",
+);
+
+// Guest path strips leftover member userId / avatar_json.
+const spoofedGuest = roomIdentityFromGuest({
+  nickname: "게스트닉",
+  avatarId: "mint",
+  sessionId: "sess-guest",
+  userId: "victim-uuid",
+  avatar: DEFAULT_PIXEL_AVATAR,
+});
+assert.equal(spoofedGuest.kind, "guest");
+assert.equal(spoofedGuest.userId, null);
+assert.equal(spoofedGuest.avatar, null);
+
+// hostToken per-member scoping — logout must not transfer manage to guest.
+mem.clear();
+setHostTokenOwner({ kind: "member", userId: "uid-a" });
+saveHostToken("room-1", "token-a");
+assert.equal(getHostToken("room-1"), "token-a");
+assert.ok(hasHostToken("room-1"));
+assert.equal(
+  mem.get(hostTokenStorageKey("room-1", { kind: "member", userId: "uid-a" })),
+  "token-a",
+);
+setHostTokenOwner({ kind: "guest" });
+assert.equal(getHostToken("room-1"), null);
+assert.ok(!hasHostToken("room-1"));
+setHostTokenOwner({ kind: "member", userId: "uid-a" });
+assert.equal(getHostToken("room-1"), "token-a");
+setHostTokenOwner({ kind: "member", userId: "uid-b" });
+assert.equal(getHostToken("room-1"), null);
+setHostTokenOwner({ kind: "guest" });
+saveHostToken("room-g", "token-g");
+assert.equal(getHostToken("room-g"), "token-g");
+setHostTokenOwner({ kind: "member", userId: "uid-a" });
+assert.equal(getHostToken("room-g"), null);
+// Legacy unscoped: member may claim; guest must not.
+mem.set(legacyHostTokenStorageKey("room-legacy"), "token-legacy");
+setHostTokenOwner({ kind: "guest" });
+assert.equal(getHostToken("room-legacy"), null);
+setHostTokenOwner({ kind: "member", userId: "uid-a" });
+assert.equal(getHostToken("room-legacy"), "token-legacy");
+assert.equal(mem.get(legacyHostTokenStorageKey("room-legacy")), undefined);
+clearHostToken("room-legacy");
+assert.equal(getHostToken("room-legacy"), null);
 
 console.log("smoke-auth-errors: ok");

@@ -135,7 +135,7 @@ export function MyRoomPage() {
     );
   }
 
-  const label = publicMemberLabel(profile, userId, user);
+  const label = publicMemberLabel(profile, userId);
   const slugToLabel = new Map(interestTags.map((t) => [t.slug, t.labelKo]));
   const visibleTags = interestSlugs.map((s) => ({
     slug: s,

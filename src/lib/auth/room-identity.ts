@@ -46,12 +46,14 @@ export type RoomActorIdentity = GuestIdentity & {
 };
 
 export function toGuestIdentity(actor: RoomActorIdentity): GuestIdentity {
+  // Guests must never publish a member UUID (spoof / leftover).
+  const userId = actor.kind === "member" ? actor.userId : null;
   return {
     nickname: actor.nickname,
     avatarId: actor.avatarId,
     sessionId: actor.sessionId,
-    userId: actor.userId,
-    avatar: actor.avatar ?? null,
+    userId,
+    avatar: actor.kind === "member" ? (actor.avatar ?? null) : null,
   };
 }
 
@@ -91,14 +93,14 @@ export function roomIdentityFromMember(
   };
 }
 
-/** Guest-only path (JoinGate / explore). */
+/** Guest-only path (JoinGate / explore). Always strips member userId/avatar. */
 export function roomIdentityFromGuest(
   identity: GuestIdentity,
 ): RoomActorIdentity {
   return {
     kind: "guest",
     userId: null,
-    nickname: identity.nickname,
+    nickname: identity.nickname.trim().slice(0, 16) || "게스트",
     avatarId: identity.avatarId,
     avatar: null,
     sessionId: identity.sessionId || ensureTabSessionId(),

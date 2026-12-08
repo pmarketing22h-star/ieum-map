@@ -84,7 +84,8 @@ export default function OnboardingPage() {
     return `${editing ? "PROFILE" : "ONBOARDING"} ${idx}/3 · ${STEP_TITLE[step]}`;
   }, [step, profile?.persistedToDb]);
 
-  if (!ready || checking || !user || !userId) {
+  // Block wizard until Auth + profileReady — never route with a stale uid profile.
+  if (!ready || !profileReady || checking || !user || !userId) {
     return (
       <AuthShell title="잠시만요">
         <p className="auth-shell__copy">로그인 상태를 확인하고 있어요…</p>

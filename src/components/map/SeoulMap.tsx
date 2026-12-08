@@ -33,7 +33,11 @@ import {
   writeMapViewSession,
   type MapView,
 } from "@/lib/map/view-session";
-import { hasHostToken, listHostRoomHints } from "@/lib/rooms/host-token";
+import {
+  hasHostToken,
+  listHostRoomHints,
+  subscribeHostTokenOwner,
+} from "@/lib/rooms/host-token";
 import type { Room } from "@/lib/rooms/types";
 import { CreateRoomShell } from "./CreateRoomShell";
 import { EventPreview } from "./EventPreview";
@@ -104,10 +108,17 @@ function SeoulMapClient({
     () => boot?.view ?? DEFAULT_MAP_VIEW,
   );
   const [createOpen, setCreateOpen] = useState(false);
-  /** Room ids with a host token on this device — UI hint (not authorization). */
+  /** Room ids with a host token for the active owner — UI hint (not authorization). */
   const [createdHostIds, setCreatedHostIds] = useState<Record<string, true>>(
     () => restoreCreatedHostIds(),
   );
+
+  // Phase 5.5.1 — refresh host chrome when Auth switches member↔guest.
+  useEffect(() => {
+    return subscribeHostTokenOwner(() => {
+      setCreatedHostIds(restoreCreatedHostIds());
+    });
+  }, []);
   const [draftPick, setDraftPick] = useState<MapPick | null>(null);
   const [userLocation, setUserLocation] = useState<MapPick | null>(null);
   const [searchHighlight, setSearchHighlight] = useState<

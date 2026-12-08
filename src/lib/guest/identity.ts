@@ -1,3 +1,5 @@
+import type { PixelAvatarConfig } from "@/lib/avatar/types";
+
 export const AVATAR_OPTIONS = [
   { id: "mint", label: "민트", color: 0x1fbf9a },
   { id: "wave", label: "웨이브", color: 0x1494c2 },
@@ -15,6 +17,11 @@ export interface GuestIdentity {
   sessionId: string;
   /** Auth UUID when acting as a logged-in member (Phase 5.4.2). Guests omit/null. */
   userId?: string | null;
+  /**
+   * Full MY ROOM pixel avatar (6 keys). When present for members, room/chat
+   * must prefer this over palette avatarId / guest defaults.
+   */
+  avatar?: PixelAvatarConfig | null;
 }
 
 const NICK_KEY = "ieum-map-nickname";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   roomIdentityFromGuest,
   roomIdentityFromMember,
@@ -12,9 +12,11 @@ import {
 import {
   clearPublicProfileCache,
   fetchPublicProfilesByIds,
+  peekCachedPublicAvatar,
   peekCachedPublicNickname,
 } from "@/lib/auth/public-profiles";
 import { useAuth } from "@/lib/auth/use-auth";
+import type { PixelAvatarConfig } from "@/lib/avatar/types";
 import { saveGuestIdentity, type GuestIdentity } from "@/lib/guest/identity";
 import {
   mergeRoomLists,
@@ -24,7 +26,13 @@ import {
 import { connectRoomChannel } from "@/lib/realtime/channel";
 import { publishMapPresence } from "@/lib/realtime/map-active-channel";
 import { createSpawnPose } from "@/lib/realtime/spawn";
-import type { LocalPose, RoomSyncChannel, RoomSyncEvent } from "@/lib/realtime/types";
+import type {
+  ChatMessage,
+  LocalPose,
+  PeerPose,
+  RoomSyncChannel,
+  RoomSyncEvent,
+} from "@/lib/realtime/types";
 import { clearHostToken } from "@/lib/rooms/host-token";
 import type { Room } from "@/lib/rooms/types";
 import { ChatDock } from "./ChatDock";
@@ -36,33 +44,58 @@ interface RoomExperienceProps {
   room: Room;
 }
 
-function withLivePeerNicks(event: RoomSyncEvent): RoomSyncEvent {
+function withLivePeerDisplay(event: RoomSyncEvent): RoomSyncEvent {
   if (event.type === "peer_join" || event.type === "peer_move") {
-    const uid = event.peer.userId?.trim();
-    if (uid) {
-      const live = peekCachedPublicNickname(uid);
-      if (live && live !== event.peer.nickname) {
-        return { ...event, peer: { ...event.peer, nickname: live } };
-      }
-    }
+    return { ...event, peer: enrichPeer(event.peer) };
   }
   if (event.type === "snapshot") {
     return {
       ...event,
-      peers: event.peers.map((peer) => {
-        const uid = peer.userId?.trim();
-        if (!uid) return peer;
-        const live = peekCachedPublicNickname(uid);
-        return live ? { ...peer, nickname: live } : peer;
-      }),
+      peers: event.peers.map(enrichPeer),
+      messages: event.messages.map(enrichChatMessage),
     };
+  }
+  if (event.type === "chat") {
+    return { ...event, message: enrichChatMessage(event.message) };
   }
   return event;
 }
 
+function enrichPeer(peer: PeerPose): PeerPose {
+  const uid = peer.userId?.trim();
+  if (!uid) return peer;
+  const liveNick = peekCachedPublicNickname(uid);
+  const liveAvatar = peekCachedPublicAvatar(uid);
+  let next = peer;
+  if (liveNick && liveNick !== peer.nickname) {
+    next = { ...next, nickname: liveNick };
+  }
+  // profiles_public avatar_json wins over presence palette / missing json
+  if (liveAvatar) {
+    next = { ...next, avatar: liveAvatar };
+  }
+  return next;
+}
+
+function enrichChatMessage(message: ChatMessage): ChatMessage {
+  const uid = message.userId?.trim();
+  if (!uid) return message;
+  const liveNick = peekCachedPublicNickname(uid);
+  const liveAvatar = peekCachedPublicAvatar(uid);
+  let next = message;
+  if (liveNick && liveNick !== message.nickname) {
+    next = { ...next, nickname: liveNick };
+  }
+  if (liveAvatar && !message.avatar) {
+    next = { ...next, avatar: liveAvatar };
+  }
+  return next;
+}
+
 /**
- * Phase 5.4.2 — member profiles win over guest localStorage.
+ * Phase 5.4.2 / 5.4.3 — member profiles win over guest localStorage.
  * Wait for Auth+profile before joining as guest while logged in.
+ * Members use full avatar_json (PixelAvatar) everywhere.
  */
 export function RoomExperience({ room }: RoomExperienceProps) {
   const router = useRouter();
@@ -79,11 +112,16 @@ export function RoomExperience({ room }: RoomExperienceProps) {
   const [spawn, setSpawn] = useState<LocalPose | null>(null);
   const [occupancy, setOccupancy] = useState(1);
   const [closedNotice, setClosedNotice] = useState(false);
+  const [peerAvatarBySession, setPeerAvatarBySession] = useState<
+    Map<string, PixelAvatarConfig | null>
+  >(() => new Map());
+  const [profileTick, setProfileTick] = useState(0);
 
-  // Clear guest join choice on account switch; drop public nick cache.
+  // Clear guest join choice on account switch; drop public nick/avatar cache.
   useEffect(() => {
     setGuestActor(null);
     clearPublicProfileCache();
+    setPeerAvatarBySession(new Map());
   }, [userId]);
 
   // Guests: restore prior guest identity (never while a member session is loading).
@@ -116,10 +154,13 @@ export function RoomExperience({ room }: RoomExperienceProps) {
     setSpawn(pose);
     setChannel(next);
     setOccupancy(1);
+    setPeerAvatarBySession(new Map());
 
     const knownUserIds = new Set<string>();
     if (actor.userId) knownUserIds.add(actor.userId);
-    void fetchPublicProfilesByIds([...knownUserIds]);
+    void fetchPublicProfilesByIds([...knownUserIds], { force: true }).then(
+      () => setProfileTick((n) => n + 1),
+    );
 
     const unsub = next.subscribe((raw) => {
       if (raw.type === "peer_join" || raw.type === "snapshot") {
@@ -134,10 +175,41 @@ export function RoomExperience({ room }: RoomExperienceProps) {
           }
         }
         for (const id of ids) knownUserIds.add(id);
-        if (ids.length) void fetchPublicProfilesByIds(ids);
+        if (ids.length) {
+          void fetchPublicProfilesByIds(ids, { force: true }).then(() =>
+            setProfileTick((n) => n + 1),
+          );
+        }
       }
 
-      const event = withLivePeerNicks(raw);
+      if (
+        raw.type === "peer_join" ||
+        raw.type === "peer_move" ||
+        raw.type === "snapshot"
+      ) {
+        setPeerAvatarBySession((prev) => {
+          const map = new Map(prev);
+          const peers =
+            raw.type === "snapshot" ? raw.peers : [raw.peer];
+          for (const peer of peers) {
+            const uid = peer.userId?.trim();
+            const fromPublic = uid ? peekCachedPublicAvatar(uid) : null;
+            const avatar = fromPublic ?? peer.avatar ?? null;
+            map.set(peer.sessionId, avatar);
+          }
+          return map;
+        });
+      }
+      if (raw.type === "peer_leave") {
+        setPeerAvatarBySession((prev) => {
+          if (!prev.has(raw.sessionId)) return prev;
+          const map = new Map(prev);
+          map.delete(raw.sessionId);
+          return map;
+        });
+      }
+
+      const event = withLivePeerDisplay(raw);
       if (event.type === "room_closed") {
         clearHostToken(room.id);
         mapPresence.disconnect();
@@ -173,6 +245,34 @@ export function RoomExperience({ room }: RoomExperienceProps) {
     const saved = saveGuestIdentity(identity.nickname, identity.avatarId);
     setGuestActor(roomIdentityFromGuest(saved));
   }
+
+  const resolveChatAvatar = useCallback(
+    (message: ChatMessage): PixelAvatarConfig | null => {
+      if (message.avatar) return message.avatar;
+      const uid = message.userId?.trim();
+      if (uid) {
+        const fromPublic = peekCachedPublicAvatar(uid);
+        if (fromPublic) return fromPublic;
+      }
+      if (message.sessionId === actor?.sessionId) {
+        return actor.avatar ?? null;
+      }
+      return peerAvatarBySession.get(message.sessionId) ?? null;
+    },
+    [actor, peerAvatarBySession, profileTick],
+  );
+
+  const liveChannel = useMemo(() => {
+    if (!channel) return null;
+    return {
+      ...channel,
+      subscribe(handler: (event: RoomSyncEvent) => void) {
+        return channel.subscribe((event) =>
+          handler(withLivePeerDisplay(event)),
+        );
+      },
+    } satisfies RoomSyncChannel;
+  }, [channel, profileTick]);
 
   if (closedNotice) {
     return (
@@ -252,16 +352,10 @@ export function RoomExperience({ room }: RoomExperienceProps) {
   const headerNick =
     (actor.userId && peekCachedPublicNickname(actor.userId)) ||
     identity.nickname;
-
-  const liveChannel = useMemo(() => {
-    if (!channel) return null;
-    return {
-      ...channel,
-      subscribe(handler: (event: RoomSyncEvent) => void) {
-        return channel.subscribe((event) => handler(withLivePeerNicks(event)));
-      },
-    } satisfies RoomSyncChannel;
-  }, [channel]);
+  const headerAvatar =
+    (actor.userId && peekCachedPublicAvatar(actor.userId)) ||
+    identity.avatar ||
+    null;
 
   return (
     <div className="room-experience">
@@ -269,6 +363,7 @@ export function RoomExperience({ room }: RoomExperienceProps) {
         room={room}
         displayOccupants={occupancy}
         nickname={headerNick}
+        avatar={headerAvatar}
         transport={liveChannel?.transport}
       />
       <div className="room-experience__stage">
@@ -290,6 +385,7 @@ export function RoomExperience({ room }: RoomExperienceProps) {
           roomName={room.name}
           channel={liveChannel}
           selfSessionId={identity.sessionId}
+          resolveAvatar={resolveChatAvatar}
         />
       ) : null}
     </div>

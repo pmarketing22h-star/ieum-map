@@ -1131,6 +1131,18 @@ button {
   font-weight: 750;
 }
 
+.creator-byline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.creator-byline__avatar {
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--ieum-brown) 20%, transparent);
+  background: #fff8ea;
+}
+
 .room-preview__actions {
   display: flex;
   flex-direction: column;
@@ -1330,6 +1342,20 @@ button {
   border: 1px dashed color-mix(in srgb, var(--ieum-wave) 35%, white);
   font-size: 0.82rem;
   color: var(--ieum-slate);
+}
+
+.create-panel__hint--host {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.create-panel__host-avatar {
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--ieum-brown) 20%, transparent);
+  background: #fff8ea;
+  vertical-align: middle;
 }
 
 .create-panel__form {
@@ -1585,11 +1611,20 @@ button {
 }
 
 .room-header__you {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   font-size: 0.8rem;
   color: var(--ieum-slate);
   padding: 0.4rem 0.6rem;
   background: white;
   border: 1px solid color-mix(in srgb, var(--ieum-ink) 10%, white);
+}
+
+.room-header__avatar {
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--ieum-brown) 25%, transparent);
+  background: #fff8ea;
 }
 
 .room-header__leave {
@@ -1704,10 +1739,16 @@ button {
   margin: 0;
   display: flex;
   gap: 0.45rem;
-  align-items: baseline;
+  align-items: center;
   font-size: 0.84rem;
   color: var(--ieum-ink);
   line-height: 1.35;
+}
+
+.chat-dock__avatar {
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--ieum-brown) 20%, transparent);
+  background: #fff8ea;
 }
 
 .chat-dock__bubble strong {

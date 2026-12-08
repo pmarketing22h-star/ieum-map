@@ -1,4 +1,6 @@
 import * as Phaser from "phaser";
+import { isPixelAvatarConfig } from "@/lib/avatar/random";
+import type { PixelAvatarConfig } from "@/lib/avatar/types";
 import type { GuestIdentity } from "@/lib/guest/identity";
 import type {
   Facing,
@@ -8,10 +10,18 @@ import type {
   RoomSyncEvent,
 } from "@/lib/realtime/types";
 import { ROOM_SPAWN_CENTER } from "@/lib/realtime/spawn";
+import {
+  ensurePixelAvatarTexture,
+  guestPaletteTextureKey,
+} from "./pixel-avatar-texture";
 import { registerRoomTextures } from "./textures";
 
 export const ROOM_WIDTH = 640;
 export const ROOM_HEIGHT = 400;
+
+/** Match prior guest sprite on-screen size (~32×48). */
+const PIXEL_AVATAR_SCALE = 1.5;
+const PALETTE_AVATAR_SCALE = 2;
 
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -37,6 +47,7 @@ interface RemoteActor {
   targetX: number;
   targetY: number;
   facing: Facing;
+  textureKey: string;
 }
 
 export class PixelRoomScene extends Phaser.Scene {
@@ -99,16 +110,18 @@ export class PixelRoomScene extends Phaser.Scene {
     this.addFurnitureColliders();
 
     const spawn = this.spawnPose;
-    this.player = this.physics.add.sprite(
-      spawn.x,
-      spawn.y,
-      `avatar-${this.identity.avatarId}`,
-    );
+    const fallbackKey = guestPaletteTextureKey(this.identity.avatarId);
+    this.player = this.physics.add.sprite(spawn.x, spawn.y, fallbackKey);
     this.player.setCollideWorldBounds(true);
     this.player.setDepth(10);
-    this.player.setScale(2);
+    this.player.setScale(PALETTE_AVATAR_SCALE);
     const playerBody = this.player.body as Phaser.Physics.Arcade.Body;
     playerBody.setSize(10, 8).setOffset(3, 14);
+
+    const selfAvatar = this.resolveAvatar(this.identity.avatar);
+    if (selfAvatar) {
+      void this.applyPixelTexture(this.player, selfAvatar, true);
+    }
 
     this.playerLabel = this.add
       .text(spawn.x, spawn.y - 28, this.identity.nickname, {
@@ -217,6 +230,33 @@ export class PixelRoomScene extends Phaser.Scene {
     }
   }
 
+  private resolveAvatar(
+    value: PixelAvatarConfig | null | undefined,
+  ): PixelAvatarConfig | null {
+    return value && isPixelAvatarConfig(value) ? value : null;
+  }
+
+  private async applyPixelTexture(
+    sprite: Phaser.GameObjects.Sprite,
+    config: PixelAvatarConfig,
+    isPlayer: boolean,
+  ): Promise<string | null> {
+    try {
+      const key = await ensurePixelAvatarTexture(this, config);
+      if (!sprite.active) return null;
+      sprite.setTexture(key);
+      sprite.setScale(PIXEL_AVATAR_SCALE);
+      if (isPlayer) {
+        const body = sprite.body as Phaser.Physics.Arcade.Body | null;
+        body?.setSize(14, 10).setOffset(9, 20);
+      }
+      return key;
+    } catch (err) {
+      console.warn("[ieum-phaser] pixel avatar texture failed", err);
+      return null;
+    }
+  }
+
   private onSyncEvent(event: RoomSyncEvent) {
     if (event.type === "snapshot") {
       const live = new Set(event.peers.map((peer) => peer.sessionId));
@@ -241,18 +281,29 @@ export class PixelRoomScene extends Phaser.Scene {
   private upsertRemote(peer: PeerPose) {
     if (peer.sessionId === this.identity.sessionId) return;
     const existing = this.remotes.get(peer.sessionId);
+    const pixel = this.resolveAvatar(peer.avatar);
     if (existing) {
       existing.targetX = peer.x;
       existing.targetY = peer.y;
       existing.facing = peer.facing;
       existing.label.setText(peer.nickname);
+      if (pixel) {
+        void this.applyPixelTexture(existing.sprite, pixel, false).then(
+          (key) => {
+            if (key) existing.textureKey = key;
+          },
+        );
+      }
       return;
     }
 
-    const key = `avatar-${peer.avatarId}`;
-    const texture = this.textures.exists(key) ? key : "avatar-mint";
-    const sprite = this.add.sprite(peer.x, peer.y, texture);
-    sprite.setScale(2);
+    const paletteKey = this.textures.exists(
+      guestPaletteTextureKey(peer.avatarId),
+    )
+      ? guestPaletteTextureKey(peer.avatarId)
+      : guestPaletteTextureKey("mint");
+    const sprite = this.add.sprite(peer.x, peer.y, paletteKey);
+    sprite.setScale(PALETTE_AVATAR_SCALE);
     sprite.setDepth(8);
     sprite.setFlipX(peer.facing < 0);
 
@@ -267,13 +318,21 @@ export class PixelRoomScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(9);
 
-    this.remotes.set(peer.sessionId, {
+    const remote: RemoteActor = {
       sprite,
       label,
       targetX: peer.x,
       targetY: peer.y,
       facing: peer.facing,
-    });
+      textureKey: paletteKey,
+    };
+    this.remotes.set(peer.sessionId, remote);
+
+    if (pixel) {
+      void this.applyPixelTexture(sprite, pixel, false).then((key) => {
+        if (key) remote.textureKey = key;
+      });
+    }
   }
 
   private removeRemote(sessionId: string) {

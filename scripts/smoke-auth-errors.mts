@@ -149,10 +149,29 @@ assert.ok(memberActor);
 assert.equal(memberActor?.kind, "member");
 assert.equal(memberActor?.nickname, "이음민트");
 assert.equal(memberActor?.userId, "uid-1");
+// Phase 5.4.3 — full avatar_json carried; never drop for palette-only look.
+assert.ok(memberActor?.avatar);
+assert.equal(memberActor?.avatar?.hairStyle, DEFAULT_PIXEL_AVATAR.hairStyle);
+assert.equal(memberActor?.avatar?.outfit, DEFAULT_PIXEL_AVATAR.outfit);
+assert.equal(memberActor?.avatar?.accessory, DEFAULT_PIXEL_AVATAR.accessory);
 assert.equal(roomIdentityFromMember("uid-1", null), null);
 assert.equal(
   roomIdentityFromMember("uid-1", { ...complete, nickname: null, avatar: null }),
   null,
 );
+
+const customAvatar = {
+  ...DEFAULT_PIXEL_AVATAR,
+  hairStyle: "spiky" as const,
+  outfit: "hoodie" as const,
+  accessory: "glasses" as const,
+};
+const customActor = roomIdentityFromMember("uid-2", {
+  ...complete,
+  avatar: customAvatar,
+});
+assert.equal(customActor?.avatar?.hairStyle, "spiky");
+assert.equal(customActor?.avatar?.outfit, "hoodie");
+assert.equal(customActor?.avatar?.accessory, "glasses");
 
 console.log("smoke-auth-errors: ok");

@@ -75,6 +75,7 @@ export function createSupabaseRoomChannel(
       nickname: identity.nickname,
       avatarId: identity.avatarId,
       userId: identity.userId ?? null,
+      avatar: identity.avatar ?? null,
       x: lastPose.x,
       y: lastPose.y,
       facing: lastPose.facing,
@@ -325,6 +326,8 @@ export function createSupabaseRoomChannel(
                 sessionId: key,
                 nickname: meta.nickname,
                 avatarId: meta.avatarId,
+                userId: meta.userId ?? null,
+                avatar: meta.avatar ?? null,
                 x: meta.x,
                 y: meta.y,
                 facing: meta.facing ?? 1,
@@ -398,6 +401,7 @@ export function createSupabaseRoomChannel(
         nickname: identity.nickname,
         avatarId: identity.avatarId,
         userId: identity.userId ?? null,
+        avatar: identity.avatar ?? null,
         ...pose,
         updatedAt: Date.now(),
       };
@@ -406,13 +410,19 @@ export function createSupabaseRoomChannel(
     async publishChat(raw) {
       if (closed) return false;
       try {
-        const message = await insertChatMessage({
+        const inserted = await insertChatMessage({
           roomId,
           sessionId: identity.sessionId,
           nickname: identity.nickname,
           body: raw,
         });
-        if (!message) return false;
+        if (!inserted) return false;
+        // Stamp live avatar/userId for chat bubbles (DB row has nick only).
+        const message: ChatMessage = {
+          ...inserted,
+          userId: identity.userId ?? null,
+          avatar: identity.avatar ?? null,
+        };
         // Always update local UI; also broadcast so peers see chat even if
         // postgres_changes Realtime is not enabled yet on the table.
         if (rememberChat(message)) {

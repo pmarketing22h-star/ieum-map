@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PixelAvatar } from "@/components/avatar/PixelAvatar";
+import type { PixelAvatarConfig } from "@/lib/avatar/types";
 import {
   mergeRoomLists,
   readMapViewSession,
@@ -19,6 +21,7 @@ interface RoomHeaderProps {
   room: Room;
   displayOccupants: number;
   nickname: string;
+  avatar?: PixelAvatarConfig | null;
   transport?: "sse" | "supabase";
 }
 
@@ -26,6 +29,7 @@ export function RoomHeader({
   room,
   displayOccupants,
   nickname,
+  avatar,
   transport,
 }: RoomHeaderProps) {
   const router = useRouter();
@@ -92,7 +96,17 @@ export function RoomHeader({
       </div>
 
       <div className="room-header__actions">
-        <span className="room-header__you">you · {nickname}</span>
+        <span className="room-header__you">
+          {avatar ? (
+            <PixelAvatar
+              config={avatar}
+              size="xs"
+              className="room-header__avatar"
+              title={nickname}
+            />
+          ) : null}
+          you · {nickname}
+        </span>
         {isHost ? (
           confirming ? (
             <div className="room-header__confirm">

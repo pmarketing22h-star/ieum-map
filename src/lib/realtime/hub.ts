@@ -74,6 +74,7 @@ function toPose(peer: HubPeer): PeerPose {
     nickname: peer.nickname,
     avatarId: peer.avatarId,
     userId: peer.userId ?? null,
+    avatar: peer.avatar ?? null,
     x: peer.x,
     y: peer.y,
     facing: peer.facing,
@@ -119,6 +120,7 @@ export function hubJoin(input: {
   nickname: string;
   avatarId: AvatarId;
   userId?: string | null;
+  avatar?: PeerPose["avatar"];
   x: number;
   y: number;
   facing: Facing;
@@ -130,6 +132,7 @@ export function hubJoin(input: {
     nickname: input.nickname,
     avatarId: input.avatarId,
     userId: input.userId ?? null,
+    avatar: input.avatar ?? null,
     x: input.x,
     y: input.y,
     facing: input.facing,
@@ -190,6 +193,8 @@ export function hubChat(input: {
     nickname: peer.nickname,
     body,
     createdAt: Date.now(),
+    userId: peer.userId ?? null,
+    avatar: peer.avatar ?? null,
   };
   room.messages.push(message);
   if (room.messages.length > MAX_CHAT_HISTORY) {

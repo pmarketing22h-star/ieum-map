@@ -33,6 +33,14 @@ export function createSseRoomChannel(
   if (identity.userId) {
     params.set("userId", identity.userId);
   }
+  // Compact avatar_json for SSE join (hub stores; peers also refresh via profiles_public).
+  if (identity.avatar) {
+    try {
+      params.set("avatarJson", JSON.stringify(identity.avatar));
+    } catch {
+      // ignore
+    }
+  }
 
   const source = new EventSource(
     `/api/rooms/${encodeURIComponent(roomId)}/presence?${params}`,

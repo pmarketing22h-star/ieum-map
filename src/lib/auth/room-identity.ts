@@ -1,10 +1,12 @@
 /**
- * Phase 5.4.2 — room/chat/presence actor identity.
- * Logged-in completed members: profiles nick + avatar_id (Auth UUID).
- * Guests: localStorage guest identity. Never let guest nick win over member.
+ * Phase 5.4.2 / 5.4.3 — room/chat/presence actor identity.
+ * Logged-in completed members: profiles nick + avatar_json (Auth UUID).
+ * Guests: localStorage guest identity. Never let guest nick/avatar win over member.
  */
 
 import { guestAvatarIdFromConfig } from "@/lib/avatar/palette";
+import { isPixelAvatarConfig, normalizePixelAvatar } from "@/lib/avatar/random";
+import type { PixelAvatarConfig } from "@/lib/avatar/types";
 import {
   AVATAR_OPTIONS,
   getOrCreateNickname,
@@ -49,6 +51,7 @@ export function toGuestIdentity(actor: RoomActorIdentity): GuestIdentity {
     avatarId: actor.avatarId,
     sessionId: actor.sessionId,
     userId: actor.userId,
+    avatar: actor.avatar ?? null,
   };
 }
 
@@ -59,16 +62,23 @@ export function roomIdentityFromMember(
 ): RoomActorIdentity | null {
   const nickname = profile?.nickname?.trim() ?? "";
   if (!nickname || nickname.includes("@")) return null;
-  if (!profile?.avatar && !profile?.avatarId) return null;
 
-  const fromId = profile.avatarId;
-  const mapped = profile.avatar
-    ? guestAvatarIdFromConfig(profile.avatar)
-    : null;
-  const avatarId = isAvatarId(fromId)
-    ? fromId
-    : isAvatarId(mapped)
+  const avatarJson =
+    profile?.avatar && isPixelAvatarConfig(profile.avatar)
+      ? normalizePixelAvatar(profile.avatar)
+      : null;
+
+  // Valid avatar_json wins — never fall back to guest palette as the look.
+  if (!avatarJson && !profile?.avatarId) return null;
+
+  const mapped = avatarJson ? guestAvatarIdFromConfig(avatarJson) : null;
+  const fromId = profile?.avatarId;
+  const avatarId = avatarJson
+    ? isAvatarId(mapped)
       ? mapped
+      : "mint"
+    : isAvatarId(fromId)
+      ? fromId
       : "mint";
 
   return {
@@ -76,6 +86,7 @@ export function roomIdentityFromMember(
     userId,
     nickname: nickname.slice(0, 16),
     avatarId,
+    avatar: avatarJson,
     sessionId: ensureTabSessionId(),
   };
 }
@@ -89,6 +100,7 @@ export function roomIdentityFromGuest(
     userId: null,
     nickname: identity.nickname,
     avatarId: identity.avatarId,
+    avatar: null,
     sessionId: identity.sessionId || ensureTabSessionId(),
   };
 }
@@ -103,6 +115,7 @@ export function readGuestRoomIdentity(): RoomActorIdentity | null {
     userId: null,
     nickname: nick.slice(0, 16),
     avatarId: "mint",
+    avatar: null,
     sessionId: ensureTabSessionId(),
   };
 }
@@ -126,4 +139,14 @@ export function resolveCreateNickname(input: {
   }
   // Guest — may create/use guest localStorage nick.
   return { ok: true, nickname: getOrCreateNickname(), kind: "guest" };
+}
+
+/** Prefer full pixel avatar when valid; else null (caller may use guest palette). */
+export function memberAvatarOrNull(
+  avatar: PixelAvatarConfig | null | undefined,
+): PixelAvatarConfig | null {
+  if (avatar && isPixelAvatarConfig(avatar)) {
+    return normalizePixelAvatar(avatar);
+  }
+  return null;
 }

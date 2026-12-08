@@ -1,3 +1,4 @@
+import type { PixelAvatarConfig } from "@/lib/avatar/types";
 import type { AvatarId } from "@/lib/guest/identity";
 
 export type Facing = -1 | 1;
@@ -9,8 +10,13 @@ export interface PeerPose {
   sessionId: string;
   nickname: string;
   avatarId: AvatarId;
-  /** Auth UUID when peer is a member — resolve latest nick via profiles_public. */
+  /** Auth UUID when peer is a member — resolve latest nick/avatar via profiles_public. */
   userId?: string | null;
+  /**
+   * Full pixel avatar (6 keys). Prefer over avatarId when present.
+   * Peers may also refresh this from profiles_public by userId.
+   */
+  avatar?: PixelAvatarConfig | null;
   x: number;
   y: number;
   facing: Facing;
@@ -29,6 +35,10 @@ export interface ChatMessage {
   nickname: string;
   body: string;
   createdAt: number;
+  /** Auth UUID when sender is a member (live broadcast; not in DB until SQL). */
+  userId?: string | null;
+  /** Pixel avatar snapshot for live chat bubbles. */
+  avatar?: PixelAvatarConfig | null;
 }
 
 export type RoomSyncEvent =

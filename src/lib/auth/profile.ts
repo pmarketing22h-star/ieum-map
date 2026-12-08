@@ -26,6 +26,7 @@ import {
   writeLocalMemberAvatar,
   writeLocalMemberNickname,
 } from "./profile-local";
+import { invalidatePublicProfile } from "./public-profiles";
 
 export interface MemberProfileStub {
   userId: string;
@@ -418,6 +419,7 @@ export async function saveMemberNickname(
 
   writeLocalMemberNickname(user.id, v.value);
   writeLocalMemberAvatar(user.id, avatar);
+  invalidatePublicProfile(user.id);
 
   // Hard gate: must be DB-backed
   if (!persisted.profile.persistedToDb) {
@@ -462,6 +464,7 @@ export async function saveMemberAvatar(
 
   writeLocalMemberNickname(user.id, nickParsed.value);
   writeLocalMemberAvatar(user.id, avatar);
+  invalidatePublicProfile(user.id);
 
   if (!persisted.profile.persistedToDb) {
     return { ok: false, reason: "DB 저장 확인 실패." };
@@ -512,6 +515,7 @@ export async function saveMemberProfileEdit(
 
   writeLocalMemberNickname(user.id, nick.value);
   writeLocalMemberAvatar(user.id, avatar);
+  invalidatePublicProfile(user.id);
 
   if (!persisted.profile.persistedToDb) {
     return { ok: false, reason: "DB 저장 확인 실패." };

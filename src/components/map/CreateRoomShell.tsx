@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { PixelAvatar } from "@/components/avatar/PixelAvatar";
 import { resolveCreateNickname } from "@/lib/auth/room-identity";
 import { useAuth } from "@/lib/auth/use-auth";
 import type { MapPick } from "@/lib/map/types";
@@ -213,13 +214,24 @@ export function CreateRoomShell({
         </button>
       </header>
 
-      <p className="create-panel__hint">
+      <p className="create-panel__hint create-panel__hint--host">
         {draftPick
           ? `위치 선택됨 · ${draftPick.lat.toFixed(4)}, ${draftPick.lng.toFixed(4)}`
           : "지도를 탭해서 핀 위치를 고르세요"}
-        {userId && profile?.nickname
-          ? ` · 방장 ${profile.nickname}`
-          : null}
+        {userId && profile?.nickname ? (
+          <>
+            {" · 방장 "}
+            {profile.avatar ? (
+              <PixelAvatar
+                config={profile.avatar}
+                size="xs"
+                className="create-panel__host-avatar"
+                title={profile.nickname}
+              />
+            ) : null}
+            <strong>{profile.nickname}</strong>
+          </>
+        ) : null}
       </p>
       {memberProfileBlocking ? (
         <p className="create-panel__hint" role="status">

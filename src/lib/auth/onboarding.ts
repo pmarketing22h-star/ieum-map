@@ -1,8 +1,6 @@
 /**
- * Post-login routing: first members → onboarding; returning → map.
- * Phase 5.2: nickname + avatar + interest stub (stub does NOT set
- * onboarding_completed_at — that waits for Phase 5.3).
- *
+ * Post-login routing: first members → onboarding; complete → map.
+ * Phase 5.3: nick+avatar without onboarding_completed_at → interests step.
  * Prefer DB `profiles` row (Auth UUID) over localStorage for branching.
  */
 
@@ -27,9 +25,8 @@ export function isOnboardingSoftComplete(userId: string): boolean {
 }
 
 /**
- * Soft-complete after nickname + avatar + interest stub — only when DB row exists.
- * Does NOT write onboarding_completed_at (5.3 owns that).
- * Soft flag is a UX hint only — never required to treat a member as returning.
+ * Optional UX flag after DB completion succeeds.
+ * Never used alone to skip onboarding or mark completion.
  */
 export function markOnboardingSoftComplete(userId: string): void {
   if (typeof window === "undefined") return;
@@ -42,7 +39,7 @@ export function markOnboardingSoftComplete(userId: string): void {
 
 export type OnboardingStep = "nickname" | "avatar" | "interests";
 
-/** Branch kind for post-auth / onboarding (no Phase 5.3 completion yet). */
+/** Branch kind for post-auth / onboarding. */
 export type MemberOnboardingKind =
   | "no_profile"
   | "interest_incomplete"
@@ -50,9 +47,9 @@ export type MemberOnboardingKind =
 
 /**
  * Classify member state from Auth UUID profile load.
- * - no_profile: missing DB nick and/or avatar → force wizard
+ * - no_profile: missing DB nick and/or avatar
  * - interest_incomplete: DB nick+avatar, onboarding_completed_at still null
- * - complete: 5.3 column set (future)
+ * - complete: onboarding_completed_at set (Phase 5.3 RPC)
  */
 export function classifyMemberOnboarding(
   profile: MemberProfileStub | null,
@@ -65,10 +62,8 @@ export function classifyMemberOnboarding(
 }
 
 /**
- * Wizard step. LocalStorage drafts alone must NOT skip nick/avatar —
- * those steps own the DB persist. Interests only after DB nick+avatar.
- * Existing nick is preloaded; do not restart at nickname just because
- * soft-complete / interests are unfinished.
+ * Wizard step. LocalStorage drafts alone must NOT skip nick/avatar.
+ * Nick+avatar in DB → interests (never force nickname restart).
  */
 export function resolveOnboardingStep(
   profile: MemberProfileStub | null,
@@ -78,7 +73,6 @@ export function resolveOnboardingStep(
   if (kind === "complete" || kind === "interest_incomplete") {
     return "interests";
   }
-  // Partial DB / draft: keep nick if present, else start at nickname.
   if (profile?.nickname && !profile.avatar) return "avatar";
   if (profile?.persistedToDb && profile.nickname) return "avatar";
   return "nickname";
@@ -95,18 +89,18 @@ export function hasProfileBasics(
 }
 
 /**
- * Post-login path. DB nick+avatar → map (returning / interest-incomplete).
- * Soft-complete localStorage must NOT gate map access — other browsers
- * and logout/login would otherwise re-run member onboarding.
- * No profile → /onboarding. Never treat a loading null as decided here;
- * callers must wait for Auth + profiles load first.
+ * Post-login path (wait for Auth + profiles first).
+ * - complete → map
+ * - interest_incomplete → /onboarding (interests)
+ * - no_profile → /onboarding
+ * Soft-complete localStorage must NOT skip DB completion.
  */
 export function resolvePostAuthPath(
   profile: MemberProfileStub | null,
   _userId: string,
 ): string {
   const kind = classifyMemberOnboarding(profile);
-  if (kind === "complete" || kind === "interest_incomplete") return "/";
+  if (kind === "complete") return "/";
   return "/onboarding";
 }
 

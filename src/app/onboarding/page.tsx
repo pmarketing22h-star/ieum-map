@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { PixelAvatar } from "@/components/avatar/PixelAvatar";
 import { AvatarStep } from "@/components/onboarding/AvatarStep";
-import { InterestStubStep } from "@/components/onboarding/InterestStubStep";
+import { InterestStep } from "@/components/onboarding/InterestStep";
 import { NicknameStep } from "@/components/onboarding/NicknameStep";
 import {
   markOnboardingSoftComplete,
@@ -24,13 +24,13 @@ import {
 const STEP_TITLE: Record<OnboardingStep, string> = {
   nickname: "닉네임",
   avatar: "픽셀 아바타",
-  interests: "관심사 (곧)",
+  interests: "관심사",
 };
 
 /**
- * Phase 5.2 — nickname → avatar → interest stub → map.
- * Existing DB rows: 「닉네임·아바타 수정」 re-enters steps (UPDATE via save*).
- * Map nav only after DB row exists. Never sets onboarding_completed_at (5.3).
+ * Phase 5.3 — nickname → avatar → interests → map.
+ * Interests complete only via complete_member_onboarding RPC (DB).
+ * Existing DB nick+avatar → start at interests (no forced nick reset).
  */
 export default function OnboardingPage() {
   const router = useRouter();
@@ -38,21 +38,17 @@ export default function OnboardingPage() {
   const [checking, setChecking] = useState(true);
   const [step, setStep] = useState<OnboardingStep>("nickname");
   const [finishError, setFinishError] = useState<string | null>(null);
-  const [finishing, setFinishing] = useState(false);
 
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
     void (async () => {
       if (user && userId) {
-        // Wait for profiles load — loading null must not force nickname step.
         if (!profileReady) return;
 
-        // Prefer a fresh DB row (Auth UUID) over stale React state / localStorage.
         const remote = await fetchRemoteMemberProfile(userId);
         if (cancelled) return;
 
-        // 5.3 full completion only — returning members may still edit here.
         const effective = remote ?? profile;
         if (effective?.onboardingCompleted) {
           router.replace("/");
@@ -60,7 +56,6 @@ export default function OnboardingPage() {
         }
         setStep(resolveOnboardingStep(effective, userId));
         setChecking(false);
-        // Sync chrome/label in the background; do not re-enter this effect on refresh.
         if (remote) void refresh();
         return;
       }
@@ -74,14 +69,12 @@ export default function OnboardingPage() {
         }
       }
 
-      // Logged out → guest map (do not auto-run member onboarding).
       if (!cancelled) router.replace("/");
     })();
     return () => {
       cancelled = true;
     };
-    // intentionally omit profile/refresh — branching uses a one-shot DB fetch
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- profileReady gates load
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot DB fetch
   }, [ready, profileReady, user, userId, router]);
 
   const eyebrow = useMemo(() => {
@@ -90,32 +83,6 @@ export default function OnboardingPage() {
     const editing = Boolean(profile?.persistedToDb);
     return `${editing ? "PROFILE" : "ONBOARDING"} ${idx}/3 · ${STEP_TITLE[step]}`;
   }, [step, profile?.persistedToDb]);
-
-  async function finishToMap() {
-    if (!userId) return;
-    setFinishError(null);
-    setFinishing(true);
-    try {
-      const remote = await fetchRemoteMemberProfile(userId);
-      if (!remote?.persistedToDb || !remote.nickname || !remote.avatar) {
-        setFinishError(
-          "DB에 프로필이 없어요. 닉네임·아바타를 다시 저장해 주세요. (로컬 초안만으로는 지도로 가지 않아요)",
-        );
-        setStep(
-          !remote?.nickname
-            ? "nickname"
-            : !remote?.avatar
-              ? "avatar"
-              : "nickname",
-        );
-        return;
-      }
-      markOnboardingSoftComplete(userId);
-      router.replace("/");
-    } finally {
-      setFinishing(false);
-    }
-  }
 
   if (!ready || checking || !user || !userId) {
     return (
@@ -132,7 +99,13 @@ export default function OnboardingPage() {
 
   return (
     <AuthShell
-      title={profile?.persistedToDb ? "프로필" : "프로필 만들기"}
+      title={
+        step === "interests"
+          ? "관심사"
+          : profile?.persistedToDb
+            ? "프로필"
+            : "프로필 만들기"
+      }
       eyebrow={eyebrow}
     >
       {profile?.avatar && profile.persistedToDb ? (
@@ -171,15 +144,26 @@ export default function OnboardingPage() {
       ) : null}
 
       {step === "interests" ? (
-        <InterestStubStep
+        <InterestStep
+          userId={userId}
           nickname={profile?.nickname}
           onEditProfile={() => {
             setFinishError(null);
             setStep("nickname");
           }}
           onBack={() => setStep("avatar")}
-          onContinue={() => {
-            if (!finishing) void finishToMap();
+          onCompleted={async () => {
+            setFinishError(null);
+            markOnboardingSoftComplete(userId);
+            await refresh();
+            const remote = await fetchRemoteMemberProfile(userId);
+            if (!remote?.onboardingCompleted) {
+              setFinishError(
+                "온보딩 완료가 DB에 없어요. SQL 007 적용·네트워크를 확인한 뒤 다시 시도해 주세요.",
+              );
+              return;
+            }
+            router.replace("/");
           }}
         />
       ) : null}

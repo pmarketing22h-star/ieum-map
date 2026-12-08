@@ -1,8 +1,14 @@
 /**
- * Phase 5.2 — Auth errors, returning vs new routing, nickname ownership.
+ * Phase 5.2–5.3 — Auth routing, nickname ownership, interest validation.
  */
 import assert from "node:assert/strict";
 import { mapAuthErrorMessage } from "../src/lib/auth/errors.ts";
+import {
+  INTEREST_CATALOG,
+  MIN_INTERESTS,
+  normalizeInterestSlugs,
+  validateInterestSelection,
+} from "../src/lib/auth/interests.ts";
 import { validateNickname } from "../src/lib/auth/nickname.ts";
 import {
   classifyMemberOnboarding,
@@ -83,32 +89,26 @@ const nickOnlyDb = {
 };
 const complete = { ...dbReady, onboardingCompleted: true };
 
-// --- New vs returning vs interest-incomplete ---
 assert.equal(classifyMemberOnboarding(null), "no_profile");
 assert.equal(classifyMemberOnboarding(localOnly), "no_profile");
 assert.equal(classifyMemberOnboarding(dbReady), "interest_incomplete");
 assert.equal(classifyMemberOnboarding(complete), "complete");
 
-// Local-only must NOT skip to interests (that skipped DB persist).
 assert.equal(resolveOnboardingStep(localOnly, "u1"), "nickname");
 assert.equal(resolveOnboardingStep(null, "u1"), "nickname");
-// Returning with DB nick+avatar → interests (edit), not nickname restart.
 assert.equal(resolveOnboardingStep(dbReady, "u1"), "interests");
-// Partial DB: keep own nick, continue at avatar.
 assert.equal(resolveOnboardingStep(nickOnlyDb, "u1"), "avatar");
 
-// Post-auth: DB basics → map even without soft-complete (other browser / logout).
+// Phase 5.3: interest_incomplete must go to onboarding (not map).
 mem.clear();
 assert.equal(resolvePostAuthPath(null, "u1"), "/onboarding");
 assert.equal(resolvePostAuthPath(localOnly, "u1"), "/onboarding");
-assert.equal(resolvePostAuthPath(dbReady, "u1"), "/");
+assert.equal(resolvePostAuthPath(dbReady, "u1"), "/onboarding");
 markOnboardingSoftComplete("u1");
-assert.equal(resolvePostAuthPath(dbReady, "u1"), "/");
+assert.equal(resolvePostAuthPath(dbReady, "u1"), "/onboarding");
 assert.equal(resolvePostAuthPath(complete, "u1"), "/");
-// Soft-complete alone must never skip onboarding without DB.
 assert.equal(resolvePostAuthPath(localOnly, "u1"), "/onboarding");
 
-// --- Nickname ownership (keep own / block others) ---
 assert.equal(nicknameOwnedByOther(null, "u1"), false);
 assert.equal(nicknameOwnedByOther("u1", "u1"), false);
 assert.equal(nicknameOwnedByOther("u2", "u1"), true);
@@ -116,5 +116,23 @@ assert.equal(escapeIlikeExact("a_b%c\\d"), "a\\_b\\%c\\\\d");
 
 assert.equal(validateNickname("이음민트").ok, true);
 assert.equal(validateNickname("a").ok, false);
+
+assert.equal(INTEREST_CATALOG.length, 24);
+assert.equal(MIN_INTERESTS, 3);
+assert.equal(validateInterestSelection(["cafe", "music"]).ok, false);
+assert.equal(
+  validateInterestSelection(["cafe", "music", "festival"]).ok,
+  true,
+);
+assert.equal(
+  validateInterestSelection(["cafe", "music", "not_a_tag"]).reason,
+  "invalid",
+);
+assert.deepEqual(normalizeInterestSlugs(["cafe", "cafe", " music "]), [
+  "cafe",
+  "music",
+]);
+assert.ok(INTEREST_CATALOG.some((t) => t.slug === "popup_store"));
+assert.ok(INTEREST_CATALOG.some((t) => t.labelKo === "팝업스토어"));
 
 console.log("smoke-auth-errors: ok");

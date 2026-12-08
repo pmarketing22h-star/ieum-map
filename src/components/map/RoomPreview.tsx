@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { CreatorByline } from "@/components/map/CreatorByline";
 import { writeEnterRoom } from "@/lib/rooms/enter-session";
 import {
   deleteRoomRequest,
@@ -109,9 +110,7 @@ export function RoomPreview({
         <p className="room-preview__intro">{room.intro}</p>
 
         <div className="room-preview__meta">
-          <span className="room-preview__host">
-            by <strong>{room.createdByNickname}</strong>
-          </span>
+          <CreatorByline room={room} className="room-preview__host" />
         </div>
 
         {error ? <p className="room-preview__error">{error}</p> : null}

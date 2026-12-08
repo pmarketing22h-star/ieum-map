@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
+import {
+  fetchProfileNicknameForUser,
+  verifyRequestUserId,
+} from "@/lib/auth/verify-request-user";
 import { HOST_DELETE_SCHEMA_HINT } from "@/lib/rooms/host-token-schema";
 import { createRoom, listRooms } from "@/lib/rooms/repository";
+import type { CreateRoomInput } from "@/lib/rooms/types";
 import { parseCreateRoomBody } from "@/lib/rooms/validate";
 
 export async function GET() {
@@ -23,7 +28,34 @@ export async function POST(request: Request) {
     if ("error" in parsed) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
-    const { room, hostToken, hostTokenOmitReason } = await createRoom(parsed);
+
+    // Server-verified Auth UUID only — ignore any client-supplied creator id.
+    const verifiedUserId = await verifyRequestUserId(request);
+    let input: CreateRoomInput = {
+      ...parsed,
+      createdByUserId: null,
+    };
+
+    if (verifiedUserId) {
+      const profileNick = await fetchProfileNicknameForUser(verifiedUserId);
+      input = {
+        ...input,
+        createdByUserId: verifiedUserId,
+        createdByNickname:
+          profileNick ||
+          (parsed.createdByNickname?.trim() || "회원").slice(0, 16),
+      };
+    } else {
+      // Guest create — nickname from body (guest localStorage); no UUID.
+      input = {
+        ...input,
+        createdByUserId: null,
+        createdByNickname:
+          (parsed.createdByNickname?.trim() || "게스트").slice(0, 16),
+      };
+    }
+
+    const { room, hostToken, hostTokenOmitReason } = await createRoom(input);
     // hostToken only on create — never included in Room or subsequent GETs.
     // Empty when Preview DB lacks host_token_hash (legacy create) → no delete UI.
     const issued = Boolean(hostToken);

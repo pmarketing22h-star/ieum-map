@@ -16,6 +16,7 @@ import {
   fetchMemberProfile,
   type MemberProfileStub,
 } from "@/lib/auth/profile";
+import { clearPublicProfileCache } from "@/lib/auth/public-profiles";
 import {
   getSupabaseAuthClient,
   hasSupabaseAuthEnv,
@@ -155,6 +156,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!hasSupabaseAuthEnv()) return;
     const sb = getSupabaseAuthClient();
     await sb.auth.signOut();
+    clearPublicProfileCache();
     setState({
       ready: true,
       configured: true,

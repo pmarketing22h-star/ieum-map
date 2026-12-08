@@ -30,6 +30,9 @@ export function createSseRoomChannel(
     y: String(spawn.y),
     facing: String(spawn.facing),
   });
+  if (identity.userId) {
+    params.set("userId", identity.userId);
+  }
 
   const source = new EventSource(
     `/api/rooms/${encodeURIComponent(roomId)}/presence?${params}`,

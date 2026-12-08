@@ -9,6 +9,8 @@ export interface PeerPose {
   sessionId: string;
   nickname: string;
   avatarId: AvatarId;
+  /** Auth UUID when peer is a member — resolve latest nick via profiles_public. */
+  userId?: string | null;
   x: number;
   y: number;
   facing: Facing;

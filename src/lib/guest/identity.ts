@@ -13,6 +13,8 @@ export interface GuestIdentity {
   nickname: string;
   avatarId: AvatarId;
   sessionId: string;
+  /** Auth UUID when acting as a logged-in member (Phase 5.4.2). Guests omit/null. */
+  userId?: string | null;
 }
 
 const NICK_KEY = "ieum-map-nickname";

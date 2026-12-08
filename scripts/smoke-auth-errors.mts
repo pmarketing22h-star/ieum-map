@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { BIO_MAX, validateBio } from "../src/lib/auth/bio.ts";
 import { mapAuthErrorMessage } from "../src/lib/auth/errors.ts";
+import { roomIdentityFromMember } from "../src/lib/auth/room-identity.ts";
 import {
   INTEREST_CATALOG,
   MIN_INTERESTS,
@@ -142,5 +143,16 @@ assert.equal(validateBio("안녕하세요").ok, true);
 assert.equal(validateBio("x".repeat(BIO_MAX)).ok, true);
 assert.equal(validateBio("x".repeat(BIO_MAX + 1)).ok, false);
 assert.equal(BIO_MAX, 160);
+
+const memberActor = roomIdentityFromMember("uid-1", complete);
+assert.ok(memberActor);
+assert.equal(memberActor?.kind, "member");
+assert.equal(memberActor?.nickname, "이음민트");
+assert.equal(memberActor?.userId, "uid-1");
+assert.equal(roomIdentityFromMember("uid-1", null), null);
+assert.equal(
+  roomIdentityFromMember("uid-1", { ...complete, nickname: null, avatar: null }),
+  null,
+);
 
 console.log("smoke-auth-errors: ok");

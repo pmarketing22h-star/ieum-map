@@ -26,6 +26,11 @@ export interface Room {
   lng: number;
   createdAt: string;
   createdByNickname: string;
+  /**
+   * Auth UUID of creator when known (Phase 5.4.2 + SQL 008).
+   * Prefer profiles_public nickname for display; keep createdByNickname as fallback.
+   */
+  createdByUserId?: string | null;
   /** Mock occupant count until Supabase presence lands */
   occupantCount: number;
   /** Public cover image URL; null/undefined = wave placeholder */
@@ -48,6 +53,11 @@ export interface CreateRoomInput {
   lat: number;
   lng: number;
   createdByNickname?: string;
+  /**
+   * Server-verified only. Clients may omit; API sets from Auth JWT.
+   * Never trust a client-supplied UUID without verification.
+   */
+  createdByUserId?: string | null;
   /** Optional cover set at create (option B — no UPDATE grant needed) */
   coverUrl?: string | null;
 }
@@ -101,6 +111,7 @@ export function toPublicRoom(room: Room | StoredRoom): Room {
     lng: room.lng,
     createdAt: room.createdAt,
     createdByNickname: room.createdByNickname,
+    createdByUserId: room.createdByUserId ?? null,
     occupantCount: room.occupantCount,
     coverUrl: room.coverUrl ?? null,
   };

@@ -6,17 +6,15 @@
 --
 -- Depends on: 006_profiles_phase51.sql already applied (profiles + before_write).
 -- Does NOT drop/alter Auth users. Does NOT delete profiles rows.
--- Does NOT weaken profiles RLS. Clients still cannot UPDATE onboarding_completed_at
--- via grants; only SECURITY DEFINER RPC below may set it (via local GUC flag).
+-- Does NOT weaken profiles RLS / column grants on profiles.
 --
--- Hardening (vs first draft):
---   • profile_interests: authenticated SELECT only — no client INSERT/DELETE grants
---     or write policies (RPC-only writes via SECURITY DEFINER).
---   • RPC locks own profiles row FOR UPDATE (serialize concurrent completes).
---   • onboarding_completed_at = coalesce(existing, now()) — first completion kept.
+-- Hardening:
+--   • profile_interests: authenticated SELECT only (RPC-only writes)
+--   • FOR UPDATE on own profiles row; coalesce first onboarding_completed_at
+--   • RPC: search_path = '' + public./auth. qualification; GUC save/restore;
+--     INSERT ROW_COUNT must equal distinct_n
 --
--- Extensibility: interest_tags.slug is the stable join key for future
--- room / event / place / club matching tables (not created here).
+-- Extensibility: interest_tags.slug for future room/event/place/club matchers.
 -- =============================================================================
 
 begin;
@@ -29,7 +27,6 @@ create table if not exists public.interest_tags (
   label_ko text not null,
   sort_order int not null default 0,
   active boolean not null default true,
-  -- Hint for future matchers (room/event/place/club). Not consumed in 5.3 UI.
   match_domains text[] not null default array['room','event','place','club']::text[],
   created_at timestamptz not null default now()
 );
@@ -96,8 +93,6 @@ create policy "interest_tags read"
   to anon, authenticated
   using (active = true);
 
--- No INSERT/UPDATE/DELETE policies for interest_tags → master is read-only to clients.
-
 drop policy if exists "profile_interests select own" on public.profile_interests;
 drop policy if exists "profile_interests insert own" on public.profile_interests;
 drop policy if exists "profile_interests update own" on public.profile_interests;
@@ -105,14 +100,13 @@ drop policy if exists "profile_interests delete own" on public.profile_interests
 drop policy if exists "profile_interests write own" on public.profile_interests;
 drop policy if exists "profile_interests read" on public.profile_interests;
 
--- Own-row read for re-login restore / UI prefill. Writes: RPC only (no write policies).
 create policy "profile_interests select own"
   on public.profile_interests for select
   to authenticated
   using (auth.uid() = user_id);
 
 -- -----------------------------------------------------------------------------
--- 4) Grants — junction is SELECT-only for clients (RPC-only writes)
+-- 4) Grants — junction SELECT-only for clients (RPC-only writes)
 -- -----------------------------------------------------------------------------
 revoke all on table public.interest_tags from public;
 revoke all on table public.interest_tags from anon;
@@ -123,12 +117,9 @@ revoke all on table public.profile_interests from public;
 revoke all on table public.profile_interests from anon;
 revoke all on table public.profile_interests from authenticated;
 grant select on table public.profile_interests to authenticated;
--- No INSERT/UPDATE/DELETE grant to authenticated/anon/public.
--- SECURITY DEFINER RPC owns writes.
 
 -- -----------------------------------------------------------------------------
 -- 5) Allow onboarding_completed_at only via RPC-local GUC
---    (preserves 006 freeze for normal client UPDATEs)
 -- -----------------------------------------------------------------------------
 create or replace function public.profiles_before_write()
 returns trigger
@@ -146,9 +137,7 @@ begin
     new.nickname := trim(new.nickname);
     new.created_at := old.created_at;
     new.updated_at := now();
-    -- Default: freeze completion. RPC sets ieum.allow_onboarding_complete=1 (txn-local).
     if coalesce(current_setting('ieum.allow_onboarding_complete', true), '') = '1' then
-      -- keep new.onboarding_completed_at from the SECURITY DEFINER writer
       null;
     else
       new.onboarding_completed_at := old.onboarding_completed_at;
@@ -160,21 +149,23 @@ end;
 $$;
 
 -- -----------------------------------------------------------------------------
--- 6) Atomic complete: replace interests (≥3 valid) + set onboarding_completed_at
+-- 6) Atomic complete RPC
 -- -----------------------------------------------------------------------------
 create or replace function public.complete_member_onboarding(p_tag_slugs text[])
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   uid uuid := auth.uid();
   cleaned text[];
   distinct_n int;
   valid_n int;
+  inserted_n int;
   completed_at timestamptz;
   prior_completed_at timestamptz;
+  prev_guc text;
 begin
   if uid is null then
     raise exception 'not_authenticated' using errcode = '42501';
@@ -203,7 +194,6 @@ begin
     raise exception 'invalid_interest_tags' using errcode = '22023';
   end if;
 
-  -- Serialize concurrent completes for this member; require nick + avatar_json.
   select p.onboarding_completed_at
   into prior_completed_at
   from public.profiles p
@@ -226,31 +216,53 @@ begin
   where t.active = true
     and t.slug = any (cleaned);
 
-  -- Permit completion column for this transaction only.
-  perform set_config('ieum.allow_onboarding_complete', '1', true);
-
-  -- Keep first completion timestamp; allow interest refresh after complete.
-  update public.profiles
-  set onboarding_completed_at = coalesce(onboarding_completed_at, now())
-  where user_id = uid
-  returning onboarding_completed_at into completed_at;
-
-  if completed_at is null then
-    raise exception 'completion_failed' using errcode = 'P0001';
+  get diagnostics inserted_n = row_count;
+  if inserted_n <> distinct_n then
+    raise exception 'interest_insert_mismatch' using errcode = 'P0001';
   end if;
+
+  prev_guc := current_setting('ieum.allow_onboarding_complete', true);
+
+  begin
+    perform set_config('ieum.allow_onboarding_complete', '1', true);
+
+    update public.profiles
+    set onboarding_completed_at = coalesce(onboarding_completed_at, now())
+    where user_id = uid
+    returning onboarding_completed_at into completed_at;
+
+    if completed_at is null then
+      raise exception 'completion_failed' using errcode = 'P0001';
+    end if;
+
+    perform set_config(
+      'ieum.allow_onboarding_complete',
+      coalesce(prev_guc, ''),
+      true
+    );
+  exception
+    when others then
+      perform set_config(
+        'ieum.allow_onboarding_complete',
+        coalesce(prev_guc, ''),
+        true
+      );
+      raise;
+  end;
 
   return jsonb_build_object(
     'ok', true,
     'user_id', uid,
     'tag_slugs', cleaned,
     'onboarding_completed_at', completed_at,
-    'completion_preserved', (prior_completed_at is not null)
+    'completion_preserved', (prior_completed_at is not null),
+    'inserted_n', inserted_n
   );
 end;
 $$;
 
 comment on function public.complete_member_onboarding(text[]) is
-  'Phase 5.3: lock own profile FOR UPDATE; replace profile_interests (≥3 valid); coalesce onboarding_completed_at (keep first). SECURITY DEFINER; auth.uid() only; clients have no junction write grants.';
+  'Phase 5.3: search_path empty + public.* quals; FOR UPDATE; ROW_COUNT check; GUC save/restore; coalesce first completion. SECURITY DEFINER; auth.uid() only.';
 
 revoke all on function public.complete_member_onboarding(text[]) from public;
 revoke all on function public.complete_member_onboarding(text[]) from anon;
@@ -259,24 +271,99 @@ grant execute on function public.complete_member_onboarding(text[]) to authentic
 commit;
 
 -- =============================================================================
--- ROLLBACK A — data-preserving feature removal (keeps profiles nick/avatar/uuid)
--- Ready-to-run form (uncommented copy lives in phase53-sql-final-review.md).
+-- ROLLBACK A — DATA-PRESERVING feature disable (NO DROP TABLE / NO DELETE)
+-- Keeps interest_tags + profile_interests rows + all profiles nick/avatar/uuid.
+-- Blocks RPC (revoke execute). Restores exact 006 profiles_before_write body.
+-- Re-enable (compatible app): GRANT EXECUTE on complete_member_onboarding TO
+-- authenticated; re-apply §5 GUC-aware profiles_before_write from this 007 file.
 -- =============================================================================
 -- begin;
+--
 -- revoke all on function public.complete_member_onboarding(text[]) from authenticated;
--- drop function if exists public.complete_member_onboarding(text[]);
--- drop policy if exists "profile_interests select own" on public.profile_interests;
--- drop policy if exists "interest_tags read" on public.interest_tags;
--- drop table if exists public.profile_interests;
--- drop table if exists public.interest_tags;
--- -- Optional: restore 006 freeze-only profiles_before_write (see review doc).
+-- revoke all on function public.complete_member_onboarding(text[]) from public;
+-- revoke all on function public.complete_member_onboarding(text[]) from anon;
+-- -- Function body may remain; without EXECUTE the app cannot complete via RPC.
+-- -- Do NOT: drop table interest_tags / profile_interests; do NOT delete their rows.
+--
+-- -- Exact 006_profiles_phase51.sql profiles_before_write body:
+-- create or replace function public.profiles_before_write()
+-- returns trigger
+-- language plpgsql
+-- as $$
+-- begin
+--   if tg_op = 'INSERT' then
+--     new.nickname := trim(new.nickname);
+--     new.created_at := coalesce(new.created_at, now());
+--     new.updated_at := now();
+--     -- 5.2: clients must not set completion; 5.3 SECURITY DEFINER RPC will own this.
+--     new.onboarding_completed_at := null;
+--     return new;
+--   elsif tg_op = 'UPDATE' then
+--     new.user_id := old.user_id;
+--     new.nickname := trim(new.nickname);
+--     new.created_at := old.created_at;
+--     new.updated_at := now();
+--     new.onboarding_completed_at := old.onboarding_completed_at;
+--     return new;
+--   end if;
+--   return new;
+-- end;
+-- $$;
+--
 -- commit;
 
 -- =============================================================================
--- ROLLBACK B — A + clear onboarding_completed_at (Preview test reset)
--- Still keeps nick/avatar/uuid. Naming: A = drop 5.3 objects; B = A + clear completion.
+-- ROLLBACK B — DESTRUCTIVE Preview reset (EXPLICIT USER APPROVAL ONLY)
+-- Clears onboarding_completed_at (verified). Restores 006 profiles_before_write.
+-- Revokes RPC execute. Runnable alone or after A. NEVER deletes Auth/profiles rows.
+-- Does NOT DROP TABLE interest_tags / profile_interests.
 -- =============================================================================
 -- begin;
--- -- run ROLLBACK A objects, then:
--- update public.profiles set onboarding_completed_at = null;
+--
+-- alter table public.profiles disable trigger profiles_before_write;
+--
+-- update public.profiles
+-- set onboarding_completed_at = null
+-- where onboarding_completed_at is not null;
+--
+-- do $verify$
+-- begin
+--   if exists (
+--     select 1 from public.profiles where onboarding_completed_at is not null
+--   ) then
+--     raise exception 'completion_reset_incomplete';
+--   end if;
+-- end
+-- $verify$;
+--
+-- alter table public.profiles enable trigger profiles_before_write;
+--
+-- create or replace function public.profiles_before_write()
+-- returns trigger
+-- language plpgsql
+-- as $$
+-- begin
+--   if tg_op = 'INSERT' then
+--     new.nickname := trim(new.nickname);
+--     new.created_at := coalesce(new.created_at, now());
+--     new.updated_at := now();
+--     -- 5.2: clients must not set completion; 5.3 SECURITY DEFINER RPC will own this.
+--     new.onboarding_completed_at := null;
+--     return new;
+--   elsif tg_op = 'UPDATE' then
+--     new.user_id := old.user_id;
+--     new.nickname := trim(new.nickname);
+--     new.created_at := old.created_at;
+--     new.updated_at := now();
+--     new.onboarding_completed_at := old.onboarding_completed_at;
+--     return new;
+--   end if;
+--   return new;
+-- end;
+-- $$;
+--
+-- revoke all on function public.complete_member_onboarding(text[]) from authenticated;
+-- revoke all on function public.complete_member_onboarding(text[]) from public;
+-- revoke all on function public.complete_member_onboarding(text[]) from anon;
+--
 -- commit;

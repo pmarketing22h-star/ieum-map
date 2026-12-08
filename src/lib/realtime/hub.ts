@@ -184,6 +184,7 @@ export function hubChat(input: {
   const body = sanitizeChatBody(input.body);
   if (!body) return null;
   peer.lastSeen = Date.now();
+  // Open hub path — never stamp member identity (B1/B2). Prefer POST /chat.
   const message: ChatMessage = {
     id:
       typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -193,16 +194,48 @@ export function hubChat(input: {
     nickname: peer.nickname,
     body,
     createdAt: Date.now(),
-    userId: peer.userId ?? null,
-    avatar: peer.avatar ?? null,
+    userId: null,
+    avatar: null,
+    displayTier: "guest",
+    serverVerified: false,
+    trustSource: "open",
   };
   room.messages.push(message);
   if (room.messages.length > MAX_CHAT_HISTORY) {
     room.messages.splice(0, room.messages.length - MAX_CHAT_HISTORY);
   }
-  // Include sender so every client (incl. self) gets one canonical message.
   broadcast(input.roomId, { type: "chat", message });
   return message;
+}
+
+/**
+ * Phase 5.5.4 B2 — fan out an already-minted open (stripped) chat row to SSE peers.
+ * Does not require the sender to be in the hub (Supabase-primary rooms).
+ */
+export function hubPublishChatFanout(
+  roomId: string,
+  message: ChatMessage,
+): void {
+  const room = bucket(roomId);
+  const open: ChatMessage = {
+    id: message.id,
+    sessionId: message.sessionId,
+    nickname: message.nickname,
+    body: message.body,
+    createdAt: message.createdAt,
+    userId: null,
+    avatar: null,
+    displayTier: "guest",
+    serverVerified: false,
+    trustSource: "open",
+  };
+  if (!room.messages.some((m) => m.id === open.id)) {
+    room.messages.push(open);
+    if (room.messages.length > MAX_CHAT_HISTORY) {
+      room.messages.splice(0, room.messages.length - MAX_CHAT_HISTORY);
+    }
+  }
+  broadcast(roomId, { type: "chat", message: open });
 }
 
 export function hubHeartbeat(roomId: string, sessionId: string): void {

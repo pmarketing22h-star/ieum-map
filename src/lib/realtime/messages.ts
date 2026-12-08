@@ -12,12 +12,18 @@ interface MessageRow {
 }
 
 function rowToMessage(row: MessageRow): ChatMessage {
+  // History from PostgREST has no sender_user_id until optional 010.
   return {
     id: row.id,
     sessionId: row.session_id,
     nickname: row.nickname,
     body: row.body,
     createdAt: new Date(row.created_at).getTime(),
+    userId: null,
+    avatar: null,
+    displayTier: "guest",
+    serverVerified: false,
+    trustSource: "db",
   };
 }
 
@@ -35,6 +41,10 @@ export async function fetchRecentMessages(
   return ((data ?? []) as MessageRow[]).map(rowToMessage).reverse();
 }
 
+/**
+ * @deprecated Phase 5.5.4 B2 — use POST /api/rooms/:id/chat (postRoomChat).
+ * Kept for smoke/legacy; client channels no longer call this.
+ */
 export async function insertChatMessage(input: {
   roomId: string;
   sessionId: string;

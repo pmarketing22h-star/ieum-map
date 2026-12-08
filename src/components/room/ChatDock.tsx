@@ -38,6 +38,7 @@ export function ChatDock({
   const [lines, setLines] = useState<DockLine[]>([]);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const peerNicks = useRef(new Map<string, string>());
 
@@ -118,8 +119,15 @@ export function ChatDock({
     if (sending) return;
     const value = draft;
     setSending(true);
-    const ok = await channel.publishChat(value);
-    if (ok) setDraft("");
+    setSendError(null);
+    const result = await channel.publishChat(value);
+    if (result.ok) {
+      setDraft("");
+    } else if (result.error) {
+      setSendError(result.error);
+    } else {
+      setSendError("메시지를 보내지 못했습니다.");
+    }
     setSending(false);
   }
 
@@ -195,7 +203,10 @@ export function ChatDock({
           value={draft}
           maxLength={MAX_CHAT_LENGTH}
           placeholder="메시지 입력"
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            if (sendError) setSendError(null);
+          }}
           aria-label="채팅 메시지"
           enterKeyHint="send"
           autoComplete="off"
@@ -204,6 +215,11 @@ export function ChatDock({
           보내기
         </button>
       </form>
+      {sendError ? (
+        <p className="chat-dock__error" role="status">
+          {sendError}
+        </p>
+      ) : null}
     </footer>
   );
 }

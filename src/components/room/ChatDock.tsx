@@ -8,6 +8,7 @@ import {
 } from "react";
 import { PixelAvatar } from "@/components/avatar/PixelAvatar";
 import type { PixelAvatarConfig } from "@/lib/avatar/types";
+import { chatTrustRank } from "@/lib/chat/chat-dedupe";
 import type { ChatMessage, RoomSyncChannel } from "@/lib/realtime/types";
 import { MAX_CHAT_LENGTH } from "@/lib/realtime/types";
 
@@ -59,12 +60,20 @@ export function ChatDock({
       }
       if (event.type === "chat") {
         setLines((prev) => {
-          if (
-            prev.some(
-              (line) =>
-                line.kind === "chat" && line.message.id === event.message.id,
-            )
-          ) {
+          const idx = prev.findIndex(
+            (line) =>
+              line.kind === "chat" && line.message.id === event.message.id,
+          );
+          if (idx >= 0) {
+            const existing = prev[idx];
+            if (
+              existing?.kind === "chat" &&
+              chatTrustRank(event.message) > chatTrustRank(existing.message)
+            ) {
+              const next = prev.slice();
+              next[idx] = { kind: "chat", message: event.message };
+              return next;
+            }
             return prev;
           }
           const row: DockLine = { kind: "chat", message: event.message };

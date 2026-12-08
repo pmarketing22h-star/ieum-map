@@ -1,3 +1,4 @@
+import { rememberChatMessage } from "@/lib/chat/chat-dedupe";
 import { postRoomChat } from "@/lib/chat/client";
 import { stripOpenChatMessage } from "@/lib/auth/presence-trust";
 import type { GuestIdentity } from "@/lib/guest/identity";
@@ -64,9 +65,17 @@ export function createSseRoomChannel(
       occupancy = event.occupancy;
     } else if (event.type === "chat") {
       const message = stripOpenChatMessage(event.message);
-      event.message = message;
-      if (!messages.some((item) => item.id === message.id)) {
-        messages = [...messages, message].slice(-40);
+      const { messages: next, result } = rememberChatMessage(
+        messages,
+        message,
+      );
+      messages = next;
+      // If ignored (e.g. open after server self), keep higher-trust copy on event.
+      if (result === "ignored") {
+        const kept = messages.find((m) => m.id === message.id);
+        event.message = kept ?? message;
+      } else {
+        event.message = message;
       }
     } else if (event.type === "room_closed") {
       // Handled by RoomExperience — leave peer state as-is until disconnect.
@@ -157,11 +166,15 @@ export function createSseRoomChannel(
       });
       if (!result.ok) return result;
       const message = result.message;
-      if (!messages.some((item) => item.id === message.id)) {
-        messages = [...messages, message].slice(-40);
-      }
-      for (const handler of handlers) {
-        handler({ type: "chat", message });
+      const remembered = rememberChatMessage(messages, message);
+      messages = remembered.messages;
+      if (
+        remembered.result === "added" ||
+        remembered.result === "upgraded"
+      ) {
+        for (const handler of handlers) {
+          handler({ type: "chat", message });
+        }
       }
       return result;
     },

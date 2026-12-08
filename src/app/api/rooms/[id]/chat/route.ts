@@ -123,6 +123,7 @@ export async function POST(request: Request, context: RouteContext) {
   try {
     let stored = minted;
     if (hasSupabaseEnv()) {
+      // B2.2 A — service_role only; fail closed (no anon INSERT fallback).
       stored = await persistServerChatMessage(roomId, minted);
     }
 
@@ -132,6 +133,16 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ message: stored }, { status: 201 });
   } catch (error) {
     console.error(error);
+    const detail = error instanceof Error ? error.message : "";
+    if (detail.includes("SUPABASE_SERVICE_ROLE_KEY") || detail.includes("anon INSERT")) {
+      return NextResponse.json(
+        {
+          error:
+            "채팅 저장을 잠시 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+        },
+        { status: 503 },
+      );
+    }
     return NextResponse.json(
       { error: "메시지를 보내지 못했습니다. 잠시 후 다시 시도해 주세요." },
       { status: 500 },

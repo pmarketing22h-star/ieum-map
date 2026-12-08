@@ -1,11 +1,13 @@
 /**
- * Phase 5.5.4 B1/B2/B2.2A — presence / chat display trust.
+ * Phase 5.5.4 B1/B2/B2.2F — presence / chat display trust.
  *
  * - Never trust Realtime/SSE claimed userId or serverVerified=true.
  * - Local API 2xx: trustSource === "server".
- * - DB rows: member only when trust gate ON + non-null sender_user_id
- *   (see db-trust.ts). Default gate OFF until post-010 verify.
- * - Open broadcast: always guest strip.
+ * - DB / postgres_changes: member only when trust gate ON + non-null
+ *   sender_user_id (see db-trust.ts). No nick-only trust. No backfill.
+ * - Open Realtime broadcast: NOT display content (signal→DB fetch only).
+ *   stripOpenChatMessage remains a belt for any leaked open payloads.
+ * - SSE chat: only via server hubPublishChatFanout after persist.
  * - Remote Presence avatar_json = B3 later.
  */
 

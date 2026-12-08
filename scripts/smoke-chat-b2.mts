@@ -1,5 +1,5 @@
 /**
- * Phase 5.5.4 B2 / B2.2 A — chat rate limit, trust, schema detect, dedupe.
+ * Phase 5.5.4 B2 / B2.2 A / B2.2 F — chat rate limit, trust, schema, dedupe, receive.
  */
 import assert from "node:assert/strict";
 import {
@@ -10,6 +10,7 @@ import {
 } from "../src/lib/chat/rate-limit.ts";
 import {
   mintServerChatMessage,
+  toChatBroadcastSignal,
   toOpenChatFanout,
 } from "../src/lib/chat/mint-message.ts";
 import {
@@ -35,12 +36,14 @@ resetSenderUserIdColumnStateForTests();
 assert.equal(MAX_CHAT_LENGTH, 160);
 assert.equal(CHAT_RATE.burst, 5);
 assert.equal(CHAT_RATE.refillMs, 2000);
-assert.equal(isDbMemberChatTrustEnabled(), false);
+// B2.2 F — gate ON after receive harden + Preview UUID verify
+assert.equal(isDbMemberChatTrustEnabled(), true);
 
 assert.equal(sanitizeChatBody("   "), null);
 
 const room = "room-smoke-b2";
 const sess = "sess-smoke-b2";
+const memberUid = "11111111-1111-1111-1111-111111111111";
 
 assert.equal(
   checkAndConsumeChatRate({ roomId: room, sessionId: sess, body: "hello" })
@@ -60,7 +63,7 @@ const member = mintServerChatMessage({
   roomId: room,
   sessionId: sess,
   body: "member hi",
-  memberUserId: "11111111-1111-1111-1111-111111111111",
+  memberUserId: memberUid,
   memberProfile: { nickname: "서버닉", avatar: DEFAULT_PIXEL_AVATAR },
 });
 assert.ok(member);
@@ -69,6 +72,12 @@ assert.equal(member!.displayTier, "member");
 const open = toOpenChatFanout(member!);
 assert.equal(open.userId, null);
 assert.equal(open.trustSource, "open");
+
+const signal = toChatBroadcastSignal(member!, room);
+assert.equal(signal.id, member!.id);
+assert.equal(signal.roomId, room);
+assert.equal("body" in signal, false);
+assert.equal("userId" in signal, false);
 
 const spoof = stripOpenChatMessage({
   ...member!,
@@ -93,49 +102,95 @@ assert.equal(
   }),
   false,
 );
+
+// Gate ON + non-null sender → member (DB path)
+const dbRow = messageRowToChatMessage(
+  {
+    id: "msg-1",
+    room_id: room,
+    session_id: sess,
+    nickname: "서버닉",
+    body: "hi",
+    created_at: new Date().toISOString(),
+    sender_user_id: memberUid,
+  },
+  room,
+);
+assert.ok(dbRow);
+assert.equal(dbRow!.trustSource, "db");
+assert.equal(dbRow!.displayTier, "member");
+assert.equal(dbRow!.userId, memberUid);
+
+// Wrong room_id → reject
 assert.equal(
-  isMissingSenderUserIdColumnError({
-    code: "42703",
-    message: 'column "host_token_hash" of relation "rooms" does not exist',
-  }),
-  false,
+  messageRowToChatMessage(
+    {
+      id: "msg-wrong",
+      room_id: "other-room",
+      session_id: sess,
+      nickname: "x",
+      body: "nope",
+      created_at: new Date().toISOString(),
+      sender_user_id: memberUid,
+    },
+    room,
+  ),
+  null,
 );
 
-// DB row mapping with gate OFF → guest even if sender present
-const dbRow = messageRowToChatMessage({
-  id: "msg-1",
-  session_id: sess,
-  nickname: "서버닉",
-  body: "hi",
-  created_at: new Date().toISOString(),
-  sender_user_id: "11111111-1111-1111-1111-111111111111",
-});
-assert.equal(dbRow.trustSource, "db");
-assert.equal(dbRow.displayTier, "guest");
-assert.equal(dbRow.userId, null);
+// NULL sender → guest even with gate ON (no nick-only trust)
+const guestDb = messageRowToChatMessage(
+  {
+    id: "msg-guest",
+    room_id: room,
+    session_id: sess,
+    nickname: "게스트닉",
+    body: "guest",
+    created_at: new Date().toISOString(),
+    sender_user_id: null,
+  },
+  room,
+);
+assert.ok(guestDb);
+assert.equal(guestDb!.displayTier, "guest");
+assert.equal(guestDb!.userId, null);
 
-const trustedDb = trustChatDisplay(dbRow, null, sess);
-assert.equal(trustedDb.displayTier, "guest");
+const trustedDb = trustChatDisplay(dbRow!, null, sess);
+assert.equal(trustedDb.displayTier, "member");
+assert.equal(trustedDb.userId, memberUid);
 
-// Dedupe: open first, then verified DB (gate still off → db guest rank 10 > open 0)
+// Open network path never becomes member via trustChatDisplay
+const openDisplay = trustChatDisplay(
+  {
+    ...member!,
+    trustSource: "open",
+    serverVerified: true,
+  },
+  null,
+  "other-sess",
+);
+assert.equal(openDisplay.displayTier, "guest");
+assert.equal(openDisplay.userId, null);
+
+// Dedupe: open first, then verified DB upgrades; open must not overwrite server
 let msgs = [] as ReturnType<typeof rememberChatMessage>["messages"];
 let r = rememberChatMessage(msgs, open);
 assert.equal(r.result, "added");
 msgs = r.messages;
-r = rememberChatMessage(msgs, { ...dbRow, id: open.id });
+r = rememberChatMessage(msgs, { ...dbRow!, id: open.id });
 assert.equal(r.result, "upgraded");
 msgs = r.messages;
 assert.equal(msgs[0]!.trustSource, "db");
+assert.equal(msgs[0]!.displayTier, "member");
 
-// Server self beats open; open must not overwrite server
 r = rememberChatMessage([], member!);
 msgs = r.messages;
 r = rememberChatMessage(msgs, { ...open, id: member!.id });
 assert.equal(r.result, "ignored");
 assert.equal(msgs[0]!.trustSource, "server");
 assert.ok(chatTrustRank(member!) > chatTrustRank(open));
+assert.ok(chatTrustRank(dbRow!) > chatTrustRank(open));
 
-// Verified server never overwritten by open (already tested)
 r = rememberChatMessage(msgs, stripOpenChatMessage({ ...member!, id: member!.id }));
 assert.equal(r.result, "ignored");
 

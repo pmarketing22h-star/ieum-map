@@ -45,11 +45,12 @@ export interface ChatMessage {
   body: string;
   createdAt: number;
   /**
-   * Auth UUID — only trust when trustSource === "server" (API response path).
-   * Open Realtime / DB rows without sender_user_id must not set this for peers.
+   * Auth UUID — trust when trustSource === "server" (API 2xx) or
+   * trustSource === "db" with gate ON + non-null sender_user_id.
+   * Open Realtime broadcast must not set this for display.
    */
   userId?: string | null;
-  /** Pixel avatar — only for server-verified member chat (self API path in B2). */
+  /** Pixel avatar — server API path or profiles_public enrich for DB members. */
   avatar?: PixelAvatarConfig | null;
   /** Display trust after sanitize. Omit/unset = treat as guest. */
   displayTier?: "member" | "guest";

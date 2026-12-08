@@ -51,10 +51,11 @@ interface RoomExperienceProps {
 }
 
 /**
- * Phase 5.5.4 B1/B2.2A — enrich profiles_public for:
- * - Auth-attested self, and
- * - DB-attested chat UUIDs only when DB_MEMBER_CHAT_TRUST_ENABLED (post-010).
+ * Phase 5.5.4 B1/B2.2F — enrich profiles_public for:
+ * - Auth-attested self (API 2xx), and
+ * - DB-attested chat UUIDs when gate ON + non-null sender_user_id.
  * Never upgrade broadcast-claimed userId → member lookalike.
+ * Profile fetch fail → keep nick/tier; avatar stays null (fail safe).
  */
 function withTrustedDisplay(
   event: RoomSyncEvent,

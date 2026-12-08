@@ -73,6 +73,7 @@ function toPose(peer: HubPeer): PeerPose {
     sessionId: peer.sessionId,
     nickname: peer.nickname,
     avatarId: peer.avatarId,
+    userId: peer.userId ?? null,
     x: peer.x,
     y: peer.y,
     facing: peer.facing,
@@ -117,6 +118,7 @@ export function hubJoin(input: {
   sessionId: string;
   nickname: string;
   avatarId: AvatarId;
+  userId?: string | null;
   x: number;
   y: number;
   facing: Facing;
@@ -127,6 +129,7 @@ export function hubJoin(input: {
     sessionId: input.sessionId,
     nickname: input.nickname,
     avatarId: input.avatarId,
+    userId: input.userId ?? null,
     x: input.x,
     y: input.y,
     facing: input.facing,

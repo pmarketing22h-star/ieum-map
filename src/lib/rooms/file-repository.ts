@@ -42,6 +42,7 @@ export class FileRoomRepository implements RoomRepository {
       lng: input.lng,
       createdAt: new Date().toISOString(),
       createdByNickname: (input.createdByNickname ?? "게스트").trim() || "게스트",
+      createdByUserId: input.createdByUserId ?? null,
       occupantCount: 1,
       coverUrl: input.coverUrl ?? null,
       hostTokenHash: hashHostToken(hostToken),

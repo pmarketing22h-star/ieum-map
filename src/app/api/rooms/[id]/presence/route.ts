@@ -32,6 +32,7 @@ export async function GET(request: Request, context: RouteContext) {
   const sessionId = url.searchParams.get("sessionId")?.trim();
   const nickname = url.searchParams.get("nickname")?.trim() || "게스트";
   const avatarId = url.searchParams.get("avatarId");
+  const userId = url.searchParams.get("userId")?.trim() || null;
   const x = Number(url.searchParams.get("x") ?? 320);
   const y = Number(url.searchParams.get("y") ?? 240);
   const facingRaw = Number(url.searchParams.get("facing") ?? 1);
@@ -45,6 +46,7 @@ export async function GET(request: Request, context: RouteContext) {
     sessionId,
     nickname: nickname.slice(0, 16),
     avatarId,
+    userId,
     x: Number.isFinite(x) ? x : 320,
     y: Number.isFinite(y) ? y : 240,
     facing: facingRaw,

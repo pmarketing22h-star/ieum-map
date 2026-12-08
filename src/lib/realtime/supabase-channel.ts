@@ -74,6 +74,7 @@ export function createSupabaseRoomChannel(
       sessionId: identity.sessionId,
       nickname: identity.nickname,
       avatarId: identity.avatarId,
+      userId: identity.userId ?? null,
       x: lastPose.x,
       y: lastPose.y,
       facing: lastPose.facing,
@@ -396,6 +397,7 @@ export function createSupabaseRoomChannel(
         sessionId: identity.sessionId,
         nickname: identity.nickname,
         avatarId: identity.avatarId,
+        userId: identity.userId ?? null,
         ...pose,
         updatedAt: Date.now(),
       };

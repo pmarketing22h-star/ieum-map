@@ -21,7 +21,10 @@ function isRetryableCreateStatus(status: number): boolean {
   return status === 0 || status === 502 || status === 504;
 }
 
-async function postRoomOnce(input: CreateRoomInput): Promise<{
+async function postRoomOnce(
+  input: CreateRoomInput,
+  accessToken?: string | null,
+): Promise<{
   ok: boolean;
   status: number;
   room?: Room;
@@ -34,10 +37,20 @@ async function postRoomOnce(input: CreateRoomInput): Promise<{
 }> {
   let res: Response;
   try {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (accessToken) {
+      headers.Authorization = `Bearer ${accessToken}`;
+    }
     res = await fetch("/api/rooms", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
+      headers,
+      // Never send createdByUserId from the client — server verifies JWT.
+      body: JSON.stringify({
+        ...input,
+        createdByUserId: undefined,
+      }),
     });
   } catch {
     return { ok: false, status: 0, error: "네트워크 오류로 방을 만들지 못했습니다.", retryable: true };
@@ -87,10 +100,14 @@ export async function fetchRooms(): Promise<Room[]> {
  * function does not look like "first click fails, second works".
  * Does not retry 4xx (validation) to avoid duplicate user-visible errors.
  */
-export async function postRoom(input: CreateRoomInput): Promise<PostRoomResult> {
-  let result = await postRoomOnce(input);
+export async function postRoom(
+  input: CreateRoomInput,
+  opts?: { accessToken?: string | null },
+): Promise<PostRoomResult> {
+  const token = opts?.accessToken ?? null;
+  let result = await postRoomOnce(input, token);
   if (!result.ok && result.retryable) {
-    result = await postRoomOnce(input);
+    result = await postRoomOnce(input, token);
   }
   if (!result.ok || !result.room) {
     throw new Error(result.error ?? "방 만들기에 실패했습니다.");

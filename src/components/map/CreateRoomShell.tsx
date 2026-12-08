@@ -1,14 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { resolveCreateNickname } from "@/lib/auth/room-identity";
+import { useAuth } from "@/lib/auth/use-auth";
 import type { MapPick } from "@/lib/map/types";
 import { compressCoverImage } from "@/lib/rooms/compress-cover";
-import { getGuestNickname, postRoom } from "@/lib/rooms/client";
+import { postRoom } from "@/lib/rooms/client";
 import {
   ROOM_CATEGORIES,
   type Room,
   type RoomCategory,
 } from "@/lib/rooms/types";
+import { getSupabaseAuthClient } from "@/lib/supabase/auth-client";
 import {
   canUploadRoomCover,
   COVER_PICK_MAX_BYTES,
@@ -33,6 +36,7 @@ export function CreateRoomShell({
   onClose,
   onCreated,
 }: CreateRoomShellProps) {
+  const { ready, userId, profile, profileReady } = useAuth();
   const [name, setName] = useState("");
   const [topic, setTopic] = useState("");
   const [category, setCategory] = useState<RoomCategory>(ROOM_CATEGORIES[0]);
@@ -128,6 +132,23 @@ export function CreateRoomShell({
       return;
     }
     if (inFlightRef.current || submitting || coverBusy) return;
+    if (userId && (!ready || !profileReady)) {
+      setError("프로필을 불러오는 중이에요. 잠시 후 다시 시도해 주세요.");
+      return;
+    }
+    const nickResolved = resolveCreateNickname({
+      userId,
+      profileReady,
+      profile,
+    });
+    if (!nickResolved.ok) {
+      setError(
+        nickResolved.reason === "profile_loading"
+          ? "프로필을 불러오는 중이에요. 잠시 후 다시 시도해 주세요."
+          : "회원 프로필(닉·아바타·관심사)을 먼저 완료해 주세요.",
+      );
+      return;
+    }
     inFlightRef.current = true;
     setSubmitting(true);
     setError(null);
@@ -140,17 +161,26 @@ export function CreateRoomShell({
         coverUrl = await uploadRoomCoverDraft(coverBlob, coverMime);
       }
 
+      let accessToken: string | null = null;
+      if (userId) {
+        const { data } = await getSupabaseAuthClient().auth.getSession();
+        accessToken = data.session?.access_token ?? null;
+      }
+
       const { room, isHost, hostDeleteSetupRequired, hostDeleteSetupHint } =
-        await postRoom({
-          name,
-          topic,
-          category,
-          intro,
-          lat: draftPick.lat,
-          lng: draftPick.lng,
-          createdByNickname: getGuestNickname(),
-          coverUrl,
-        });
+        await postRoom(
+          {
+            name,
+            topic,
+            category,
+            intro,
+            lat: draftPick.lat,
+            lng: draftPick.lng,
+            createdByNickname: nickResolved.nickname,
+            coverUrl,
+          },
+          { accessToken },
+        );
       onCreated(room, isHost, {
         hostDeleteSetupRequired,
         hostDeleteSetupHint,
@@ -161,6 +191,9 @@ export function CreateRoomShell({
       inFlightRef.current = false;
     }
   }
+
+  const memberProfileBlocking =
+    Boolean(userId) && (!ready || !profileReady);
 
   return (
     <aside className="create-panel" role="dialog" aria-modal="true" aria-label="방 만들기">
@@ -184,7 +217,15 @@ export function CreateRoomShell({
         {draftPick
           ? `위치 선택됨 · ${draftPick.lat.toFixed(4)}, ${draftPick.lng.toFixed(4)}`
           : "지도를 탭해서 핀 위치를 고르세요"}
+        {userId && profile?.nickname
+          ? ` · 방장 ${profile.nickname}`
+          : null}
       </p>
+      {memberProfileBlocking ? (
+        <p className="create-panel__hint" role="status">
+          회원 프로필 불러오는 중… 게스트로 만들지 않아요.
+        </p>
+      ) : null}
 
       <form className="create-panel__form" onSubmit={handleSubmit}>
         <label className="create-field">
@@ -292,7 +333,9 @@ export function CreateRoomShell({
           <button
             type="submit"
             className="create-panel__submit"
-            disabled={submitting || coverBusy || !draftPick}
+            disabled={
+              submitting || coverBusy || !draftPick || memberProfileBlocking
+            }
           >
             {submitting ? "만드는 중…" : "방 만들기"}
           </button>

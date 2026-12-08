@@ -1,35 +1,26 @@
 -- =============================================================================
--- IEUM MAP — Phase 5.5.4 B2.2 A — messages sender_user_id + INSERT deny
--- DRAFT 010 (HARDENED) — DO NOT APPLY without explicit approval
--- Target: ieum-preview ONLY · NO Production · NO DELETE/TRUNCATE of message rows
+-- IEUM MAP — Phase 5.5.4 B2.2 C — messages sender_user_id + INSERT deny
+-- DRAFT 010 (HARDENED vs live ieum-preview inventory) — DO NOT APPLY without approval
+-- Target: ieum-preview ONLY · NO Production · NO DELETE/TRUNCATE of existing rows
 -- Keep drafts/migrations 006–009 · $0 · Phase 6 off · no B3/B4
+-- Preserve current message rows (baseline count from paste: 12)
 --
--- App prerequisites (B2.2 A — shipped before apply):
---   • POST /api/rooms/:id/chat uses service_role ONLY (anon INSERT fallback removed)
+-- Live Preview facts that drove this revision (user paste, ground truth):
+--   • cols: id, room_id, session_id, nickname, body, created_at — NO sender_user_id
+--   • anon/authenticated: SELECT T, INSERT T, UPDATE F, DELETE F, TRUNCATE T  ← unexpected
+--   • service_role: SELECT F, INSERT F, UPDATE F, DELETE F, TRUNCATE T
+--     (RLS bypass true ≠ table GRANT — must GRANT explicitly)
+--   • RLS: permissive insertable + readable; RLS on
+--   • supabase_realtime publication includes public.messages: FALSE
+--
+-- App prerequisites (B2.2 A tip 4df385a — already shipped):
+--   • POST /api/rooms/:id/chat = service_role ONLY (anon INSERT fallback removed)
 --   • Pre-010: legacy insert without sender_user_id after confirmed missing-column
---   • Post-010: writes sender_user_id (member=auth.uid, guest=NULL); UUID write
---     failures are never hidden as success
---   • Clients never send sender_user_id. No backfill of existing rows.
---   • Remote DB member chrome gated OFF until post-apply verify
---     (DB_MEMBER_CHAT_TRUST_ENABLED in src/lib/chat/db-trust.ts)
+--   • Post-010: write sender_user_id (member=auth.uid, guest=NULL)
+--   • DB_MEMBER_CHAT_TRUST_ENABLED stays false until post-apply verify + approval
 --
--- session_id remains a tab presence key — NOT an auth secret / join ticket
--- (B3 HMAC tickets are separate; do not overload session_id).
---
--- Why sender_user_id SELECT is public to anon/authenticated:
---   Peers need the attested UUID from history / postgres_changes to show 회원
---   badge + profiles_public enrich AFTER 010. UUID is already a public directory
---   key via profiles_public. Exposure scope = anyone who can read messages
---   (already world-readable SELECT). Not a secret; attestation comes from
---   INSERT deny (only service_role writes the column).
---
--- Rollback A (APPROVED rewrite — REJECT old client INSERT restore):
---   • Keep column + all rows
---   • Keep client INSERT/UPDATE/DELETE blocked + RESTRICTIVE INSERT deny
---   • NEVER reopen forge-friendly client INSERT
---   • Recover via app rollback to server-only chat OR forward fix
---   • Optionally disable member chrome only (DB_MEMBER_CHAT_TRUST_ENABLED=false)
---   • No mass DELETE · no DROP COLUMN
+-- Rollback A: NEVER restore client INSERT. Keep deny + column + rows.
+--   Recover via app rollback / forward fix / keep trust gate OFF.
 -- =============================================================================
 
 begin;
@@ -53,19 +44,26 @@ create index if not exists messages_room_sender_created_idx
   on public.messages (room_id, sender_user_id, created_at desc);
 
 -- -----------------------------------------------------------------------------
--- 2) Table privileges — PUBLIC cleanup + revoke mutate (incl. TRUNCATE)
+-- 2) Table privileges — PUBLIC cleanup + revoke client mutate (incl. TRUNCATE)
 -- -----------------------------------------------------------------------------
 revoke all on table public.messages from public;
+
+-- Live paste: anon/authenticated had TRUNCATE true — revoke explicitly
 revoke insert, update, delete, truncate, references, trigger
   on table public.messages from anon, authenticated;
 revoke select on table public.messages from public, anon, authenticated;
 
+-- service_role: live paste showed SELECT/INSERT/UPDATE/DELETE false, TRUNCATE true.
+-- RLS bypass does NOT imply table GRANT. Grant minimum for chat + room-delete cleanup.
+-- UPDATE not required (app never UPDATEs messages) — omit UPDATE.
+-- TRUNCATE not required (room delete uses DELETE WHERE room_id) — revoke TRUNCATE.
+revoke truncate, references, trigger on table public.messages from service_role;
+grant select, insert, delete on table public.messages to service_role;
+-- (No GRANT UPDATE to service_role — least privilege)
+
 -- -----------------------------------------------------------------------------
 -- 3) Column INSERT/UPDATE — static list (009 lesson) + dynamic loop
 -- -----------------------------------------------------------------------------
--- Known columns after ADD:
---   id, room_id, session_id, nickname, body, created_at, sender_user_id
-
 revoke insert (
   id,
   room_id,
@@ -107,11 +105,11 @@ begin
   end loop;
 end $$;
 
--- SELECT for history + postgres_changes (include sender_user_id for attestation)
+-- Client SELECT for history (include sender_user_id after ADD — attestation key, not secret)
 grant select on table public.messages to anon, authenticated;
 
--- No GRANT INSERT/UPDATE/DELETE/TRUNCATE to anon/authenticated/PUBLIC.
--- service_role: bypasses GRANT/RLS — chat API INSERT + room-delete messages DELETE.
+-- Belt: never leave TRUNCATE on PUBLIC
+revoke truncate on table public.messages from public;
 
 -- -----------------------------------------------------------------------------
 -- 4) RLS — drop permissive INSERT; RESTRICTIVE deny; keep SELECT policy
@@ -128,91 +126,84 @@ create policy "messages insert denied for clients"
 
 -- Keep: "messages are readable by anon" (SELECT USING true)
 -- No UPDATE/DELETE policies for clients (default deny under RLS)
+-- service_role bypasses RLS AND now has explicit SELECT/INSERT/DELETE grants
 
 commit;
 
 -- =============================================================================
--- Realtime publication / postgres_changes (ops check — not auto-run here)
+-- 5) Realtime publication — safe conditional ADD (separate from privilege txn)
 -- =============================================================================
--- Dashboard: Database → Publications → supabase_realtime → include `messages`
--- Or (superuser):
---   alter publication supabase_realtime add table public.messages;
--- Verify:
---   select * from pg_publication_tables where tablename = 'messages';
--- App listens: postgres_changes INSERT filter room_id=eq.{id}
+-- Live: public.messages NOT in supabase_realtime → postgres_changes silent.
+-- App still uses open broadcast for latency; after 010, DB should be canonical
+-- for attested identity (when trust gate ON). Keep SSE hub path unchanged.
+-- Free tier: +1 table in publication; chat INSERT volume already exists; no
+-- move→DB. Adding messages only increases fanout for chat rows (low vs moves).
+--
+-- Run AFTER the privilege commit above (or in same session). Idempotent:
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'messages'
+  ) then
+    alter publication supabase_realtime add table public.messages;
+  end if;
+end $$;
+
+-- Verify (read-only):
+--   select * from pg_publication_tables
+--   where pubname = 'supabase_realtime' and tablename = 'messages';
+-- EXPECT: one row (public.messages)
+-- Other publication members: untouched (ADD only when missing)
 -- =============================================================================
 
 -- =============================================================================
--- PRE-APPLY READ-ONLY inventory (paste on ieum-preview BEFORE apply)
+-- POST-APPLY privilege verify (READ-ONLY) + row preservation
 -- =============================================================================
--- select column_name, data_type, is_nullable
--- from information_schema.columns
--- where table_schema='public' and table_name='messages'
--- order by ordinal_position;
--- -- Expect: no sender_user_id yet
+-- select count(*) as message_rows from public.messages;
+-- -- EXPECT: >= 12 (same as pre-apply baseline; no row loss)
 --
 -- select
+--   has_table_privilege('anon','public.messages','SELECT') as anon_sel,
 --   has_table_privilege('anon','public.messages','INSERT') as anon_ins,
 --   has_table_privilege('anon','public.messages','UPDATE') as anon_upd,
 --   has_table_privilege('anon','public.messages','DELETE') as anon_del,
 --   has_table_privilege('anon','public.messages','TRUNCATE') as anon_trunc,
---   has_table_privilege('authenticated','public.messages','INSERT') as auth_ins;
--- -- Expect today (003): INSERT true; UPDATE/DELETE/TRUNCATE false
---
--- select pol.polname, pol.polcmd, pol.polpermissive,
---   pg_get_expr(pol.polwithcheck, pol.polrelid) as with_check
--- from pg_policy pol where pol.polrelid='public.messages'::regclass;
--- -- Expect: readable SELECT + insertable body-length
---
--- select * from pg_publication_tables where tablename='messages';
--- select count(*) from public.messages;
--- =============================================================================
-
--- =============================================================================
--- POST-APPLY VERIFY (READ-ONLY first; mutate tests = separate approval)
--- =============================================================================
--- select column_name, data_type, is_nullable
--- from information_schema.columns
--- where table_schema='public' and table_name='messages'
---   and column_name='sender_user_id';
--- -- Expect: uuid, YES
---
--- select count(*) as total,
---   count(sender_user_id) as with_sender,
---   count(*) filter (where sender_user_id is null) as null_sender
--- from public.messages;
--- -- Expect: pre-010 rows all null_sender (no backfill)
+--   has_table_privilege('authenticated','public.messages','INSERT') as auth_ins,
+--   has_table_privilege('authenticated','public.messages','TRUNCATE') as auth_trunc,
+--   has_table_privilege('service_role','public.messages','SELECT') as sr_sel,
+--   has_table_privilege('service_role','public.messages','INSERT') as sr_ins,
+--   has_table_privilege('service_role','public.messages','UPDATE') as sr_upd,
+--   has_table_privilege('service_role','public.messages','DELETE') as sr_del,
+--   has_table_privilege('service_role','public.messages','TRUNCATE') as sr_trunc;
+-- -- EXPECT clients: sel T, ins/upd/del/trunc F
+-- -- EXPECT service_role: sel T, ins T, upd F, del T, trunc F
 --
 -- select c.column_name,
 --   has_column_privilege('anon','public.messages',c.column_name,'INSERT') as anon_ins,
---   has_column_privilege('anon','public.messages',c.column_name,'UPDATE') as anon_upd,
---   has_column_privilege('authenticated','public.messages',c.column_name,'INSERT') as auth_ins,
---   has_column_privilege('authenticated','public.messages',c.column_name,'UPDATE') as auth_upd,
+--   has_column_privilege('service_role','public.messages',c.column_name,'INSERT') as sr_ins,
 --   has_column_privilege('anon','public.messages',c.column_name,'SELECT') as anon_sel
 -- from information_schema.columns c
 -- where c.table_schema='public' and c.table_name='messages'
 -- order by c.ordinal_position;
--- -- Expect: all *_ins/*_upd false; *_sel true (incl. sender_user_id)
---
--- select has_table_privilege('anon','public.messages','DELETE') as anon_del,
---        has_table_privilege('anon','public.messages','TRUNCATE') as anon_trunc,
---        has_table_privilege('authenticated','public.messages','DELETE') as auth_del;
--- -- Expect: false
+-- -- EXPECT: anon_ins all F; sr_ins T (or table-level sufficient); anon_sel T incl sender_user_id
 --
 -- select pol.polname, pol.polcmd, pol.polpermissive,
 --   pg_get_expr(pol.polwithcheck, pol.polrelid) as with_check
 -- from pg_policy pol where pol.polrelid='public.messages'::regclass;
--- -- Expect: INSERT restrictive deny (polpermissive=false, with_check=false)
--- -- Expect: SELECT readable remains; NOT old insertable policy
+-- -- EXPECT: restrictive INSERT deny; SELECT readable; NOT old insertable
 --
--- select conname, pg_get_constraintdef(oid)
--- from pg_constraint
--- where conrelid='public.messages'::regclass and contype='f';
--- -- Expect: sender_user_id → auth.users(id) ON DELETE SET NULL
+-- select * from pg_publication_tables
+-- where pubname='supabase_realtime' and tablename='messages';
+-- -- EXPECT: present
 --
--- select relrowsecurity from pg_class where oid='public.messages'::regclass;
--- -- Expect: true
---
--- After verify: flip DB_MEMBER_CHAT_TRUST_ENABLED=true (separate app approval)
--- + refreshMessagesSchemaCompatibilityCache() / redeploy so absent cache clears
+-- After verify: Preview redeploy (clear absent cache) OR call
+-- refreshMessagesSchemaCompatibilityCache(); confirm member chat row has
+-- sender_user_id non-null BEFORE flipping DB_MEMBER_CHAT_TRUST_ENABLED.
+-- PostgREST schema cache: Supabase Dashboard → Settings → API → Reload schema
+--   (or NOTIFY pgrst, 'reload schema';) so sender_user_id is visible to REST.
 -- =============================================================================

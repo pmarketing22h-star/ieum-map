@@ -19,6 +19,7 @@ import {
   trustChatDisplay,
   trustPeerDisplay,
 } from "@/lib/auth/presence-trust";
+import { isDbMemberChatTrustEnabled } from "@/lib/chat/db-trust";
 import { useAuth } from "@/lib/auth/use-auth";
 import type { PixelAvatarConfig } from "@/lib/avatar/types";
 import { saveGuestIdentity, type GuestIdentity } from "@/lib/guest/identity";
@@ -50,8 +51,10 @@ interface RoomExperienceProps {
 }
 
 /**
- * Phase 5.5.4 B1 — enrich profiles_public ONLY for Auth-attested self.
- * Never upgrade remote claimed userId → member lookalike.
+ * Phase 5.5.4 B1/B2.2A — enrich profiles_public for:
+ * - Auth-attested self, and
+ * - DB-attested chat UUIDs only when DB_MEMBER_CHAT_TRUST_ENABLED (post-010).
+ * Never upgrade broadcast-claimed userId → member lookalike.
  */
 function withTrustedDisplay(
   event: RoomSyncEvent,
@@ -119,6 +122,7 @@ function enrichTrustedChat(
     selfSessionId,
   );
   if (trusted.displayTier !== "member" || !trusted.userId) return trusted;
+  // profiles_public only for server self or DB-attested (gate ON) UUIDs.
   const liveNick = peekCachedPublicNickname(trusted.userId);
   const liveAvatar = peekCachedPublicAvatar(trusted.userId);
   let next = trusted;
@@ -199,7 +203,7 @@ export function RoomExperience({ room }: RoomExperienceProps) {
     setOccupancy(1);
     setPeerAvatarBySession(new Map());
 
-    // B1: fetch profiles_public only for attested self — never for remote claims.
+    // B1/B2.2A: attested self always; DB-attested chat UUIDs only when gate ON.
     if (attestedSelfUserId) {
       void fetchPublicProfilesByIds([attestedSelfUserId], { force: true }).then(
         () => setProfileTick((n) => n + 1),
@@ -213,6 +217,26 @@ export function RoomExperience({ room }: RoomExperienceProps) {
         attestedSelfUserId,
         identity.sessionId,
       );
+
+      if (isDbMemberChatTrustEnabled()) {
+        const ids: string[] = [];
+        if (event.type === "chat" && event.message.displayTier === "member") {
+          const uid = event.message.userId?.trim();
+          if (uid) ids.push(uid);
+        }
+        if (event.type === "snapshot") {
+          for (const message of event.messages) {
+            if (message.displayTier !== "member") continue;
+            const uid = message.userId?.trim();
+            if (uid) ids.push(uid);
+          }
+        }
+        if (ids.length) {
+          void fetchPublicProfilesByIds(ids).then(() =>
+            setProfileTick((n) => n + 1),
+          );
+        }
+      }
 
       if (
         event.type === "peer_join" ||
@@ -289,20 +313,19 @@ export function RoomExperience({ room }: RoomExperienceProps) {
 
   const resolveChatAvatar = useCallback(
     (message: ChatMessage): PixelAvatarConfig | null => {
-      // B2: custom avatar only for server-verified member chat (API path).
-      if (
-        message.trustSource === "server" &&
-        message.serverVerified &&
-        message.displayTier === "member"
-      ) {
-        if (message.avatar) return message.avatar;
-        const uid = message.userId?.trim();
-        if (uid) {
-          const fromPublic = peekCachedPublicAvatar(uid);
+      // B2/B2.2A: custom avatar for server-verified or DB-attested member chat.
+      if (message.displayTier === "member" && message.userId?.trim()) {
+        const fromServer =
+          message.trustSource === "server" && message.serverVerified;
+        const fromDb =
+          message.trustSource === "db" && isDbMemberChatTrustEnabled();
+        if (fromServer || fromDb) {
+          if (message.avatar) return message.avatar;
+          const fromPublic = peekCachedPublicAvatar(message.userId.trim());
           if (fromPublic) return fromPublic;
-        }
-        if (message.sessionId === actor?.sessionId) {
-          return actor.avatar ?? null;
+          if (message.sessionId === actor?.sessionId) {
+            return actor.avatar ?? null;
+          }
         }
       }
       // Guests / open Realtime / DB history: palette or self guest look only.

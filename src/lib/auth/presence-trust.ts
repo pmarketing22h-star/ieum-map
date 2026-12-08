@@ -1,15 +1,15 @@
 /**
- * Phase 5.5.4 B1/B2 — presence / chat display trust.
+ * Phase 5.5.4 B1/B2/B2.2A — presence / chat display trust.
  *
- * Rules:
- * - Never treat a Realtime/SSE claimed `userId` or `serverVerified=true` as proof.
- * - Server-verified chat = local API 2xx path only (trustSource === "server").
- * - Open broadcast / postgres_changes without sender_user_id → guest display.
- * - Attested self Auth UUID still allowed for presence self chrome.
+ * - Never trust Realtime/SSE claimed userId or serverVerified=true.
+ * - Local API 2xx: trustSource === "server".
+ * - DB rows: member only when trust gate ON + non-null sender_user_id
+ *   (see db-trust.ts). Default gate OFF until post-010 verify.
+ * - Open broadcast: always guest strip.
  * - Remote Presence avatar_json = B3 later.
- * - API alone does NOT fully stop open-channel spoof (nick/palette residual).
  */
 
+import { isDbMemberChatTrustEnabled } from "@/lib/chat/db-trust";
 import type { ChatMessage, PeerPose } from "@/lib/realtime/types";
 
 export type PresenceDisplayTier = "member" | "guest";
@@ -26,6 +26,7 @@ export function isAttestedSelfUserId(
 
 /**
  * Force open-channel chat payloads to guest — strip spoofed serverVerified.
+ * Never keep broadcast sender_user_id / avatar / member tier.
  */
 export function stripOpenChatMessage(message: ChatMessage): ChatMessage {
   return {
@@ -45,7 +46,7 @@ export function stripOpenChatMessage(message: ChatMessage): ChatMessage {
 /**
  * Sanitize a peer for display.
  * Remote claimed userId → stripped; custom avatar_json cleared (palette only)
- * until B3 can attest remote presence. Guest nick + avatarId kept.
+ * until B3 can attest remote presence.
  */
 export function trustPeerDisplay(
   peer: PeerPose,
@@ -69,7 +70,6 @@ export function trustPeerDisplay(
   return {
     ...peer,
     userId: null,
-    // Temporary: ignore remote payload avatar_json (B3 restores when attested).
     avatar: null,
     displayTier: "guest",
   };
@@ -78,18 +78,39 @@ export function trustPeerDisplay(
 /**
  * Sanitize a chat row for display.
  *
- * Member badge + custom avatar only when trustSource === "server"
- * (API response path). Never honor client-claimed serverVerified on open fanout.
+ * Member badge + custom avatar when:
+ * - trustSource === "server" && serverVerified (local API 2xx), or
+ * - trustSource === "db" && gate ON && userId already attested from DB row mapper
+ *
+ * Never honor client-claimed serverVerified on open fanout.
  */
 export function trustChatDisplay(
   message: ChatMessage,
   attestedSelfUserId: string | null | undefined,
   selfSessionId: string | null | undefined,
 ): ChatMessage {
-  // Network / DB paths: never trust client verified flags.
+  // DB-attested (only if mapper already set member under gate).
+  if (message.trustSource === "db") {
+    if (
+      isDbMemberChatTrustEnabled() &&
+      message.displayTier === "member" &&
+      message.userId?.trim()
+    ) {
+      return {
+        ...message,
+        userId: message.userId.trim(),
+        displayTier: "member",
+        serverVerified: false,
+        trustSource: "db",
+      };
+    }
+    // Gate off or null sender → unattested/legacy/guest (body kept).
+    return stripOpenChatMessage({ ...message, trustSource: "db" });
+  }
+
+  // Open / unknown network paths.
   if (message.trustSource !== "server" || message.serverVerified !== true) {
     const open = stripOpenChatMessage(message);
-    // Self guest palette avatar may still show via ChatDock resolveAvatar.
     if (open.sessionId === selfSessionId?.trim()) {
       return { ...open, avatar: message.avatar ?? null };
     }
@@ -99,7 +120,6 @@ export function trustChatDisplay(
   // Local API path — server stamped.
   if (message.displayTier === "member" && message.userId?.trim()) {
     const uid = message.userId.trim();
-    // Defense: if somehow mismatched, still show member only with server uid.
     return {
       ...message,
       userId: uid,
@@ -109,7 +129,6 @@ export function trustChatDisplay(
     };
   }
 
-  // Server-verified guest (or member without profile nick).
   const sid = message.sessionId?.trim() ?? "";
   const selfSid = selfSessionId?.trim() ?? "";
   const isSelf = Boolean(sid && selfSid && sid === selfSid);

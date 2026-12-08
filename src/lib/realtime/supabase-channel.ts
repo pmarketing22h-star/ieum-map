@@ -1,9 +1,10 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { rememberChatMessage } from "@/lib/chat/chat-dedupe";
 import { postRoomChat } from "@/lib/chat/client";
 import { stripOpenChatMessage } from "@/lib/auth/presence-trust";
 import type { GuestIdentity } from "@/lib/guest/identity";
 import { getSupabaseAnonClient } from "@/lib/supabase/client";
-import { fetchRecentMessages } from "./messages";
+import { fetchRecentMessages, messageRowToChatMessage } from "./messages";
 import type {
   ChatMessage,
   LocalPose,
@@ -55,10 +56,11 @@ export function createSupabaseRoomChannel(
     for (const handler of handlers) handler(event);
   }
 
-  function rememberChat(message: ChatMessage) {
-    if (messages.some((item) => item.id === message.id)) return false;
-    messages = [...messages, message].slice(-40);
-    return true;
+  /** Dedupe/upgrade by server id — open first must not block later verified DB. */
+  function rememberChat(message: ChatMessage): boolean {
+    const { messages: next, result } = rememberChatMessage(messages, message);
+    messages = next;
+    return result === "added" || result === "upgraded";
   }
 
   function upsertPeer(peer: PeerPose, kind: "join" | "move") {
@@ -301,16 +303,18 @@ export function createSupabaseRoomChannel(
             nickname: string;
             body: string;
             created_at: string;
+            sender_user_id?: string | null;
           };
           if (!row?.id) return;
-          // DB row has no sender_user_id until optional 010 — guest display.
-          const message: ChatMessage = stripOpenChatMessage({
+          // Trusted DB path only — never take broadcast claims.
+          // Gate OFF → guest tier even if sender_user_id present (pre-010 verify).
+          const message = messageRowToChatMessage({
             id: row.id,
-            sessionId: row.session_id,
+            session_id: row.session_id,
             nickname: row.nickname,
             body: row.body,
-            createdAt: new Date(row.created_at).getTime(),
-            trustSource: "db",
+            created_at: row.created_at,
+            sender_user_id: row.sender_user_id ?? null,
           });
           if (rememberChat(message)) {
             emit({ type: "chat", message });

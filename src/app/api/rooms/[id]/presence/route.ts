@@ -1,11 +1,6 @@
-import {
-  chatRateLimitMessage,
-  checkAndConsumeChatRate,
-} from "@/lib/chat/rate-limit";
 import type { AvatarId } from "@/lib/guest/identity";
 import { AVATAR_OPTIONS } from "@/lib/guest/identity";
 import {
-  hubChat,
   hubHeartbeat,
   hubJoin,
   hubLeave,
@@ -140,27 +135,16 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   if (action === "chat") {
-    // Legacy SSE path — prefer POST /api/rooms/:id/chat (B2).
-    // Keep guest hub chat; apply same anti-spam; never stamp member identity.
-    const text = typeof body.body === "string" ? body.body : "";
-    const rate = checkAndConsumeChatRate({ roomId, sessionId, body: text });
-    if (!rate.ok) {
-      if (rate.reason === "blank" || rate.reason === "too_long") {
-        return Response.json(
-          { error: chatRateLimitMessage(rate.reason) },
-          { status: 400 },
-        );
-      }
-      return Response.json(
-        { error: chatRateLimitMessage(rate.reason), reason: rate.reason },
-        { status: 429 },
-      );
-    }
-    const message = hubChat({ roomId, sessionId, body: text });
-    if (!message) {
-      return Response.json({ error: "invalid chat" }, { status: 400 });
-    }
-    return Response.json({ ok: true, message });
+    // B2.2 A — closed. Chat must use POST /api/rooms/:id/chat
+    // (JWT stamp + rate limit + service_role persist). No hub-only bypass.
+    return Response.json(
+      {
+        error:
+          "채팅은 /api/rooms/:id/chat 으로 보내 주세요. (레거시 presence chat 종료)",
+        code: "chat_use_api",
+      },
+      { status: 410 },
+    );
   }
 
   return Response.json({ error: "unknown action" }, { status: 400 });

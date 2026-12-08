@@ -154,7 +154,16 @@ export class SupabaseRoomRepository implements RoomRepository {
   async createRoom(input: CreateRoomInput): Promise<CreateRoomResult> {
     const hostToken = generateHostToken();
     const hostTokenHash = hashHostToken(hostToken);
-    const client = getSupabaseAnonClient();
+    /**
+     * Phase 5.4.5.1 — created_by_user_id is server-only (service_role) after SQL harden.
+     * JWT verified in /api/rooms; anon/authenticated cannot INSERT that column.
+     * Guests (no UUID) keep anon insert. Delete already uses service_role.
+     */
+    const canWriteUid =
+      Boolean(input.createdByUserId) && hasSupabaseAdminEnv();
+    const writeClient = canWriteUid
+      ? getSupabaseAdminClient()
+      : getSupabaseAnonClient();
 
     async function insertReturning(
       hash: string | null,
@@ -164,7 +173,7 @@ export class SupabaseRoomRepository implements RoomRepository {
       const selectCols = includeCreatorUserId
         ? PUBLIC_ROOM_COLUMNS_WITH_CREATOR_UID
         : PUBLIC_ROOM_COLUMNS;
-      const primary = await client
+      const primary = await writeClient
         .from("rooms")
         .insert(payload)
         .select(selectCols)
@@ -189,7 +198,7 @@ export class SupabaseRoomRepository implements RoomRepository {
         .join(" ")
         .toLowerCase();
       if (errText.includes("cover_url")) {
-        const lean = await client
+        const lean = await writeClient
           .from("rooms")
           .insert(payload)
           .select(
@@ -212,7 +221,7 @@ export class SupabaseRoomRepository implements RoomRepository {
 
     // Prefer issuing a host token. If Preview DB lacks migration 005, retry
     // without the column so room create keeps working (delete needs SQL).
-    const withHash = await insertReturning(hostTokenHash, true);
+    const withHash = await insertReturning(hostTokenHash, canWriteUid);
     if (withHash.room) {
       return { room: withHash.room, hostToken };
     }
@@ -226,7 +235,7 @@ export class SupabaseRoomRepository implements RoomRepository {
       withHash.error,
     );
 
-    const legacy = await insertReturning(null, true);
+    const legacy = await insertReturning(null, canWriteUid);
     if (!legacy.room) throw legacy.error;
 
     return {

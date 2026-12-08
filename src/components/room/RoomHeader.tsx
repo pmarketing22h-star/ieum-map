@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PixelAvatar } from "@/components/avatar/PixelAvatar";
+import { CreatorByline } from "@/components/map/CreatorByline";
 import type { PixelAvatarConfig } from "@/lib/avatar/types";
 import {
   mergeRoomLists,
@@ -25,6 +26,9 @@ interface RoomHeaderProps {
   transport?: "sse" | "supabase";
 }
 
+/**
+ * Phase 5.4.4 — cozy room chrome: title + creator, participants, back to map, host tools.
+ */
 export function RoomHeader({
   room,
   displayOccupants,
@@ -39,7 +43,6 @@ export function RoomHeader({
   const [error, setError] = useState<string | null>(null);
 
   function handleLeave() {
-    // Soft App Router nav — no full document reload / beforeunload prompt.
     router.push("/", { scroll: false });
   }
 
@@ -77,19 +80,20 @@ export function RoomHeader({
   return (
     <header className="room-header">
       <div className="room-header__identity">
-        <p className="room-header__brand">IEUM PIXEL</p>
+        <p className="room-header__brand">COZY PIXEL ROOM</p>
         <h1 className="room-header__name">{room.name}</h1>
+        <div className="room-header__byline">
+          <CreatorByline room={room} />
+        </div>
         <p className="room-header__meta">
-          {room.category}
-          <span aria-hidden> · </span>
-          {room.topic}
-          <span aria-hidden> · </span>
-          접속 {displayOccupants}명
+          <span className="room-header__chip">{room.category}</span>
+          <span className="room-header__chip room-header__chip--soft">
+            참여자 {displayOccupants}명
+          </span>
           {transport ? (
-            <>
-              <span aria-hidden> · </span>
-              {transport === "supabase" ? "Supabase" : "SSE"}
-            </>
+            <span className="room-header__chip room-header__chip--soft">
+              {transport === "supabase" ? "Live" : "SSE"}
+            </span>
           ) : null}
         </p>
         {error ? <p className="room-header__error">{error}</p> : null}
@@ -105,7 +109,7 @@ export function RoomHeader({
               title={nickname}
             />
           ) : null}
-          you · {nickname}
+          <span className="room-header__you-nick">{nickname}</span>
         </span>
         {isHost ? (
           confirming ? (
@@ -125,7 +129,7 @@ export function RoomHeader({
               </button>
               <button
                 type="button"
-                className="room-header__leave"
+                className="room-header__leave room-header__leave--ghost"
                 onClick={() => setConfirming(false)}
                 disabled={deleting}
               >

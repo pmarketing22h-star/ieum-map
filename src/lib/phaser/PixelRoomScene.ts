@@ -102,7 +102,7 @@ export class PixelRoomScene extends Phaser.Scene {
       return;
     }
     registerRoomTextures(this);
-    this.cameras.main.setBackgroundColor("#b9ddd4");
+    this.cameras.main.setBackgroundColor("#fff8ea");
     this.physics.world.setBounds(16, 56, ROOM_WIDTH - 32, ROOM_HEIGHT - 72);
 
     this.drawRoom();
@@ -127,8 +127,8 @@ export class PixelRoomScene extends Phaser.Scene {
       .text(spawn.x, spawn.y - 28, this.identity.nickname, {
         fontFamily: "monospace",
         fontSize: "10px",
-        color: "#102532",
-        backgroundColor: "#f4fafccc",
+        color: "#1e3a2f",
+        backgroundColor: "#fff8eacc",
         padding: { x: 4, y: 2 },
       })
       .setOrigin(0.5)
@@ -160,10 +160,10 @@ export class PixelRoomScene extends Phaser.Scene {
     }
 
     this.add
-      .text(16, ROOM_HEIGHT - 18, "WASD / ←↑↓→ · LIVE SYNC", {
+      .text(16, ROOM_HEIGHT - 18, "WASD / ←↑↓→ · COZY LOUNGE", {
         fontFamily: "monospace",
         fontSize: "10px",
-        color: "#3d5866",
+        color: "#4f7354",
       })
       .setDepth(20)
       .setAlpha(0.85);
@@ -311,8 +311,8 @@ export class PixelRoomScene extends Phaser.Scene {
       .text(peer.x, peer.y - 26, peer.nickname, {
         fontFamily: "monospace",
         fontSize: "9px",
-        color: "#3d5866",
-        backgroundColor: "#ffffffaa",
+        color: "#3d5c4a",
+        backgroundColor: "#fff8eacc",
         padding: { x: 3, y: 1 },
       })
       .setOrigin(0.5)
@@ -344,60 +344,99 @@ export class PixelRoomScene extends Phaser.Scene {
   }
 
   private drawRoom() {
+    // Wood floor — open center for movement
     for (let y = 56; y < ROOM_HEIGHT - 16; y += 32) {
       for (let x = 16; x < ROOM_WIDTH - 16; x += 32) {
         this.add.image(x + 16, y + 16, "floor").setDepth(0);
       }
     }
 
+    // Cream walls
     for (let x = 16; x < ROOM_WIDTH - 16; x += 32) {
       this.add.image(x + 16, 40, "wall").setDepth(1);
     }
 
-    this.add.image(ROOM_WIDTH / 2, 42, "window").setDepth(2).setScale(1.4);
-    this.add.image(ROOM_WIDTH / 2, 230, "rug").setDepth(1).setScale(1.6);
+    // Windows along the back wall
+    this.add.image(160, 40, "window").setDepth(2).setScale(1.15);
+    this.add.image(ROOM_WIDTH - 160, 40, "window").setDepth(2).setScale(1.15);
 
-    const wave = this.add.graphics().setDepth(2);
-    wave.lineStyle(3, 0x1494c2, 0.55);
-    wave.beginPath();
-    for (let x = 40; x <= ROOM_WIDTH - 40; x += 8) {
-      const y = 70 + Math.sin(x / 18) * 5;
-      if (x === 40) wave.moveTo(x, y);
-      else wave.lineTo(x, y);
-    }
-    wave.strokePath();
+    // Center rug (decorative only — no collider)
+    this.add.image(ROOM_WIDTH / 2, 230, "rug").setDepth(1).setScale(1.45);
 
+    // Soft plaque — cozy, not neon
     this.add
-      .text(ROOM_WIDTH / 2, 88, "IEUM PIXEL ROOM", {
+      .text(ROOM_WIDTH / 2, 86, "COZY LOUNGE", {
         fontFamily: "monospace",
         fontSize: "11px",
-        color: "#0b6f96",
+        color: "#4f7354",
+        backgroundColor: "#fff8eadd",
+        padding: { x: 8, y: 3 },
       })
       .setOrigin(0.5)
       .setDepth(3);
   }
 
+  /**
+   * Furniture along walls — short collision feet so avatars aren't trapped.
+   * Spawn center (~320,240) stays clear.
+   */
   private addFurnitureColliders() {
     const sofa = this.walls
-      .create(120, 150, "sofa")
-      .setScale(1.2)
+      .create(110, 155, "sofa")
+      .setScale(1.15)
       .refreshBody() as Phaser.Physics.Arcade.Sprite;
     (sofa.body as Phaser.Physics.Arcade.StaticBody)
-      .setSize(sofa.displayWidth * 0.9, sofa.displayHeight * 0.45)
-      .setOffset(4, 18);
+      .setSize(sofa.displayWidth * 0.85, sofa.displayHeight * 0.35)
+      .setOffset(6, 22);
 
     const table = this.walls
-      .create(ROOM_WIDTH - 130, 200, "table")
-      .setScale(1.3)
+      .create(ROOM_WIDTH - 120, 210, "table")
+      .setScale(1.2)
       .refreshBody() as Phaser.Physics.Arcade.Sprite;
     (table.body as Phaser.Physics.Arcade.StaticBody)
-      .setSize(table.displayWidth * 0.9, table.displayHeight * 0.4)
-      .setOffset(2, 16);
+      .setSize(table.displayWidth * 0.85, table.displayHeight * 0.32)
+      .setOffset(4, 18);
 
-    this.walls.create(70, 210, "plant").setScale(1.4).refreshBody();
-    this.walls
-      .create(ROOM_WIDTH - 70, 140, "plant")
-      .setScale(1.4)
-      .refreshBody();
+    // Chairs beside table — thin footprints
+    const chairL = this.walls
+      .create(ROOM_WIDTH - 170, 230, "chair")
+      .setScale(1.2)
+      .refreshBody() as Phaser.Physics.Arcade.Sprite;
+    (chairL.body as Phaser.Physics.Arcade.StaticBody)
+      .setSize(chairL.displayWidth * 0.7, chairL.displayHeight * 0.28)
+      .setOffset(4, 18);
+
+    const chairR = this.walls
+      .create(ROOM_WIDTH - 70, 230, "chair")
+      .setScale(1.2)
+      .refreshBody() as Phaser.Physics.Arcade.Sprite;
+    (chairR.body as Phaser.Physics.Arcade.StaticBody)
+      .setSize(chairR.displayWidth * 0.7, chairR.displayHeight * 0.28)
+      .setOffset(4, 18);
+
+    // Bookshelf against left wall — base collision only
+    const shelf = this.walls
+      .create(55, 130, "bookshelf")
+      .setScale(1.15)
+      .refreshBody() as Phaser.Physics.Arcade.Sprite;
+    (shelf.body as Phaser.Physics.Arcade.StaticBody)
+      .setSize(shelf.displayWidth * 0.8, shelf.displayHeight * 0.22)
+      .setOffset(4, shelf.displayHeight * 0.7);
+
+    const plantA = this.walls
+      .create(70, 280, "plant")
+      .setScale(1.35)
+      .refreshBody() as Phaser.Physics.Arcade.Sprite;
+    (plantA.body as Phaser.Physics.Arcade.StaticBody)
+      .setSize(plantA.displayWidth * 0.55, plantA.displayHeight * 0.28)
+      .setOffset(6, 20);
+
+    const plantB = this.walls
+      .create(ROOM_WIDTH - 55, 130, "plant")
+      .setScale(1.35)
+      .refreshBody() as Phaser.Physics.Arcade.Sprite;
+    (plantB.body as Phaser.Physics.Arcade.StaticBody)
+      .setSize(plantB.displayWidth * 0.55, plantB.displayHeight * 0.28)
+      .setOffset(6, 20);
   }
 }

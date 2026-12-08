@@ -3115,3 +3115,234 @@ button {
     font-size: 0.76rem;
   }
 }
+
+/* —— Phase 5.4 member profile menu + edit sheets —— */
+.auth-chrome--menu {
+  position: relative;
+  z-index: 30;
+}
+
+.auth-chrome__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0.15rem 0.35rem;
+  border: 2px solid color-mix(in srgb, var(--ieum-brown) 28%, #c4a878);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ieum-cream) 92%, #fff);
+  color: var(--ieum-brown);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 1px 1px 0 rgba(90, 52, 32, 0.1);
+}
+
+.auth-chrome__trigger:hover {
+  border-color: var(--ieum-sage-deep);
+}
+
+.profile-menu {
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  right: 0;
+  width: min(18.5rem, calc(100vw - 1.5rem));
+  padding: 0.75rem;
+  border: 2px solid color-mix(in srgb, var(--ieum-brown) 35%, #c4a878);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, #fffdf6 0%, var(--ieum-cream) 100%);
+  box-shadow: 3px 4px 0 rgba(90, 52, 32, 0.12);
+  color: var(--ieum-ink);
+  pointer-events: auto;
+}
+
+.profile-menu__identity {
+  display: flex;
+  gap: 0.65rem;
+  align-items: flex-start;
+}
+
+.profile-menu__avatar {
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--ieum-brown) 22%, transparent);
+  background: #fff8ea;
+}
+
+.profile-menu__meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.profile-menu__nick {
+  margin: 0;
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: var(--ieum-brown);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-menu__bio {
+  margin: 0.2rem 0 0;
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--ieum-ink) 72%, transparent);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.profile-menu__bio--empty {
+  opacity: 0.55;
+}
+
+.profile-menu__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.7rem 0 0.55rem;
+}
+
+.profile-menu__tag {
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ieum-sage) 45%, #c4a878);
+  background: color-mix(in srgb, var(--ieum-sage) 18%, var(--ieum-cream));
+  color: var(--ieum-sage-deep);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.profile-menu__tag-empty {
+  font-size: 0.72rem;
+  color: color-mix(in srgb, var(--ieum-ink) 50%, transparent);
+}
+
+.profile-menu__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  border-top: 1px dashed color-mix(in srgb, var(--ieum-brown) 25%, transparent);
+  padding-top: 0.55rem;
+}
+
+.profile-menu__action {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0.45rem 0.55rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ieum-forest);
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.profile-menu__action:hover,
+.profile-menu__action:focus-visible {
+  background: color-mix(in srgb, var(--ieum-sage) 16%, #fff);
+}
+
+.profile-menu__action--danger {
+  color: #8a3a2a;
+}
+
+.profile-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 0.85rem;
+  background: color-mix(in srgb, #2a1c12 35%, transparent);
+  pointer-events: auto;
+}
+
+.profile-sheet__card {
+  width: min(28rem, 100%);
+  max-height: min(92dvh, 720px);
+  overflow: auto;
+  padding: 1rem 1rem 1.1rem;
+  border: 2px solid color-mix(in srgb, var(--ieum-brown) 35%, #c4a878);
+  border-radius: 16px;
+  background:
+    linear-gradient(180deg, #fffdf8 0%, var(--ieum-cream) 55%, #f3ecda 100%);
+  box-shadow: 4px 6px 0 rgba(90, 52, 32, 0.14);
+}
+
+.profile-sheet__card--interests {
+  width: min(32rem, 100%);
+}
+
+.profile-sheet__head {
+  margin-bottom: 0.65rem;
+}
+
+.profile-sheet__title {
+  margin: 0;
+  font-size: 1.15rem;
+  color: var(--ieum-brown);
+}
+
+.profile-sheet__lead {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--ieum-ink) 65%, transparent);
+}
+
+.profile-sheet__bio {
+  width: 100%;
+  resize: vertical;
+  min-height: 4.2rem;
+  font: inherit;
+}
+
+.profile-sheet__bio-count {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.7rem;
+  color: color-mix(in srgb, var(--ieum-ink) 45%, transparent);
+  text-align: right;
+}
+
+/* Block map pan/zoom/touch while profile edit overlay is open (esp. mobile). */
+html[data-profile-overlay="1"] .seoul-map__stage,
+html[data-profile-overlay="1"] .ieum-map-canvas,
+html[data-profile-overlay="1"] .map-chrome__search,
+html[data-profile-overlay="1"] .map-event-filters,
+html[data-profile-overlay="1"] .map-legend {
+  pointer-events: none !important;
+  touch-action: none !important;
+}
+
+html[data-profile-overlay="1"] .map-chrome__gps,
+html[data-profile-overlay="1"] .map-chrome__create {
+  pointer-events: none !important;
+}
+
+@media (max-width: 520px) {
+  .profile-menu {
+    right: -0.25rem;
+  }
+
+  .profile-sheet {
+    place-items: end center;
+    padding: 0;
+  }
+
+  .profile-sheet__card,
+  .profile-sheet__card--interests {
+    width: 100%;
+    max-height: min(88dvh, 100%);
+    border-radius: 16px 16px 0 0;
+  }
+}

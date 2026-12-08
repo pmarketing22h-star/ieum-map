@@ -13,22 +13,27 @@ import {
 interface InterestStepProps {
   userId: string;
   nickname?: string | null;
+  /** onboarding (default) or map profile edit */
+  mode?: "onboarding" | "edit";
   onBack: () => void;
   onEditProfile?: () => void;
-  /** Called only after DB RPC success (onboarding_completed_at set). */
+  /** Called only after DB RPC success (onboarding_completed_at set / preserved). */
   onCompleted: () => void | Promise<void>;
 }
 
 /**
- * Phase 5.3 — multi-select interests (≥3). Completes onboarding via RPC only.
+ * Phase 5.3/5.4 — multi-select interests (≥3). Completes via RPC only.
+ * Edit mode: cancel = onBack (no write); save keeps first onboarding_completed_at.
  */
 export function InterestStep({
   userId,
   nickname,
+  mode = "onboarding",
   onBack,
   onEditProfile,
   onCompleted,
 }: InterestStepProps) {
+  const isEdit = mode === "edit";
   const [tags, setTags] = useState<InterestTag[]>([...INTEREST_CATALOG]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -37,6 +42,8 @@ export function InterestStep({
 
   useEffect(() => {
     let cancelled = false;
+    setLoadingPrefs(true);
+    setError(null);
     void (async () => {
       const catalog = await loadInterestCatalog();
       const owned = await fetchOwnInterestSlugs(userId);
@@ -44,6 +51,8 @@ export function InterestStep({
       setTags(catalog);
       if (owned?.length) {
         setSelected(new Set(owned.filter((s) => catalog.some((t) => t.slug === s))));
+      } else {
+        setSelected(new Set());
       }
       setLoadingPrefs(false);
     })();
@@ -53,7 +62,7 @@ export function InterestStep({
   }, [userId]);
 
   const count = selected.size;
-  const canSubmit = count >= MIN_INTERESTS && !busy;
+  const canSubmit = count >= MIN_INTERESTS && !busy && !loadingPrefs;
 
   const countLabel = useMemo(() => {
     if (count < MIN_INTERESTS) {
@@ -82,6 +91,12 @@ export function InterestStep({
         setError(result.reason ?? "저장에 실패했어요.");
         return;
       }
+      // Re-fetch evidence before announcing success.
+      const confirmed = await fetchOwnInterestSlugs(userId);
+      if (!confirmed || confirmed.length < MIN_INTERESTS) {
+        setError("저장 확인에 실패했어요. 다시 시도해 주세요.");
+        return;
+      }
       await onCompleted();
     } finally {
       setBusy(false);
@@ -90,9 +105,16 @@ export function InterestStep({
 
   return (
     <div className="onboard-step onboard-interests">
-      <h2 className="onboard-interests__title">당신의 취향을 알려주세요!</h2>
+      <h2
+        id={isEdit ? "interests-edit-title" : undefined}
+        className="onboard-interests__title"
+      >
+        {isEdit ? "관심사 수정" : "당신의 취향을 알려주세요!"}
+      </h2>
       <p className="auth-shell__copy onboard-interests__lead">
-        좋아하는 것들이 모여 새로운 인연이 시작돼요.
+        {isEdit
+          ? "관심사를 다시 고르면 지도 취향이 바로 반영돼요."
+          : "좋아하는 것들이 모여 새로운 인연이 시작돼요."}
       </p>
       {nickname ? (
         <p className="auth-shell__hint">
@@ -134,7 +156,7 @@ export function InterestStep({
         </p>
       ) : null}
 
-      {onEditProfile ? (
+      {!isEdit && onEditProfile ? (
         <button
           type="button"
           className="auth-form__submit auth-form__submit--ghost"
@@ -152,7 +174,7 @@ export function InterestStep({
           disabled={busy}
           onClick={onBack}
         >
-          뒤로
+          {isEdit ? "취소" : "뒤로"}
         </button>
         <button
           type="button"
@@ -163,7 +185,11 @@ export function InterestStep({
             void onSubmit();
           }}
         >
-          {busy ? "저장 중…" : "나만의 이음 지도 시작하기"}
+          {busy
+            ? "저장 중…"
+            : isEdit
+              ? "관심사 저장"
+              : "나만의 이음 지도 시작하기"}
         </button>
       </div>
     </div>

@@ -1,7 +1,8 @@
 /**
- * Phase 5.2–5.3 — Auth routing, nickname ownership, interest validation.
+ * Phase 5.2–5.4 — Auth routing, nickname ownership, interest + bio validation.
  */
 import assert from "node:assert/strict";
+import { BIO_MAX, validateBio } from "../src/lib/auth/bio.ts";
 import { mapAuthErrorMessage } from "../src/lib/auth/errors.ts";
 import {
   INTEREST_CATALOG,
@@ -134,5 +135,12 @@ assert.deepEqual(normalizeInterestSlugs(["cafe", "cafe", " music "]), [
 ]);
 assert.ok(INTEREST_CATALOG.some((t) => t.slug === "popup_store"));
 assert.ok(INTEREST_CATALOG.some((t) => t.labelKo === "팝업스토어"));
+
+assert.equal(validateBio("").ok, true);
+assert.equal(validateBio("  ").value, null);
+assert.equal(validateBio("안녕하세요").ok, true);
+assert.equal(validateBio("x".repeat(BIO_MAX)).ok, true);
+assert.equal(validateBio("x".repeat(BIO_MAX + 1)).ok, false);
+assert.equal(BIO_MAX, 160);
 
 console.log("smoke-auth-errors: ok");

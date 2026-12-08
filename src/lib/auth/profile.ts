@@ -18,6 +18,7 @@ import {
   type PixelAvatarConfig,
 } from "@/lib/avatar/types";
 import { getSupabaseAuthClient } from "@/lib/supabase/auth-client";
+import { validateBio } from "./bio";
 import { validateNickname } from "./nickname";
 import {
   readLocalMemberAvatar,
@@ -469,6 +470,62 @@ export async function saveMemberAvatar(
   return {
     ok: true,
     profile: mergeLocalOnly(user.id, persisted.profile),
+  };
+}
+
+/**
+ * Phase 5.4 — edit nick + avatar + bio in one DB write.
+ * Success only when RETURNING row confirms persistence. Own nick excluded from uniqueness.
+ */
+export async function saveMemberProfileEdit(
+  user: User,
+  fields: {
+    nickname: string;
+    avatar: PixelAvatarConfig;
+    bio?: string | null;
+  },
+): Promise<{ ok: boolean; reason?: string; profile?: MemberProfileStub | null }> {
+  const nick = validateNickname(fields.nickname);
+  if (!nick.ok) return { ok: false, reason: nick.message };
+
+  const bio = validateBio(fields.bio);
+  if (!bio.ok) return { ok: false, reason: bio.message };
+
+  const availability = await checkNicknameAvailable(nick.value, user.id);
+  if (!availability.available && availability.reason === "taken") {
+    return { ok: false, reason: "이미 사용 중인 닉네임이에요." };
+  }
+
+  const avatar = normalizePixelAvatar(fields.avatar);
+  const avatarId = guestAvatarIdFromConfig(avatar);
+
+  const persisted = await persistEditableProfile(user.id, {
+    nickname: nick.value,
+    avatar_id: avatarId,
+    avatar_json: avatar,
+    bio: bio.value,
+  });
+
+  if (!persisted.ok) {
+    return { ok: false, reason: persisted.reason };
+  }
+
+  writeLocalMemberNickname(user.id, nick.value);
+  writeLocalMemberAvatar(user.id, avatar);
+
+  if (!persisted.profile.persistedToDb) {
+    return { ok: false, reason: "DB 저장 확인 실패." };
+  }
+
+  // Re-SELECT evidence — never treat local draft alone as success.
+  const confirmed = await fetchRemoteMemberProfile(user.id);
+  if (!confirmed?.persistedToDb || confirmed.nickname !== nick.value) {
+    return { ok: false, reason: "저장 확인에 실패했어요. 다시 시도해 주세요." };
+  }
+
+  return {
+    ok: true,
+    profile: mergeLocalOnly(user.id, confirmed),
   };
 }
 

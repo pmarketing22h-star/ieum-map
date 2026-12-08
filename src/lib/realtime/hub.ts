@@ -209,8 +209,10 @@ export function hubChat(input: {
 }
 
 /**
- * Phase 5.5.4 B2 — fan out an already-minted open (stripped) chat row to SSE peers.
- * Does not require the sender to be in the hub (Supabase-primary rooms).
+ * Phase 5.5.4 B2 / B2.2 F — fan out server-persisted chat to SSE peers only.
+ * Call site: POST /api/rooms/:id/chat after durable persist (never client presence).
+ * Strips member stamps; body/nick are server-minted. Open Realtime broadcast
+ * must not use this path for peer display (signal→DB instead).
  */
 export function hubPublishChatFanout(
   roomId: string,

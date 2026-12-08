@@ -73,8 +73,10 @@ export function mintServerChatMessage(
 }
 
 /**
- * Strip attestation fields for open Realtime / SSE fanout.
+ * Strip attestation fields for SSE hub fanout (server persist path only).
  * Peers must never trust client `serverVerified` / `userId` / avatar claims.
+ * Open Realtime broadcast must NOT use this as display content (B2.2 F) —
+ * use {@link toChatBroadcastSignal} instead.
  */
 export function toOpenChatFanout(message: ChatMessage): ChatMessage {
   return {
@@ -88,5 +90,19 @@ export function toOpenChatFanout(message: ChatMessage): ChatMessage {
     displayTier: "guest",
     serverVerified: false,
     trustSource: "open",
+  };
+}
+
+/**
+ * Phase 5.5.4 B2.2 F — Realtime broadcast payload is a fetch signal only.
+ * No body / nick / userId / avatar / verified flags (never display content).
+ */
+export function toChatBroadcastSignal(
+  message: ChatMessage,
+  roomId: string,
+): { id: string; roomId: string } {
+  return {
+    id: message.id,
+    roomId: roomId.trim(),
   };
 }

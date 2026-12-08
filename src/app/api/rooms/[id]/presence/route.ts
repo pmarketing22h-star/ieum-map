@@ -1,7 +1,3 @@
-import {
-  isPixelAvatarConfig,
-  normalizePixelAvatar,
-} from "@/lib/avatar/random";
 import type { AvatarId } from "@/lib/guest/identity";
 import { AVATAR_OPTIONS } from "@/lib/guest/identity";
 import {
@@ -29,17 +25,6 @@ function isFacing(value: unknown): value is Facing {
   return value === 1 || value === -1;
 }
 
-function parseAvatarJson(raw: string | null) {
-  if (!raw) return null;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (isPixelAvatarConfig(parsed)) return normalizePixelAvatar(parsed);
-  } catch {
-    // ignore malformed
-  }
-  return null;
-}
-
 /** SSE stream for room presence / movement. */
 export async function GET(request: Request, context: RouteContext) {
   const { id: roomId } = await context.params;
@@ -47,8 +32,9 @@ export async function GET(request: Request, context: RouteContext) {
   const sessionId = url.searchParams.get("sessionId")?.trim();
   const nickname = url.searchParams.get("nickname")?.trim() || "게스트";
   const avatarId = url.searchParams.get("avatarId");
-  const userId = url.searchParams.get("userId")?.trim() || null;
-  const avatar = parseAvatarJson(url.searchParams.get("avatarJson"));
+  // Phase 5.5.4 B1 — query userId / avatarJson are client-claimed, not attested.
+  // Do not store as member identity on the hub (peers treat remotes as guest).
+  // Member stamp returns in B2 (server JWT) / B3 (join ticket).
   const x = Number(url.searchParams.get("x") ?? 320);
   const y = Number(url.searchParams.get("y") ?? 240);
   const facingRaw = Number(url.searchParams.get("facing") ?? 1);
@@ -62,8 +48,8 @@ export async function GET(request: Request, context: RouteContext) {
     sessionId,
     nickname: nickname.slice(0, 16),
     avatarId,
-    userId,
-    avatar,
+    userId: null,
+    avatar: null,
     x: Number.isFinite(x) ? x : 320,
     y: Number.isFinite(y) ? y : 240,
     facing: facingRaw,

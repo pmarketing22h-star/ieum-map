@@ -10,13 +10,19 @@ export interface PeerPose {
   sessionId: string;
   nickname: string;
   avatarId: AvatarId;
-  /** Auth UUID when peer is a member — resolve latest nick/avatar via profiles_public. */
+  /**
+   * Claimed Auth UUID from Realtime/SSE — NOT proof of identity.
+   * Phase 5.5.4 B1: enrich / 회원 badge only when displayTier === "member"
+   * (local Auth-attested). Remotes stay guest until B2/B3.
+   */
   userId?: string | null;
   /**
    * Full pixel avatar (6 keys). Prefer over avatarId when present.
-   * Peers may also refresh this from profiles_public by userId.
+   * Remote unverified peers: cleared client-side (palette only) in B1.
    */
   avatar?: PixelAvatarConfig | null;
+  /** Display trust after B1 sanitize. Omit/unset = treat as guest. */
+  displayTier?: "member" | "guest";
   x: number;
   y: number;
   facing: Facing;
@@ -35,10 +41,15 @@ export interface ChatMessage {
   nickname: string;
   body: string;
   createdAt: number;
-  /** Auth UUID when sender is a member (live broadcast; not in DB until SQL). */
+  /**
+   * Claimed Auth UUID (live broadcast). Not attested unless displayTier member.
+   * Durable DB rows have no userId until optional SQL 010 / B2 stamp.
+   */
   userId?: string | null;
-  /** Pixel avatar snapshot for live chat bubbles. */
+  /** Pixel avatar snapshot for live chat bubbles (attested / self only in B1). */
   avatar?: PixelAvatarConfig | null;
+  /** Display trust after B1 sanitize. Omit/unset = treat as guest. */
+  displayTier?: "member" | "guest";
 }
 
 export type RoomSyncEvent =

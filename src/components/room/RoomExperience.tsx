@@ -15,6 +15,10 @@ import {
   peekCachedPublicAvatar,
   peekCachedPublicNickname,
 } from "@/lib/auth/public-profiles";
+import {
+  trustChatDisplay,
+  trustPeerDisplay,
+} from "@/lib/auth/presence-trust";
 import { useAuth } from "@/lib/auth/use-auth";
 import type { PixelAvatarConfig } from "@/lib/avatar/types";
 import { saveGuestIdentity, type GuestIdentity } from "@/lib/guest/identity";
@@ -45,64 +49,92 @@ interface RoomExperienceProps {
   room: Room;
 }
 
-function withLivePeerDisplay(event: RoomSyncEvent): RoomSyncEvent {
+/**
+ * Phase 5.5.4 B1 — enrich profiles_public ONLY for Auth-attested self.
+ * Never upgrade remote claimed userId → member lookalike.
+ */
+function withTrustedDisplay(
+  event: RoomSyncEvent,
+  attestedSelfUserId: string | null,
+  selfSessionId: string,
+): RoomSyncEvent {
   if (event.type === "peer_join" || event.type === "peer_move") {
-    return { ...event, peer: enrichPeer(event.peer) };
+    return {
+      ...event,
+      peer: enrichTrustedPeer(event.peer, attestedSelfUserId, selfSessionId),
+    };
   }
   if (event.type === "snapshot") {
     return {
       ...event,
-      peers: event.peers.map(enrichPeer),
-      messages: event.messages.map(enrichChatMessage),
+      peers: event.peers.map((peer) =>
+        enrichTrustedPeer(peer, attestedSelfUserId, selfSessionId),
+      ),
+      messages: event.messages.map((message) =>
+        enrichTrustedChat(message, attestedSelfUserId, selfSessionId),
+      ),
     };
   }
   if (event.type === "chat") {
-    return { ...event, message: enrichChatMessage(event.message) };
+    return {
+      ...event,
+      message: enrichTrustedChat(
+        event.message,
+        attestedSelfUserId,
+        selfSessionId,
+      ),
+    };
   }
   return event;
 }
 
-/**
- * Enrich from profiles_public when a peer claims a userId.
- * Phase 5.5.1 partial: local guests never claim userId. Open Realtime still
- * allows a remote client to spoof userId → residual for Phase 5.5.4.
- */
-function enrichPeer(peer: PeerPose): PeerPose {
-  const uid = peer.userId?.trim();
-  if (!uid) return peer;
-  const liveNick = peekCachedPublicNickname(uid);
-  const liveAvatar = peekCachedPublicAvatar(uid);
-  let next = peer;
-  if (liveNick && liveNick !== peer.nickname) {
+function enrichTrustedPeer(
+  peer: PeerPose,
+  attestedSelfUserId: string | null,
+  selfSessionId: string,
+): PeerPose {
+  const trusted = trustPeerDisplay(peer, attestedSelfUserId, selfSessionId);
+  if (trusted.displayTier !== "member" || !trusted.userId) return trusted;
+  const liveNick = peekCachedPublicNickname(trusted.userId);
+  const liveAvatar = peekCachedPublicAvatar(trusted.userId);
+  let next = trusted;
+  if (liveNick && liveNick !== trusted.nickname) {
     next = { ...next, nickname: liveNick };
   }
-  // profiles_public avatar_json wins over presence palette / missing json
-  // Never invent Google photos — only pixel avatar_json from profiles_public.
+  // Attested self only — never invent Google photos; pixel avatar_json only.
   if (liveAvatar) {
     next = { ...next, avatar: liveAvatar };
   }
   return next;
 }
 
-function enrichChatMessage(message: ChatMessage): ChatMessage {
-  const uid = message.userId?.trim();
-  if (!uid) return message;
-  const liveNick = peekCachedPublicNickname(uid);
-  const liveAvatar = peekCachedPublicAvatar(uid);
-  let next = message;
-  if (liveNick && liveNick !== message.nickname) {
+function enrichTrustedChat(
+  message: ChatMessage,
+  attestedSelfUserId: string | null,
+  selfSessionId: string,
+): ChatMessage {
+  const trusted = trustChatDisplay(
+    message,
+    attestedSelfUserId,
+    selfSessionId,
+  );
+  if (trusted.displayTier !== "member" || !trusted.userId) return trusted;
+  const liveNick = peekCachedPublicNickname(trusted.userId);
+  const liveAvatar = peekCachedPublicAvatar(trusted.userId);
+  let next = trusted;
+  if (liveNick && liveNick !== trusted.nickname) {
     next = { ...next, nickname: liveNick };
   }
-  if (liveAvatar && !message.avatar) {
+  if (liveAvatar && !trusted.avatar) {
     next = { ...next, avatar: liveAvatar };
   }
   return next;
 }
 
 /**
- * Phase 5.4.2 / 5.4.3 — member profiles win over guest localStorage.
- * Wait for Auth+profile before joining as guest while logged in.
- * Members use full avatar_json (PixelAvatar) everywhere.
+ * Phase 5.4.2 / 5.4.3 / 5.5.4 B1 — member profiles win over guest localStorage
+ * for the local Auth path only. Wait for Auth+profile before joining as guest
+ * while logged in. Remotes never get profiles_public enrich from claimed UUID.
  */
 export function RoomExperience({ room }: RoomExperienceProps) {
   const router = useRouter();
@@ -142,6 +174,10 @@ export function RoomExperience({ room }: RoomExperienceProps) {
 
   const actor: RoomActorIdentity | null = userId ? memberActor : guestActor;
 
+  /** Auth UUID only when local actor is a completed member — never from Realtime. */
+  const attestedSelfUserId =
+    actor?.kind === "member" && actor.userId ? actor.userId : null;
+
   const waitingProfile = Boolean(userId) && (!ready || !profileReady);
   const needsOnboarding =
     Boolean(userId) &&
@@ -163,61 +199,46 @@ export function RoomExperience({ room }: RoomExperienceProps) {
     setOccupancy(1);
     setPeerAvatarBySession(new Map());
 
-    const knownUserIds = new Set<string>();
-    if (actor.userId) knownUserIds.add(actor.userId);
-    void fetchPublicProfilesByIds([...knownUserIds], { force: true }).then(
-      () => setProfileTick((n) => n + 1),
-    );
+    // B1: fetch profiles_public only for attested self — never for remote claims.
+    if (attestedSelfUserId) {
+      void fetchPublicProfilesByIds([attestedSelfUserId], { force: true }).then(
+        () => setProfileTick((n) => n + 1),
+      );
+    }
 
     let closedHandling = false;
     const unsub = next.subscribe((raw) => {
-      if (raw.type === "peer_join" || raw.type === "snapshot") {
-        const ids: string[] = [];
-        if (raw.type === "peer_join") {
-          const uid = raw.peer.userId?.trim();
-          if (uid) ids.push(uid);
-        } else {
-          for (const peer of raw.peers) {
-            const uid = peer.userId?.trim();
-            if (uid) ids.push(uid);
-          }
-        }
-        for (const id of ids) knownUserIds.add(id);
-        if (ids.length) {
-          void fetchPublicProfilesByIds(ids, { force: true }).then(() =>
-            setProfileTick((n) => n + 1),
-          );
-        }
-      }
+      const event = withTrustedDisplay(
+        raw,
+        attestedSelfUserId,
+        identity.sessionId,
+      );
 
       if (
-        raw.type === "peer_join" ||
-        raw.type === "peer_move" ||
-        raw.type === "snapshot"
+        event.type === "peer_join" ||
+        event.type === "peer_move" ||
+        event.type === "snapshot"
       ) {
         setPeerAvatarBySession((prev) => {
           const map = new Map(prev);
           const peers =
-            raw.type === "snapshot" ? raw.peers : [raw.peer];
+            event.type === "snapshot" ? event.peers : [event.peer];
           for (const peer of peers) {
-            const uid = peer.userId?.trim();
-            const fromPublic = uid ? peekCachedPublicAvatar(uid) : null;
-            const avatar = fromPublic ?? peer.avatar ?? null;
-            map.set(peer.sessionId, avatar);
+            // Attested member avatar only; remotes stay palette (null here).
+            map.set(peer.sessionId, peer.avatar ?? null);
           }
           return map;
         });
       }
-      if (raw.type === "peer_leave") {
+      if (event.type === "peer_leave") {
         setPeerAvatarBySession((prev) => {
-          if (!prev.has(raw.sessionId)) return prev;
+          if (!prev.has(event.sessionId)) return prev;
           const map = new Map(prev);
-          map.delete(raw.sessionId);
+          map.delete(event.sessionId);
           return map;
         });
       }
 
-      const event = withLivePeerDisplay(raw);
       if (event.type === "room_closed") {
         // P0: unauthenticated broadcast is a soft signal only.
         // Confirm GET room → 404 before clearHostToken + kick.
@@ -258,7 +279,7 @@ export function RoomExperience({ room }: RoomExperienceProps) {
       setChannel(null);
       setSpawn(null);
     };
-  }, [actor, room.id, router]);
+  }, [actor, attestedSelfUserId, room.id, router]);
 
   function handleGuestJoin(identity: GuestIdentity) {
     if (userId) return;
@@ -268,31 +289,40 @@ export function RoomExperience({ room }: RoomExperienceProps) {
 
   const resolveChatAvatar = useCallback(
     (message: ChatMessage): PixelAvatarConfig | null => {
-      if (message.avatar) return message.avatar;
-      const uid = message.userId?.trim();
-      if (uid) {
-        const fromPublic = peekCachedPublicAvatar(uid);
-        if (fromPublic) return fromPublic;
+      if (message.displayTier === "member") {
+        if (message.avatar) return message.avatar;
+        const uid = message.userId?.trim();
+        if (uid && uid === attestedSelfUserId) {
+          const fromPublic = peekCachedPublicAvatar(uid);
+          if (fromPublic) return fromPublic;
+        }
+        if (message.sessionId === actor?.sessionId) {
+          return actor.avatar ?? null;
+        }
       }
+      // Guests / unverified remotes: no custom avatar_json upgrade.
       if (message.sessionId === actor?.sessionId) {
         return actor.avatar ?? null;
       }
       return peerAvatarBySession.get(message.sessionId) ?? null;
     },
-    [actor, peerAvatarBySession, profileTick],
+    [actor, attestedSelfUserId, peerAvatarBySession, profileTick],
   );
 
   const liveChannel = useMemo(() => {
-    if (!channel) return null;
+    if (!channel || !actor) return null;
+    const selfSessionId = actor.sessionId;
     return {
       ...channel,
       subscribe(handler: (event: RoomSyncEvent) => void) {
         return channel.subscribe((event) =>
-          handler(withLivePeerDisplay(event)),
+          handler(
+            withTrustedDisplay(event, attestedSelfUserId, selfSessionId),
+          ),
         );
       },
     } satisfies RoomSyncChannel;
-  }, [channel, profileTick]);
+  }, [channel, actor, attestedSelfUserId, profileTick]);
 
   if (closedNotice) {
     return (
@@ -369,11 +399,12 @@ export function RoomExperience({ room }: RoomExperienceProps) {
   }
 
   const identity = toGuestIdentity(actor);
+  // Self header: Auth path only (attested member → profiles_public / own profile).
   const headerNick =
-    (actor.userId && peekCachedPublicNickname(actor.userId)) ||
+    (attestedSelfUserId && peekCachedPublicNickname(attestedSelfUserId)) ||
     identity.nickname;
   const headerAvatar =
-    (actor.userId && peekCachedPublicAvatar(actor.userId)) ||
+    (attestedSelfUserId && peekCachedPublicAvatar(attestedSelfUserId)) ||
     identity.avatar ||
     null;
 

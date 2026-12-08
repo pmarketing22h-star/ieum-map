@@ -1,7 +1,6 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { chatTrustRank, rememberChatMessage } from "@/lib/chat/chat-dedupe";
+import { rememberChatMessage } from "@/lib/chat/chat-dedupe";
 import { postRoomChat } from "@/lib/chat/client";
-import { toChatBroadcastSignal } from "@/lib/chat/mint-message";
 import type { GuestIdentity } from "@/lib/guest/identity";
 import { getSupabaseAnonClient } from "@/lib/supabase/client";
 import { fetchRecentMessages, messageRowToChatMessage } from "./messages";
@@ -18,8 +17,11 @@ const RECOVER_BASE_MS = 800;
 const RECOVER_MAX_MS = 10_000;
 const AUTO_REJOIN_GRACE_MS = 3200;
 const SEND_FAIL_THRESHOLD = 2;
-/** Debounce open-broadcast → DB history pull (never display broadcast body). */
-const CHAT_DB_REFRESH_MS = 120;
+/**
+ * B2.2 G-1 — join/reconnect history only (never from open broadcast).
+ * Cooldown collapses hard-recover flaps; first subscribe always loads.
+ */
+const HISTORY_FETCH_COOLDOWN_MS = 2000;
 
 type BroadcastArgs = {
   type: "broadcast";
@@ -48,8 +50,8 @@ export function createSupabaseRoomChannel(
   let everSubscribed = false;
   let recoverTimer: ReturnType<typeof setTimeout> | null = null;
   let autoRejoinTimer: ReturnType<typeof setTimeout> | null = null;
-  let chatDbRefreshTimer: ReturnType<typeof setTimeout> | null = null;
-  let chatDbRefreshInFlight = false;
+  let historyFetchInFlight = false;
+  let lastHistoryFetchAt = 0;
   const sb = getSupabaseAnonClient();
 
   function occupancy() {
@@ -68,36 +70,30 @@ export function createSupabaseRoomChannel(
   }
 
   /**
-   * B2.2 F — open Realtime chat broadcast is NOT display content.
-   * Pull durable rows (history / post-INSERT) and emit only DB-trusted messages.
+   * Join / reconnect history only (B2.2 G-1 Option A).
+   * Never called from open Realtime broadcast.
    */
-  function scheduleChatDbRefresh(reason: string) {
-    if (closed) return;
-    if (chatDbRefreshTimer != null) clearTimeout(chatDbRefreshTimer);
-    chatDbRefreshTimer = setTimeout(() => {
-      chatDbRefreshTimer = null;
-      void pullTrustedChatHistory(reason);
-    }, CHAT_DB_REFRESH_MS);
-  }
-
-  async function pullTrustedChatHistory(reason: string) {
-    if (closed || chatDbRefreshInFlight) {
-      if (!closed) scheduleChatDbRefresh(`retry:${reason}`);
+  async function loadChatHistoryOnSubscribe(isReconnect: boolean): Promise<void> {
+    if (closed || historyFetchInFlight) return;
+    if (
+      isReconnect &&
+      lastHistoryFetchAt > 0 &&
+      Date.now() - lastHistoryFetchAt < HISTORY_FETCH_COOLDOWN_MS
+    ) {
       return;
     }
-    chatDbRefreshInFlight = true;
+    historyFetchInFlight = true;
     try {
-      const latest = await fetchRecentMessages(roomId);
-      if (closed) return;
-      for (const message of latest) {
-        if (rememberChat(message)) {
-          emit({ type: "chat", message });
-        }
-      }
+      messages = await fetchRecentMessages(roomId);
+      lastHistoryFetchAt = Date.now();
     } catch (error) {
-      console.warn(`[ieum-realtime] chat DB refresh failed (${reason})`, error);
+      console.error("Failed to load chat history", error);
+      // Keep prior messages on reconnect fetch failure so the dock doesn't blank.
+      if (!isReconnect) {
+        messages = [];
+      }
     } finally {
-      chatDbRefreshInFlight = false;
+      historyFetchInFlight = false;
     }
   }
 
@@ -216,15 +212,7 @@ export function createSupabaseRoomChannel(
       `[ieum-realtime] ${isReconnect ? "re-subscribed" : "subscribed"} generation=${generation}`,
     );
 
-    try {
-      messages = await fetchRecentMessages(roomId);
-    } catch (error) {
-      console.error("Failed to load chat history", error);
-      // Keep prior messages on reconnect fetch failure so the dock doesn't blank.
-      if (!isReconnect) {
-        messages = [];
-      }
-    }
+    await loadChatHistoryOnSubscribe(isReconnect);
 
     if (closed || !channel || generation !== channelGeneration) return;
 
@@ -309,24 +297,10 @@ export function createSupabaseRoomChannel(
         peers.delete(sessionId);
         emit({ type: "peer_leave", sessionId, occupancy: occupancy() });
       })
-      .on("broadcast", { event: "chat" }, ({ payload }) => {
-        if (generation !== channelGeneration) return;
-        // B2.2 F: open broadcast is a DB-fetch signal only — never display content
-        // (not even as guest). Ignore body/nick/userId/verified/avatar claims.
-        const raw = payload as {
-          id?: string;
-          roomId?: string;
-          room_id?: string;
-        };
-        const signalRoom = (raw?.roomId ?? raw?.room_id)?.trim();
-        if (signalRoom && signalRoom !== roomId) return;
-        const id = raw?.id?.trim();
-        if (id) {
-          const existing = messages.find((m) => m.id === id);
-          // Already have DB/server copy — no fetch needed.
-          if (existing && chatTrustRank(existing) > 0) return;
-        }
-        scheduleChatDbRefresh(id ? `broadcast:${id}` : "broadcast-chat");
+      .on("broadcast", { event: "chat" }, () => {
+        // B2.2 G-1 Option A: open Realtime chat is inert —
+        // no display, no DB fetch (closes G1 spam→SELECT amplification).
+        // Live peers: postgres_changes; join/reconnect: history fetch; self: API 2xx.
       })
       .on("broadcast", { event: "room_closed" }, ({ payload }) => {
         if (generation !== channelGeneration) return;
@@ -491,17 +465,7 @@ export function createSupabaseRoomChannel(
           emit({ type: "chat", message });
         }
 
-        // B2.2 F: peers get signal only; display comes from postgres_changes / DB fetch.
-        const sent = await safeSend({
-          type: "broadcast",
-          event: "chat",
-          payload: toChatBroadcastSignal(message, roomId),
-        });
-        if (!sent) {
-          console.warn(
-            "[ieum-realtime] chat broadcast signal failed; relying on DB/realtime recovery",
-          );
-        }
+        // B2.2 G-1: do not broadcast chat (even as signal). Peers use postgres_changes.
         return result;
       } catch (error) {
         console.error(error);
@@ -526,10 +490,6 @@ export function createSupabaseRoomChannel(
       closed = true;
       subscribed = false;
       clearRecoverTimers();
-      if (chatDbRefreshTimer != null) {
-        clearTimeout(chatDbRefreshTimer);
-        chatDbRefreshTimer = null;
-      }
       if (typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", onVisibilityChange);
       }

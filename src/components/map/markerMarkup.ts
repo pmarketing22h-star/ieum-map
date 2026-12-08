@@ -60,3 +60,16 @@ export const ROOM_MARKER_ICON_ANCHOR: [number, number] = [36, 104];
 /** Kakao CustomOverlay: house foot ≈ sprite center-x / icon width, bottom. */
 export const ROOM_MARKER_KAKAO_X_ANCHOR = 36 / 340;
 export const ROOM_MARKER_KAKAO_Y_ANCHOR = 1;
+
+/**
+ * Draft / search chip pins (not the house sprite).
+ * Anchor = near left-bottom of the chip (Leaflet DivIcon contract).
+ * MapLibre HTML markers must use the same px offsets — using
+ * ROOM_MARKER_ICON_ANCHOR for these chips shifts the tip vs the stored lat/lng.
+ */
+export const CHIP_MARKER_ICON_SIZE: [number, number] = [180, 54];
+export const CHIP_MARKER_ICON_ANCHOR: [number, number] = [20, 48];
+
+/** GPS pulse — center of the 28×28 hit box. */
+export const USER_LOCATION_ICON_SIZE: [number, number] = [28, 28];
+export const USER_LOCATION_ICON_ANCHOR: [number, number] = [14, 14];

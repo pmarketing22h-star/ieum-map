@@ -12,17 +12,25 @@ import {
 } from "./eventMarkerMarkup";
 import {
   buildRoomMarkerInnerHtml,
+  CHIP_MARKER_ICON_ANCHOR,
+  CHIP_MARKER_ICON_SIZE,
   ROOM_MARKER_ICON_ANCHOR,
   ROOM_MARKER_ICON_SIZE,
+  USER_LOCATION_ICON_ANCHOR,
+  USER_LOCATION_ICON_SIZE,
   roomMarkerClassName,
 } from "./markerMarkup";
 
 export {
   buildRoomMarkerInnerHtml,
+  CHIP_MARKER_ICON_ANCHOR,
+  CHIP_MARKER_ICON_SIZE,
   ROOM_MARKER_ICON_ANCHOR,
   ROOM_MARKER_ICON_SIZE,
   ROOM_MARKER_KAKAO_X_ANCHOR,
   ROOM_MARKER_KAKAO_Y_ANCHOR,
+  USER_LOCATION_ICON_ANCHOR,
+  USER_LOCATION_ICON_SIZE,
   roomMarkerClassName,
 } from "./markerMarkup";
 
@@ -64,8 +72,8 @@ export function createDraftDivIcon(): L.DivIcon {
         </div>
       </div>
     `,
-    iconSize: [180, 54],
-    iconAnchor: [20, 48],
+    iconSize: CHIP_MARKER_ICON_SIZE,
+    iconAnchor: CHIP_MARKER_ICON_ANCHOR,
   });
 }
 
@@ -79,8 +87,8 @@ export function createUserLocationDivIcon(): L.DivIcon {
         <span class="ieum-user-loc__dot"></span>
       </div>
     `,
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
+    iconSize: USER_LOCATION_ICON_SIZE,
+    iconAnchor: USER_LOCATION_ICON_ANCHOR,
   });
 }
 
@@ -98,8 +106,8 @@ export function createSearchResultDivIcon(label: string): L.DivIcon {
         </div>
       </div>
     `,
-    iconSize: [180, 54],
-    iconAnchor: [20, 48],
+    iconSize: CHIP_MARKER_ICON_SIZE,
+    iconAnchor: CHIP_MARKER_ICON_ANCHOR,
   });
 }
 

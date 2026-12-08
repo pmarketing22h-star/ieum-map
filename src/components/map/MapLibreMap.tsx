@@ -26,7 +26,9 @@ import {
 } from "./eventMarkerMarkup";
 import {
   buildRoomMarkerInnerHtml,
+  CHIP_MARKER_ICON_ANCHOR,
   ROOM_MARKER_ICON_ANCHOR,
+  USER_LOCATION_ICON_ANCHOR,
   roomMarkerClassName,
 } from "./markerMarkup";
 
@@ -1128,6 +1130,8 @@ export function MapLibreMap({
     }
 
     if (draftPick) {
+      // Chip pin — must NOT use ROOM_MARKER_ICON_ANCHOR (house foot).
+      // Wrong anchor made draft tip ≠ created room house at the same lat/lng.
       upsert(
         "draft",
         "draft",
@@ -1143,6 +1147,8 @@ export function MapLibreMap({
         </div>
       </div>
     `,
+        undefined,
+        CHIP_MARKER_ICON_ANCHOR,
       );
     }
 
@@ -1159,6 +1165,8 @@ export function MapLibreMap({
         <span class="ieum-user-loc__dot"></span>
       </div>
     `,
+        undefined,
+        USER_LOCATION_ICON_ANCHOR,
       );
       const handle = overlaysRef.current.get("user");
       if (handle) handle.element.style.zIndex = "400";
@@ -1181,6 +1189,8 @@ export function MapLibreMap({
         </div>
       </div>
     `,
+        undefined,
+        CHIP_MARKER_ICON_ANCHOR,
       );
       const handle = overlaysRef.current.get("search");
       if (handle) handle.element.style.zIndex = "350";

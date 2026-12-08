@@ -164,7 +164,24 @@ export function ChatDock({
                 <div
                   className={`chat-dock__bubble${isSelf ? " chat-dock__bubble--self" : ""}`}
                 >
-                  <strong>{message.nickname}</strong>
+                  <div className="chat-dock__meta">
+                    <strong>{message.nickname}</strong>
+                    {message.displayTier === "member" ? (
+                      <span
+                        className="chat-dock__badge chat-dock__badge--member"
+                        title="인증된 회원"
+                      >
+                        회원
+                      </span>
+                    ) : (
+                      <span
+                        className="chat-dock__badge chat-dock__badge--guest"
+                        title="게스트 또는 미검증"
+                      >
+                        게스트
+                      </span>
+                    )}
+                  </div>
                   <span>{message.body}</span>
                 </div>
               </div>

@@ -73,11 +73,14 @@ const open = toOpenChatFanout(member!);
 assert.equal(open.userId, null);
 assert.equal(open.trustSource, "open");
 
+// G-1: signal helper stays body-free; runtime no longer sends/consumes it.
 const signal = toChatBroadcastSignal(member!, room);
 assert.equal(signal.id, member!.id);
 assert.equal(signal.roomId, room);
 assert.equal("body" in signal, false);
 assert.equal("userId" in signal, false);
+assert.equal("nickname" in signal, false);
+assert.equal("serverVerified" in signal, false);
 
 const spoof = stripOpenChatMessage({
   ...member!,

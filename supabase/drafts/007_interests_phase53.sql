@@ -9,6 +9,12 @@
 -- Does NOT weaken profiles RLS. Clients still cannot UPDATE onboarding_completed_at
 -- via grants; only SECURITY DEFINER RPC below may set it (via local GUC flag).
 --
+-- Hardening (vs first draft):
+--   • profile_interests: authenticated SELECT only — no client INSERT/DELETE grants
+--     or write policies (RPC-only writes via SECURITY DEFINER).
+--   • RPC locks own profiles row FOR UPDATE (serialize concurrent completes).
+--   • onboarding_completed_at = coalesce(existing, now()) — first completion kept.
+--
 -- Extensibility: interest_tags.slug is the stable join key for future
 -- room / event / place / club matching tables (not created here).
 -- =============================================================================
@@ -76,7 +82,7 @@ create index if not exists profile_interests_tag_slug_idx
   on public.profile_interests (tag_slug);
 
 comment on table public.profile_interests is
-  'Phase 5.3 member interests. Own-row RLS. Future entity matchers join on tag_slug.';
+  'Phase 5.3 member interests. Own-row SELECT RLS; writes only via complete_member_onboarding RPC.';
 
 -- -----------------------------------------------------------------------------
 -- 3) RLS
@@ -99,25 +105,14 @@ drop policy if exists "profile_interests delete own" on public.profile_interests
 drop policy if exists "profile_interests write own" on public.profile_interests;
 drop policy if exists "profile_interests read" on public.profile_interests;
 
+-- Own-row read for re-login restore / UI prefill. Writes: RPC only (no write policies).
 create policy "profile_interests select own"
   on public.profile_interests for select
   to authenticated
   using (auth.uid() = user_id);
 
-create policy "profile_interests insert own"
-  on public.profile_interests for insert
-  to authenticated
-  with check (auth.uid() = user_id);
-
-create policy "profile_interests delete own"
-  on public.profile_interests for delete
-  to authenticated
-  using (auth.uid() = user_id);
-
--- No UPDATE policy (replace via delete+insert / RPC). No anon access.
-
 -- -----------------------------------------------------------------------------
--- 4) Grants
+-- 4) Grants — junction is SELECT-only for clients (RPC-only writes)
 -- -----------------------------------------------------------------------------
 revoke all on table public.interest_tags from public;
 revoke all on table public.interest_tags from anon;
@@ -127,8 +122,9 @@ grant select on table public.interest_tags to anon, authenticated;
 revoke all on table public.profile_interests from public;
 revoke all on table public.profile_interests from anon;
 revoke all on table public.profile_interests from authenticated;
-grant select, insert, delete on table public.profile_interests to authenticated;
--- No UPDATE grant; no anon.
+grant select on table public.profile_interests to authenticated;
+-- No INSERT/UPDATE/DELETE grant to authenticated/anon/public.
+-- SECURITY DEFINER RPC owns writes.
 
 -- -----------------------------------------------------------------------------
 -- 5) Allow onboarding_completed_at only via RPC-local GUC
@@ -178,6 +174,7 @@ declare
   distinct_n int;
   valid_n int;
   completed_at timestamptz;
+  prior_completed_at timestamptz;
 begin
   if uid is null then
     raise exception 'not_authenticated' using errcode = '42501';
@@ -206,15 +203,17 @@ begin
     raise exception 'invalid_interest_tags' using errcode = '22023';
   end if;
 
-  -- Require existing profile basics (nick + avatar_json). No create here.
-  if not exists (
-    select 1
-    from public.profiles p
-    where p.user_id = uid
-      and p.nickname is not null
-      and length(trim(p.nickname)) >= 2
-      and p.avatar_json is not null
-  ) then
+  -- Serialize concurrent completes for this member; require nick + avatar_json.
+  select p.onboarding_completed_at
+  into prior_completed_at
+  from public.profiles p
+  where p.user_id = uid
+    and p.nickname is not null
+    and length(trim(p.nickname)) >= 2
+    and p.avatar_json is not null
+  for update;
+
+  if not found then
     raise exception 'profile_incomplete' using errcode = 'P0001';
   end if;
 
@@ -230,8 +229,9 @@ begin
   -- Permit completion column for this transaction only.
   perform set_config('ieum.allow_onboarding_complete', '1', true);
 
+  -- Keep first completion timestamp; allow interest refresh after complete.
   update public.profiles
-  set onboarding_completed_at = now()
+  set onboarding_completed_at = coalesce(onboarding_completed_at, now())
   where user_id = uid
   returning onboarding_completed_at into completed_at;
 
@@ -243,13 +243,14 @@ begin
     'ok', true,
     'user_id', uid,
     'tag_slugs', cleaned,
-    'onboarding_completed_at', completed_at
+    'onboarding_completed_at', completed_at,
+    'completion_preserved', (prior_completed_at is not null)
   );
 end;
 $$;
 
 comment on function public.complete_member_onboarding(text[]) is
-  'Phase 5.3: atomically replace own profile_interests (≥3 valid slugs) and set onboarding_completed_at. SECURITY DEFINER; auth.uid() only.';
+  'Phase 5.3: lock own profile FOR UPDATE; replace profile_interests (≥3 valid); coalesce onboarding_completed_at (keep first). SECURITY DEFINER; auth.uid() only; clients have no junction write grants.';
 
 revoke all on function public.complete_member_onboarding(text[]) from public;
 revoke all on function public.complete_member_onboarding(text[]) from anon;
@@ -258,27 +259,24 @@ grant execute on function public.complete_member_onboarding(text[]) to authentic
 commit;
 
 -- =============================================================================
--- ROLLBACK A — data-preserving (keeps profiles; drops 5.3 interest objects)
+-- ROLLBACK A — data-preserving feature removal (keeps profiles nick/avatar/uuid)
+-- Ready-to-run form (uncommented copy lives in phase53-sql-final-review.md).
 -- =============================================================================
 -- begin;
 -- revoke all on function public.complete_member_onboarding(text[]) from authenticated;
 -- drop function if exists public.complete_member_onboarding(text[]);
--- -- Restore 006 freeze-only profiles_before_write (paste from 006) OR leave GUC branch
--- -- (harmless if RPC gone — GUC never set by clients).
 -- drop policy if exists "profile_interests select own" on public.profile_interests;
--- drop policy if exists "profile_interests insert own" on public.profile_interests;
--- drop policy if exists "profile_interests delete own" on public.profile_interests;
 -- drop policy if exists "interest_tags read" on public.interest_tags;
 -- drop table if exists public.profile_interests;
 -- drop table if exists public.interest_tags;
--- -- Optionally clear completion flags set during 5.3 testing:
--- -- update public.profiles set onboarding_completed_at = null where onboarding_completed_at is not null;
+-- -- Optional: restore 006 freeze-only profiles_before_write (see review doc).
 -- commit;
 
 -- =============================================================================
--- ROLLBACK B — also clears onboarding_completed_at (Preview test reset)
+-- ROLLBACK B — A + clear onboarding_completed_at (Preview test reset)
+-- Still keeps nick/avatar/uuid. Naming: A = drop 5.3 objects; B = A + clear completion.
 -- =============================================================================
 -- begin;
--- -- run ROLLBACK A first, then:
+-- -- run ROLLBACK A objects, then:
 -- update public.profiles set onboarding_completed_at = null;
 -- commit;

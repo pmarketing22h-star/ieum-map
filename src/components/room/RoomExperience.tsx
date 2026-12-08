@@ -35,6 +35,7 @@ import type {
 } from "@/lib/realtime/types";
 import { clearHostToken } from "@/lib/rooms/host-token";
 import type { Room } from "@/lib/rooms/types";
+import { verifyRoomGone } from "@/lib/rooms/verify-room-gone";
 import { ChatDock } from "./ChatDock";
 import { JoinGate } from "./JoinGate";
 import { PhaserHost } from "./PhaserHost";
@@ -61,6 +62,11 @@ function withLivePeerDisplay(event: RoomSyncEvent): RoomSyncEvent {
   return event;
 }
 
+/**
+ * Enrich from profiles_public when a peer claims a userId.
+ * Phase 5.5.1 partial: local guests never claim userId. Open Realtime still
+ * allows a remote client to spoof userId → residual for Phase 5.5.4.
+ */
 function enrichPeer(peer: PeerPose): PeerPose {
   const uid = peer.userId?.trim();
   if (!uid) return peer;
@@ -71,6 +77,7 @@ function enrichPeer(peer: PeerPose): PeerPose {
     next = { ...next, nickname: liveNick };
   }
   // profiles_public avatar_json wins over presence palette / missing json
+  // Never invent Google photos — only pixel avatar_json from profiles_public.
   if (liveAvatar) {
     next = { ...next, avatar: liveAvatar };
   }
@@ -162,6 +169,7 @@ export function RoomExperience({ room }: RoomExperienceProps) {
       () => setProfileTick((n) => n + 1),
     );
 
+    let closedHandling = false;
     const unsub = next.subscribe((raw) => {
       if (raw.type === "peer_join" || raw.type === "snapshot") {
         const ids: string[] = [];
@@ -211,22 +219,34 @@ export function RoomExperience({ room }: RoomExperienceProps) {
 
       const event = withLivePeerDisplay(raw);
       if (event.type === "room_closed") {
-        clearHostToken(room.id);
-        mapPresence.disconnect();
-        const session = readMapViewSession();
-        if (session) {
-          const rooms = mergeRoomLists(
-            session.rooms.filter((item) => item.id !== room.id),
-            undefined,
-          );
-          writeMapViewSession({
-            ...session,
-            rooms,
-            selectedId: null,
-          });
-        }
-        setClosedNotice(true);
-        router.push("/", { scroll: false });
+        // P0: unauthenticated broadcast is a soft signal only.
+        // Confirm GET room → 404 before clearHostToken + kick.
+        // Network / 5xx / timeout ≠ deleted (keep token + stay).
+        if (closedHandling) return;
+        closedHandling = true;
+        void (async () => {
+          const verdict = await verifyRoomGone(room.id);
+          if (verdict !== "gone") {
+            closedHandling = false;
+            return;
+          }
+          clearHostToken(room.id);
+          mapPresence.disconnect();
+          const session = readMapViewSession();
+          if (session) {
+            const rooms = mergeRoomLists(
+              session.rooms.filter((item) => item.id !== room.id),
+              undefined,
+            );
+            writeMapViewSession({
+              ...session,
+              rooms,
+              selectedId: null,
+            });
+          }
+          setClosedNotice(true);
+          router.push("/", { scroll: false });
+        })();
         return;
       }
       if ("occupancy" in event) setOccupancy(event.occupancy);

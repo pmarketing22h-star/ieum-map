@@ -174,8 +174,11 @@ export { getOrCreateNickname as getGuestNickname } from "@/lib/guest/identity";
 export {
   clearHostToken,
   getHostToken,
+  getHostTokenOwner,
   hasHostToken,
   hasHostRoomHint,
   listHostRoomHints,
   saveHostToken,
+  setHostTokenOwner,
+  subscribeHostTokenOwner,
 } from "./host-token";

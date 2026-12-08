@@ -32,15 +32,33 @@ function isAvatarId(value: string | null): value is AvatarId {
   return AVATAR_OPTIONS.some((option) => option.id === value);
 }
 
+function newSessionId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `sess-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+}
+
 function ensureTabSessionId(): string {
   // Per-tab id so two windows/tabs can sync as distinct peers.
   let sessionId = window.sessionStorage.getItem(SESSION_KEY)?.trim();
   if (!sessionId) {
-    sessionId =
-      typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `sess-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+    sessionId = newSessionId();
     window.sessionStorage.setItem(SESSION_KEY, sessionId);
+  }
+  return sessionId;
+}
+
+/**
+ * Phase 5.5.1 — rotate tab sessionId on logout so member→guest continuity
+ * does not keep the same presence capability key.
+ */
+export function rotateTabSessionId(): string {
+  if (typeof window === "undefined") return "ssr";
+  const sessionId = newSessionId();
+  try {
+    window.sessionStorage.setItem(SESSION_KEY, sessionId);
+  } catch {
+    // private mode
   }
   return sessionId;
 }
@@ -50,10 +68,13 @@ export function readGuestIdentity(): GuestIdentity | null {
   const nickname = window.localStorage.getItem(NICK_KEY)?.trim() ?? "";
   const avatarRaw = window.localStorage.getItem(AVATAR_KEY);
   if (!nickname || !isAvatarId(avatarRaw)) return null;
+  // Guests never carry Auth UUID — strip any leftover member userId.
   return {
     nickname,
     avatarId: avatarRaw,
     sessionId: ensureTabSessionId(),
+    userId: null,
+    avatar: null,
   };
 }
 
@@ -68,6 +89,8 @@ export function saveGuestIdentity(
     nickname: clean,
     avatarId,
     sessionId: ensureTabSessionId(),
+    userId: null,
+    avatar: null,
   };
 }
 

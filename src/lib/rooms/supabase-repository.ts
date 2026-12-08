@@ -22,6 +22,14 @@ import { toPublicRoom } from "./types";
 export { hasSupabaseEnv };
 export { isMissingHostTokenHashColumnError } from "./host-token-schema";
 
+/**
+ * Phase 5.4.5.1 Rollback A (app-only feature off):
+ * Set false to stop stamping rooms.created_by_user_id via service_role.
+ * SQL anti-forge (column GRANT + trigger + RLS) must stay applied — do NOT
+ * restore table-wide INSERT. Existing UUID column values are preserved.
+ */
+export const STAMP_ROOM_CREATOR_USER_ID = true;
+
 /** Public columns only — never select host_token_hash for list/get. */
 const PUBLIC_ROOM_COLUMNS =
   "id, name, topic, category, intro, lat, lng, created_at, created_by_nickname, occupant_count, cover_url";
@@ -156,11 +164,16 @@ export class SupabaseRoomRepository implements RoomRepository {
     const hostTokenHash = hashHostToken(hostToken);
     /**
      * Phase 5.4.5.1 — created_by_user_id is server-only (service_role) after SQL harden.
-     * JWT verified in /api/rooms; anon/authenticated cannot INSERT that column.
-     * Guests (no UUID) keep anon insert. Delete already uses service_role.
+     * Evidence: /api/rooms calls verifyRequestUserId (Bearer JWT → auth.getUser)
+     * then createRoom with createdByUserId; here we write that UUID only via
+     * getSupabaseAdminClient() (SUPABASE_SERVICE_ROLE_KEY). Anon cannot INSERT
+     * the column once 008 grants are applied. Guests keep anon insert (NULL).
+     * Rollback A: STAMP_ROOM_CREATOR_USER_ID = false (SQL harden stays).
      */
     const canWriteUid =
-      Boolean(input.createdByUserId) && hasSupabaseAdminEnv();
+      STAMP_ROOM_CREATOR_USER_ID &&
+      Boolean(input.createdByUserId) &&
+      hasSupabaseAdminEnv();
     const writeClient = canWriteUid
       ? getSupabaseAdminClient()
       : getSupabaseAnonClient();

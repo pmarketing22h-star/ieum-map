@@ -121,7 +121,7 @@ function escapeHtml(value: string): string {
 
 export function createEventDivIcon(
   view: IeumEventView,
-  options?: { selected?: boolean; stackCount?: number },
+  options?: { selected?: boolean; stackCount?: number; zoom?: number },
 ): L.DivIcon {
   const stackCount = options?.stackCount ?? 1;
   return L.divIcon({
@@ -129,6 +129,7 @@ export function createEventDivIcon(
       selected: options?.selected,
       calendarState: view.calendarState,
       stackCount,
+      zoom: options?.zoom,
     }),
     html: buildEventMarkerInnerHtml(
       escapeHtml(view.title),

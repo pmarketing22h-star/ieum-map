@@ -312,6 +312,9 @@ export function KakaoMap({
         selected,
         calendarState: item.event.calendarState,
         stackCount: item.stack.length,
+        zoom: mapRef.current
+          ? kakaoLevelToZoom(mapRef.current.getLevel())
+          : initialView.zoom,
       });
       content.innerHTML = buildEventMarkerInnerHtml("", "", item.event, {
         stackCount: item.stack.length,

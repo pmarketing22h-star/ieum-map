@@ -1,13 +1,15 @@
 /**
- * Phase 4.1–4.3 — ORIGINAL CSS pixel event sprites.
- * Types: tent / stage / theater / gallery / hall / culture.
- * Never copy Stardew assets. No popup sprite until a legal source exists.
- * Phase 4.2: ~25% smaller sprites; labels hidden unless hover/selected.
+ * Phase 4.6 — ORIGINAL cozy pixel event objects (CSS).
+ * Sprites: mic / frame / tent / masks / piano / slate / palette / trophy / gift.
+ * Never copy Stardew assets. No emoji / circular pins / simple vector pins.
+ * Labels hidden unless hover/selected (mobile: tap detail).
+ * Object = kind; glow = state (gold ongoing; mint stays on chat-room houses).
  */
 
-import type { EventCalendarState, EventType, IeumEventView } from "@/lib/events/types";
+import { eventSpriteModifier } from "@/lib/events/classify";
+import type { EventCalendarState, IeumEventView } from "@/lib/events/types";
 
-/** Compact hit box for ~40px sprite + optional label. */
+/** Compact hit box for ~36–40px sprite + optional label. */
 export const EVENT_MARKER_ICON_SIZE: [number, number] = [148, 72];
 export const EVENT_MARKER_ICON_ANCHOR: [number, number] = [20, 64];
 export const EVENT_MARKER_KAKAO_X_ANCHOR = 20 / 148;
@@ -15,24 +17,6 @@ export const EVENT_MARKER_KAKAO_Y_ANCHOR = 1;
 
 export const CLUSTER_MARKER_ICON_SIZE: [number, number] = [56, 56];
 export const CLUSTER_MARKER_ICON_ANCHOR: [number, number] = [28, 28];
-
-function spriteClass(type: EventType): string {
-  switch (type) {
-    case "concert":
-      return "ieum-event-sprite--stage";
-    case "performance":
-      return "ieum-event-sprite--theater";
-    case "exhibition":
-      return "ieum-event-sprite--gallery";
-    case "culture":
-      return "ieum-event-sprite--culture";
-    case "other":
-      return "ieum-event-sprite--hall";
-    case "festival":
-    default:
-      return "ieum-event-sprite--tent";
-  }
-}
 
 function badgeHtml(view: IeumEventView): string {
   if (view.calendarState === "ends_today") {
@@ -53,6 +37,8 @@ export function eventMarkerClassName(options?: {
   calendarState?: EventCalendarState;
   kakao?: boolean;
   stackCount?: number;
+  /** Map zoom for mid/high crispness. */
+  zoom?: number;
 }): string {
   const parts = ["ieum-event-marker"];
   if (options?.kakao) parts.push("ieum-event-marker--kakao");
@@ -61,6 +47,11 @@ export function eventMarkerClassName(options?: {
     parts.push("is-ongoing");
   }
   if ((options?.stackCount ?? 1) > 1) parts.push("is-stack");
+  const zoom = options?.zoom;
+  if (typeof zoom === "number") {
+    if (zoom >= 16) parts.push("is-zoom-high");
+    else if (zoom >= 14) parts.push("is-zoom-mid");
+  }
   return parts.join(" ");
 }
 
@@ -70,7 +61,7 @@ export function buildEventMarkerInnerHtml(
   view: IeumEventView,
   options?: { stackCount?: number },
 ): string {
-  const sprite = spriteClass(view.type);
+  const sprite = eventSpriteModifier(view.type);
   const stackCount = options?.stackCount ?? 1;
   const stackBadge =
     stackCount > 1
@@ -78,7 +69,7 @@ export function buildEventMarkerInnerHtml(
       : "";
   return `
     <div class="ieum-event-marker__body">
-      <div class="ieum-event-sprite ${sprite}" aria-hidden="true">
+      <div class="ieum-event-sprite ieum-event-sprite--${sprite}" aria-hidden="true">
         <span class="ieum-event-sprite__shadow"></span>
         <span class="ieum-event-sprite__art"></span>
         ${badgeHtml(view)}

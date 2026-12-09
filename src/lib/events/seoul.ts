@@ -6,10 +6,13 @@
  */
 
 import { createHash } from "node:crypto";
+import { classifySeoulCodename } from "./classify";
 import { validateSeoulLotLat } from "./coords";
 import { seoulTodayYmd } from "./status";
-import type { EventType, IeumEvent } from "./types";
+import type { IeumEvent } from "./types";
 import { sanitizeExternalHttpUrl, sameExternalUrl } from "./urls";
+
+export { classifySeoulCodename } from "./classify";
 
 const SEOUL_BASE = "http://openapi.seoul.go.kr:8088";
 const SERVICE = "culturalEventInfo";
@@ -129,32 +132,6 @@ function stableSourceId(row: SeoulRow, title: string, startAt: string): string {
     (row.GUNAME ?? "").trim(),
   ].join("|");
   return createHash("sha1").update(basis).digest("hex").slice(0, 16);
-}
-
-/** Map Seoul CODENAME → EventType (sprites + filters). */
-export function classifySeoulCodename(codename: string | null | undefined): EventType {
-  const code = (codename ?? "").trim();
-  if (!code) return "other";
-
-  if (code.startsWith("축제")) return "festival";
-  if (
-    code === "콘서트" ||
-    code === "클래식" ||
-    code === "국악" ||
-    code === "독주/독창회"
-  ) {
-    return "concert";
-  }
-  if (
-    code === "뮤지컬/오페라" ||
-    code === "연극" ||
-    code === "무용"
-  ) {
-    return "performance";
-  }
-  if (code === "전시/미술") return "exhibition";
-  if (code === "문화교양/강좌" || code === "교육/체험") return "culture";
-  return "other";
 }
 
 function buildIntro(row: SeoulRow): string | null {

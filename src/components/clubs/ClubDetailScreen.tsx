@@ -524,6 +524,7 @@ export function ClubDetailScreen({ clubId }: ClubDetailScreenProps) {
             </section>
 
             <section
+              id="club-chat"
               className="ieum-club-detail__panel ieum-club-detail__chat"
               aria-label="클럽 채팅"
             >

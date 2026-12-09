@@ -8,6 +8,7 @@ import {
   MyRoomActionRail,
   type MyRoomActionId,
 } from "@/components/my-room/MyRoomActionRail";
+import { MyClubsPanel } from "@/components/my-room/MyClubsPanel";
 import { MyRoomHeader } from "@/components/my-room/MyRoomHeader";
 import { MyRoomScene } from "@/components/my-room/MyRoomScene";
 import { ProfileBasicsEditPanel } from "@/components/my-room/ProfileBasicsEditPanel";
@@ -24,13 +25,15 @@ import {
   type MemberProfileStub,
 } from "@/lib/auth/profile";
 import { useAuth } from "@/lib/auth/use-auth";
+import { fetchClubsList } from "@/lib/clubs/browser-client";
+import type { ClubMineCard } from "@/lib/clubs/types";
 
-type Panel = "wardrobe" | "profile" | "interests" | "chest" | null;
+type Panel = "wardrobe" | "profile" | "interests" | "chest" | "clubs" | null;
 
 /**
- * Phase 5.4.1 / 7.4 — full-page MY ROOM (not a map overlay).
+ * Phase 5.4.1 / 7.4 / 8.6 — full-page MY ROOM (not a map overlay).
  * Edits stay on /my. Map center/zoom restored via existing view-session on return.
- * Phase 7.4: 보물 상자 (member_saves) panel.
+ * Phase 7.4: 보물 상자 · Phase 8.6: 내 클럽 shelf + panel.
  */
 export function MyRoomPage() {
   const router = useRouter();
@@ -52,11 +55,15 @@ export function MyRoomPage() {
   const [interestTags, setInterestTags] = useState<InterestTag[]>([]);
   const [interestSlugs, setInterestSlugs] = useState<string[]>([]);
   const [interestsLoading, setInterestsLoading] = useState(false);
+  const [clubCount, setClubCount] = useState(0);
+  const [pendingClubCount, setPendingClubCount] = useState(0);
 
   useEffect(() => {
     setPanel(null);
     setInterestSlugs([]);
     setInterestTags([]);
+    setClubCount(0);
+    setPendingClubCount(0);
   }, [userId]);
 
   useEffect(() => {
@@ -97,6 +104,35 @@ export function MyRoomPage() {
       cancelled = true;
     };
   }, [userId, profile?.onboardingCompleted, profile?.nickname]);
+
+  useEffect(() => {
+    if (!userId || !profile?.onboardingCompleted) return;
+    let cancelled = false;
+    void (async () => {
+      const result = await fetchClubsList({
+        mine: true,
+        asMember: true,
+        limit: 50,
+      });
+      if (cancelled) return;
+      if (!result.ok) {
+        setClubCount(0);
+        setPendingClubCount(0);
+        return;
+      }
+      let joined = 0;
+      for (const c of result.data.clubs) {
+        if (typeof (c as ClubMineCard).membership?.role === "string") {
+          joined += 1;
+        }
+      }
+      setClubCount(joined);
+      setPendingClubCount(result.data.pending_requests.length);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, profile?.onboardingCompleted, panel]);
 
   if (!ready || !profileReady) {
     return (
@@ -162,6 +198,7 @@ export function MyRoomPage() {
     else if (id === "profile") setPanel("profile");
     else if (id === "interests") setPanel("interests");
     else if (id === "saved_places") setPanel("chest");
+    else if (id === "clubs") setPanel("clubs");
     else if (id === "logout") {
       void (async () => {
         setPanel(null);
@@ -184,6 +221,10 @@ export function MyRoomPage() {
           saveCount={savesReady ? saveCount : 0}
           onOpenChest={() => setPanel("chest")}
           chestDisabled={panel !== null}
+          clubCount={clubCount}
+          pendingClubCount={pendingClubCount}
+          onOpenClubs={() => setPanel("clubs")}
+          clubsDisabled={panel !== null}
         />
 
         <section className="my-room-identity" aria-label="회원 소개">
@@ -256,6 +297,13 @@ export function MyRoomPage() {
       {panel === "chest" ? (
         <TreasureChestPanel
           key={`chest-${userId}`}
+          onClose={() => setPanel(null)}
+        />
+      ) : null}
+
+      {panel === "clubs" ? (
+        <MyClubsPanel
+          key={`clubs-${userId}`}
           onClose={() => setPanel(null)}
         />
       ) : null}

@@ -33,6 +33,8 @@ export async function GET(request: Request) {
     }
     return NextResponse.json({
       clubs: result.clubs,
+      // Phase 8.6 — only populated for mine=1 (own pending join requests).
+      pending_requests: result.pending_requests,
       page: result.page,
       limit: result.limit,
     });

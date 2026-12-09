@@ -26,8 +26,10 @@ export {
 
 export {
   emptyForYouLists,
+  rankClubsForYou,
   rankEventsForYou,
   rankRoomsForYou,
+  type ForYouClubItem,
   type ForYouEventItem,
   type ForYouRoomItem,
 } from "./for-you";

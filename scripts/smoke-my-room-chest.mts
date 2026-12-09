@@ -167,4 +167,32 @@ const local = memberSaveRowFromInsert(insert);
 assert.equal(local.canonical_key, "seoul:99");
 assert.ok(local.id.startsWith("local:"));
 
+// Phase 8.6 — clubs slot enabled in MY ROOM rail + scene + panel contract
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { MY_ROOM_PHASE7_ENABLED_IDS } from "../src/components/my-room/MyRoomFutureSlots.tsx";
+
+assert.ok(MY_ROOM_PHASE7_ENABLED_IDS.includes("clubs"));
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const rail = readFileSync(
+  join(root, "src/components/my-room/MyRoomActionRail.tsx"),
+  "utf8",
+);
+assert.ok(rail.includes('id: "clubs"'));
+assert.ok(rail.includes("enabled: true"));
+const scene = readFileSync(
+  join(root, "src/components/my-room/MyRoomScene.tsx"),
+  "utf8",
+);
+assert.ok(scene.includes("ClubShelfButton"));
+const page = readFileSync(
+  join(root, "src/components/my-room/MyRoomPage.tsx"),
+  "utf8",
+);
+assert.ok(page.includes("MyClubsPanel"));
+const css = readFileSync(join(root, "src/app/globals.css"), "utf8");
+assert.ok(css.includes(".club-shelf"));
+assert.ok(css.includes(".my-clubs-panel"));
+
 console.log("smoke-my-room-chest: ok");

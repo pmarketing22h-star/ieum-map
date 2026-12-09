@@ -1,6 +1,7 @@
 "use client";
 
 import { PixelAvatar } from "@/components/avatar/PixelAvatar";
+import { ClubShelfButton } from "@/components/my-room/ClubShelfButton";
 import { MyRoomFurniture } from "@/components/my-room/MyRoomFurniture";
 import { TreasureChestButton } from "@/components/my-room/TreasureChestButton";
 import type { PixelAvatarConfig } from "@/lib/avatar/types";
@@ -11,15 +12,23 @@ interface MyRoomSceneProps {
   saveCount?: number;
   onOpenChest?: () => void;
   chestDisabled?: boolean;
+  clubCount?: number;
+  pendingClubCount?: number;
+  onOpenClubs?: () => void;
+  clubsDisabled?: boolean;
 }
 
-/** Cozy pixel room stage — furniture + avatar + Phase 7.4 treasure chest. */
+/** Cozy pixel room stage — furniture + avatar + chest + Phase 8.6 club shelf. */
 export function MyRoomScene({
   avatar,
   nickname,
   saveCount = 0,
   onOpenChest,
   chestDisabled = false,
+  clubCount = 0,
+  pendingClubCount = 0,
+  onOpenClubs,
+  clubsDisabled = false,
 }: MyRoomSceneProps) {
   return (
     <div className="my-room-scene" aria-label={`${nickname}의 픽셀 방`}>
@@ -34,6 +43,16 @@ export function MyRoomScene({
             </span>
           )}
         </div>
+        {onOpenClubs ? (
+          <div className="my-room-scene__clubs">
+            <ClubShelfButton
+              clubCount={clubCount}
+              pendingCount={pendingClubCount}
+              onOpen={onOpenClubs}
+              disabled={clubsDisabled}
+            />
+          </div>
+        ) : null}
         {onOpenChest ? (
           <div className="my-room-scene__chest">
             <TreasureChestButton

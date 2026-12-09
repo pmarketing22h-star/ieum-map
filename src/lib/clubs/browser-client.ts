@@ -11,6 +11,8 @@ import type {
   ClubJoinRequestState,
   ClubMemberView,
   ClubMembershipState,
+  ClubMineCard,
+  ClubPendingJoinItem,
   ClubPublicCard,
   CreateClubInput,
 } from "./types";
@@ -109,12 +111,23 @@ async function memberPost(
   }
 }
 
+export type ClubListPayload = {
+  clubs: ClubPublicCard[] | ClubMineCard[];
+  pending_requests: ClubPendingJoinItem[];
+  page: number;
+  limit: number;
+};
+
+function isMembershipState(value: unknown): value is ClubMembershipState {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Record<string, unknown>;
+  return typeof row.role === "string" && typeof row.joined_at === "string";
+}
+
 /** GET /api/clubs — guests OK; mine requires member JWT. */
 export async function fetchClubsList(
   params: ClubListParams = {},
-): Promise<
-  ClubFetchResult<{ clubs: ClubPublicCard[]; page: number; limit: number }>
-> {
+): Promise<ClubFetchResult<ClubListPayload>> {
   const q = new URLSearchParams();
   if (params.page && params.page > 1) q.set("page", String(params.page));
   if (params.limit) q.set("limit", String(params.limit));
@@ -151,14 +164,26 @@ export async function fetchClubsList(
   }
 
   const body = (await res.json()) as {
-    clubs?: ClubPublicCard[];
+    clubs?: Array<ClubPublicCard & { membership?: ClubMembershipState }>;
+    pending_requests?: ClubPendingJoinItem[];
     page?: number;
     limit?: number;
   };
+  const clubs = Array.isArray(body.clubs)
+    ? body.clubs.map((club) => {
+        if (params.mine && isMembershipState(club.membership)) {
+          return { ...club, membership: club.membership } as ClubMineCard;
+        }
+        return club as ClubPublicCard;
+      })
+    : [];
   return {
     ok: true,
     data: {
-      clubs: Array.isArray(body.clubs) ? body.clubs : [],
+      clubs,
+      pending_requests: Array.isArray(body.pending_requests)
+        ? body.pending_requests
+        : [],
       page: Number(body.page) || 1,
       limit: Number(body.limit) || 20,
     },

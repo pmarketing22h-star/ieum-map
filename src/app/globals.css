@@ -4781,6 +4781,13 @@ a.auth-chrome__trigger {
   z-index: 2;
 }
 
+.my-room-scene__clubs {
+  position: absolute;
+  left: 3%;
+  bottom: 10%;
+  z-index: 2;
+}
+
 .treasure-chest {
   display: flex;
   flex-direction: column;
@@ -5171,9 +5178,324 @@ a.auth-chrome__trigger {
   }
 }
 
+.club-shelf {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0.35rem 0.4rem;
+  border: 2px solid color-mix(in srgb, var(--ieum-brown) 28%, #c4a878);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fffdf8 0%, #f3e8d4 100%);
+  box-shadow: 2px 3px 0 rgba(90, 52, 32, 0.12);
+  cursor: pointer;
+  font: inherit;
+  color: var(--ieum-brown);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.club-shelf:hover:not(:disabled),
+.club-shelf:focus-visible {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 3px 5px 0 rgba(90, 52, 32, 0.16);
+  outline: 2px solid color-mix(in srgb, var(--ieum-lavender) 55%, var(--ieum-sage));
+  outline-offset: 2px;
+}
+
+.club-shelf:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.club-shelf__art {
+  display: grid;
+  place-items: center;
+  animation: club-shelf-idle 2.8s ease-in-out infinite;
+}
+
+.club-shelf__label {
+  font-family: var(--font-pixel), monospace;
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  color: var(--ieum-sage-deep);
+}
+
+.club-shelf__count {
+  min-width: 1.35rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ieum-lavender) 45%, #c4a878);
+  background: color-mix(in srgb, var(--ieum-lavender-mist) 55%, #fff8ea);
+  color: #5a4570;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.club-shelf__pending {
+  font-size: 0.58rem;
+  font-weight: 800;
+  color: #7a5530;
+}
+
+@keyframes club-shelf-idle {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+/* Phase 8.6 — MY ROOM clubs panel */
+.my-clubs-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.my-clubs-panel__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.my-clubs-panel__title {
+  margin: 0;
+  font-family: var(--font-display), sans-serif;
+  font-size: 1.15rem;
+  color: var(--ieum-forest);
+}
+
+.my-clubs-panel__sub {
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+  color: color-mix(in srgb, var(--ieum-ink) 62%, transparent);
+}
+
+.my-clubs-panel__close {
+  margin: 0;
+  padding: 0.15rem 0.55rem;
+  border: 2px solid color-mix(in srgb, var(--ieum-brown) 28%, #c4a878);
+  border-radius: 10px;
+  background: #fffdf8;
+  color: var(--ieum-brown);
+  font-size: 1.15rem;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.my-clubs-panel__status,
+.my-clubs-panel__note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: color-mix(in srgb, var(--ieum-ink) 62%, transparent);
+}
+
+.my-clubs-panel__note a {
+  color: var(--ieum-forest);
+  font-weight: 700;
+}
+
+.my-clubs-panel__error {
+  padding: 0.65rem 0.7rem;
+  border: 2px solid color-mix(in srgb, #8a3a2a 35%, #c4a878);
+  border-radius: 12px;
+  background: color-mix(in srgb, #8a3a2a 8%, #fff8ea);
+}
+
+.my-clubs-panel__error p {
+  margin: 0 0 0.45rem;
+  font-size: 0.82rem;
+}
+
+.my-clubs-panel__retry {
+  margin: 0;
+  padding: 0.35rem 0.7rem;
+  border: 2px solid color-mix(in srgb, var(--ieum-brown) 30%, #c4a878);
+  border-radius: 10px;
+  background: #fffdf8;
+  color: var(--ieum-forest);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.my-clubs-panel__empty {
+  text-align: center;
+  padding: 1rem 0.5rem 0.35rem;
+}
+
+.my-clubs-panel__empty p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ieum-brown);
+}
+
+.my-clubs-panel__empty-hint {
+  margin-top: 0.35rem !important;
+  font-size: 0.78rem !important;
+  color: color-mix(in srgb, var(--ieum-ink) 58%, transparent) !important;
+}
+
+.my-clubs-panel__empty-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.85rem;
+}
+
+.my-clubs-panel__section {
+  margin: 0.35rem 0 0.45rem;
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--ieum-sage-deep);
+}
+
+.my-clubs-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  max-height: min(52dvh, 440px);
+  overflow: auto;
+}
+
+.my-clubs-row {
+  display: grid;
+  grid-template-columns: 4.25rem minmax(0, 1fr);
+  gap: 0.65rem;
+  padding: 0.55rem;
+  border: 2px solid color-mix(in srgb, var(--ieum-brown) 22%, #c4a878);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fffdf8 0%, #f7f0e2 100%);
+}
+
+.my-clubs-row--ended {
+  opacity: 0.82;
+}
+
+.my-clubs-row__media {
+  display: grid;
+  place-items: center;
+  width: 4.25rem;
+  height: 4.25rem;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ieum-brown) 18%, transparent);
+  background: color-mix(in srgb, var(--ieum-sage) 12%, #fff8ea);
+  overflow: hidden;
+}
+
+.my-clubs-row__cover {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.my-clubs-row__body {
+  min-width: 0;
+}
+
+.my-clubs-row__meta {
+  margin: 0;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--ieum-sage-deep);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  align-items: center;
+}
+
+.my-clubs-row__badge {
+  padding: 0.08rem 0.35rem;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 800;
+}
+
+.my-clubs-row__badge--host {
+  background: color-mix(in srgb, var(--ieum-mint) 28%, #fff8ea);
+  color: var(--ieum-forest);
+}
+
+.my-clubs-row__badge--admin {
+  background: color-mix(in srgb, #5b8fbf 22%, #fff8ea);
+  color: #2a5578;
+}
+
+.my-clubs-row__badge--member {
+  background: color-mix(in srgb, var(--ieum-sage) 22%, #fff8ea);
+  color: var(--ieum-sage-deep);
+}
+
+.my-clubs-row__badge--active {
+  background: color-mix(in srgb, var(--ieum-mint) 18%, #fff8ea);
+  color: #2f6a45;
+}
+
+.my-clubs-row__badge--ended {
+  background: color-mix(in srgb, #8a6a3a 18%, #fff8ea);
+  color: #7a5530;
+}
+
+.my-clubs-row__badge--pending {
+  background: color-mix(in srgb, var(--ieum-lavender) 28%, #fff8ea);
+  color: #5a4570;
+}
+
+.my-clubs-row__name {
+  margin: 0.2rem 0 0;
+  font-size: 0.92rem;
+  color: var(--ieum-ink);
+  line-height: 1.25;
+}
+
+.my-clubs-row__detail {
+  margin: 0.15rem 0 0;
+  font-size: 0.75rem;
+  color: var(--ieum-slate);
+}
+
+.my-clubs-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+}
+
+.my-clubs-row__btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.32rem 0.6rem;
+  border-radius: 8px;
+  border: 2px solid color-mix(in srgb, var(--ieum-forest) 32%, #c4a878);
+  background: var(--ieum-cream);
+  color: var(--ieum-forest);
+  font-family: var(--font-display), sans-serif;
+  font-weight: 700;
+  font-size: 0.72rem;
+  text-decoration: none;
+  line-height: 1.1;
+}
+
+.my-clubs-row__btn--chat {
+  border-color: color-mix(in srgb, var(--ieum-lavender) 45%, #c4a878);
+  background: color-mix(in srgb, var(--ieum-lavender-mist) 60%, #fff8ea);
+  color: #4a3568;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .treasure-chest,
   .treasure-chest__art,
+  .club-shelf,
+  .club-shelf__art,
   .save-snapshot-notice {
     animation: none;
     transition: none;
@@ -5186,20 +5508,32 @@ a.auth-chrome__trigger {
     bottom: 6%;
   }
 
+  .my-room-scene__clubs {
+    left: 1%;
+    bottom: 6%;
+  }
+
   .treasure-chest {
     padding: 0.28rem 0.35rem;
   }
 
-  .treasure-chest svg {
+  .treasure-chest svg,
+  .club-shelf svg {
     width: 48px;
     height: 40px;
   }
 
-  .chest-row {
+  .club-shelf {
+    padding: 0.28rem 0.35rem;
+  }
+
+  .chest-row,
+  .my-clubs-row {
     grid-template-columns: 3.5rem minmax(0, 1fr);
   }
 
-  .chest-row__media {
+  .chest-row__media,
+  .my-clubs-row__media {
     width: 3.5rem;
     height: 3.5rem;
   }
@@ -5463,6 +5797,19 @@ a.auth-chrome__trigger {
   display: grid;
   place-items: center;
   align-self: start;
+}
+
+.for-you-card__club-cover {
+  width: 88px;
+  height: 52px;
+  border-radius: 10px;
+  border: 2px solid color-mix(in srgb, var(--ieum-lavender) 35%, #c4a878);
+  overflow: hidden;
+  display: block;
+}
+
+.for-you-card--club {
+  border-color: color-mix(in srgb, var(--ieum-lavender) 28%, #c4a878);
 }
 
 .for-you-card__sprite {

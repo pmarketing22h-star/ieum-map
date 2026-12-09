@@ -157,8 +157,26 @@ assert.equal(resolvePostAuthPath(localOnly, "u1"), "/onboarding");
 assert.equal(resolvePostAuthPath(dbReady, "u1"), "/onboarding");
 markOnboardingSoftComplete("u1");
 assert.equal(resolvePostAuthPath(dbReady, "u1"), "/onboarding");
-assert.equal(resolvePostAuthPath(complete, "u1"), "/");
+assert.equal(resolvePostAuthPath(complete, "u1"), "/map");
 assert.equal(resolvePostAuthPath(localOnly, "u1"), "/onboarding");
+
+{
+  const { safeAppPath, legacyRootMapRedirect, mapDeepLink } = await import(
+    "../src/lib/auth/app-paths.ts"
+  );
+  assert.equal(safeAppPath("/map"), "/map");
+  assert.equal(safeAppPath("/onboarding"), "/onboarding");
+  assert.equal(safeAppPath("//evil.example"), "/map");
+  assert.equal(safeAppPath("https://evil.example"), "/map");
+  assert.equal(safeAppPath("/map?event=tourapi:1"), "/map?event=tourapi%3A1");
+  assert.equal(safeAppPath("/unknown"), "/map");
+  assert.equal(
+    legacyRootMapRedirect(new URLSearchParams("event=seoul:1")),
+    "/map?event=seoul%3A1",
+  );
+  assert.equal(legacyRootMapRedirect({}), null);
+  assert.equal(mapDeepLink("place", "lm-namsan-tower"), "/map?place=lm-namsan-tower");
+}
 
 assert.equal(nicknameOwnedByOther(null, "u1"), false);
 assert.equal(nicknameOwnedByOther("u1", "u1"), false);

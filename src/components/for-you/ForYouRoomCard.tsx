@@ -22,7 +22,7 @@ export function ForYouRoomCard({ item }: ForYouRoomCardProps) {
   const router = useRouter();
   const [entering, setEntering] = useState(false);
   const active = activeCount >= 1;
-  const mapHref = `/?room=${encodeURIComponent(room.id)}`;
+  const mapHref = `/map?room=${encodeURIComponent(room.id)}`;
 
   function handleJoin() {
     if (entering) return;

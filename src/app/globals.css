@@ -5670,3 +5670,225 @@ a.auth-chrome__trigger {
     justify-items: start;
   }
 }
+
+/* —— Phase 7.6 first-login landing —— */
+.ieum-landing {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: auto;
+  color: var(--ieum-ink);
+  background:
+    radial-gradient(1100px 520px at 12% -8%, rgba(122, 158, 126, 0.28), transparent 58%),
+    radial-gradient(900px 480px at 92% 8%, rgba(232, 184, 74, 0.16), transparent 52%),
+    linear-gradient(180deg, #e6f3d4 0%, #fff8ea 42%, #f3ecda 100%);
+}
+
+.ieum-landing__atmosphere {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(30, 58, 47, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(30, 58, 47, 0.03) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.55), transparent 78%);
+  animation: ieum-landing-grid 18s linear infinite;
+}
+
+.ieum-landing__main {
+  position: relative;
+  width: min(44rem, 100%);
+  margin: 0 auto;
+  padding: clamp(2rem, 6vh, 3.5rem) 1.25rem 3rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(1.25rem, 3vh, 2rem);
+  text-align: center;
+}
+
+.ieum-landing__hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.7rem;
+  animation: ieum-landing-rise 700ms ease-out both;
+}
+
+.ieum-landing__logo {
+  width: min(17.5rem, 78vw);
+  height: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 8px 18px rgba(31, 92, 58, 0.12));
+}
+
+.ieum-landing__slogan {
+  margin: 0;
+  max-width: 18ch;
+  font-family: var(--font-display), sans-serif;
+  font-size: clamp(1.45rem, 3.8vw, 2.05rem);
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--ieum-brown);
+}
+
+.ieum-landing__sub {
+  margin: 0;
+  max-width: 28ch;
+  font-size: clamp(0.95rem, 2.4vw, 1.08rem);
+  line-height: 1.55;
+  color: color-mix(in srgb, var(--ieum-ink) 78%, transparent);
+}
+
+.ieum-landing__art-wrap {
+  width: min(40rem, 100%);
+  border: 2px solid color-mix(in srgb, var(--ieum-forest) 28%, #c4a878);
+  border-radius: 18px;
+  overflow: hidden;
+  background: color-mix(in srgb, #fff8ea 90%, #d8efc4);
+  box-shadow: 0 18px 40px rgba(30, 58, 47, 0.1);
+  animation: ieum-landing-rise 900ms ease-out both;
+  animation-delay: 80ms;
+}
+
+.ieum-landing__art {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  transform-origin: center bottom;
+  animation: ieum-landing-breathe 7s ease-in-out infinite;
+}
+
+.ieum-landing__cta {
+  width: min(22rem, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  animation: ieum-landing-rise 900ms ease-out both;
+  animation-delay: 140ms;
+}
+
+.ieum-landing__google {
+  width: 100%;
+  justify-content: center;
+}
+
+.ieum-landing__guest {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.ieum-landing__guest a {
+  color: var(--ieum-forest);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ieum-landing__hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: color-mix(in srgb, var(--ieum-ink) 62%, transparent);
+}
+
+.ieum-landing__resolving {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 4.5rem;
+  justify-content: center;
+  color: color-mix(in srgb, var(--ieum-ink) 72%, transparent);
+  font-size: 0.92rem;
+}
+
+.ieum-landing__below {
+  width: min(34rem, 100%);
+  margin-top: 0.35rem;
+  padding-top: 1.35rem;
+  border-top: 1px solid color-mix(in srgb, var(--ieum-sage) 45%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  animation: ieum-landing-rise 1000ms ease-out both;
+  animation-delay: 200ms;
+}
+
+.ieum-landing__below-title {
+  margin: 0;
+  font-family: var(--font-display), sans-serif;
+  font-size: clamp(1.05rem, 2.6vw, 1.25rem);
+  font-weight: 700;
+  color: var(--ieum-ink);
+}
+
+.ieum-landing__below-body {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.65;
+  color: color-mix(in srgb, var(--ieum-ink) 78%, transparent);
+}
+
+.ieum-landing__footer {
+  margin: 0.35rem 0 0;
+  font-family: var(--font-pixel), monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: color-mix(in srgb, var(--ieum-sage-deep) 88%, transparent);
+}
+
+@keyframes ieum-landing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ieum-landing-breathe {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes ieum-landing-grid {
+  from {
+    background-position: 0 0, 0 0;
+  }
+  to {
+    background-position: 0 24px, 24px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ieum-landing__atmosphere,
+  .ieum-landing__hero,
+  .ieum-landing__art-wrap,
+  .ieum-landing__cta,
+  .ieum-landing__below,
+  .ieum-landing__art {
+    animation: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .ieum-landing__main {
+    padding-top: 1.5rem;
+    gap: 1.1rem;
+  }
+
+  .ieum-landing__art-wrap {
+    border-radius: 14px;
+  }
+}

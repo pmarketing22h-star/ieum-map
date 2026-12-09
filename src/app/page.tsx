@@ -1,37 +1,9 @@
-import { Suspense } from "react";
-import { SeoulMap } from "@/components/map/SeoulMap";
-import { getKakaoAppKey, resolveMapProvider } from "@/lib/map/provider";
-import {
-  getRoomsPersistenceMode,
-  listRooms,
-} from "@/lib/rooms/repository";
+import { LandingScreen } from "@/components/landing/LandingScreen";
 
-async function MapHome() {
-  const rooms = await listRooms();
-  const provider = resolveMapProvider();
-  const kakaoAppKey = getKakaoAppKey();
-  const mode = getRoomsPersistenceMode();
-  const persistenceLabel =
-    mode === "file" ? "File" : mode === "hybrid" ? "Supabase" : "Supabase";
-
-  return (
-    <SeoulMap
-      rooms={rooms}
-      provider={provider}
-      kakaoAppKey={kakaoAppKey}
-      persistenceLabel={persistenceLabel}
-    />
-  );
-}
-
-export default function HomePage() {
-  return (
-    <main>
-      <Suspense
-        fallback={<div className="ieum-map-loading">서울 맵 불러오는 중…</div>}
-      >
-        <MapHome />
-      </Suspense>
-    </main>
-  );
+/**
+ * Phase 7.6 — branded first-login landing at `/`.
+ * Legacy map deep-links are rewritten inside LandingScreen.
+ */
+export default function LandingPage() {
+  return <LandingScreen />;
 }

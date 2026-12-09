@@ -128,10 +128,10 @@ assert.equal(
 assert.equal(hasSaveSnapshotCoords({ lat: null, lng: null }), false);
 assert.equal(hasSaveSnapshotCoords({ lat: 37.5, lng: 127 }), true);
 assert.equal(hasSaveSnapshotCoords({ lat: 999, lng: 127 }), false);
-assert.equal(chestMapHref(ended), "/?event=seoul%3A99");
+assert.equal(chestMapHref(ended), "/map?event=seoul%3A99");
 assert.equal(
   chestMapHref(rows[1]!),
-  "/?place=lm-namsan-tower",
+  "/map?place=lm-namsan-tower",
 );
 assert.equal(
   chestMapHref(

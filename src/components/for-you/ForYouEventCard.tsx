@@ -52,7 +52,7 @@ export function ForYouEventCard({ item }: ForYouEventCardProps) {
     typeof event.lat === "number" &&
     typeof event.lng === "number";
   const mapHref = hasCoords
-    ? `/?event=${encodeURIComponent(event.id)}`
+    ? `/map?event=${encodeURIComponent(event.id)}`
     : null;
   const saveSnapshot = snapshotFromEvent(event);
 

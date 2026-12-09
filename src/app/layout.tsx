@@ -22,8 +22,9 @@ const silkscreen = Silkscreen({
 });
 
 export const metadata: Metadata = {
-  title: "IEUM MAP",
-  description: "서울 맵 소셜 룸 — IEUM PIXEL / WAVE",
+  title: "I:EUM",
+  description:
+    "취향이 닿는 곳, 인연이 시작되는 곳. 장소·취향·사람이 이어지는 I:EUM.",
 };
 
 export default function RootLayout({

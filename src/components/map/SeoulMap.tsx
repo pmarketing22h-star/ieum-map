@@ -115,7 +115,7 @@ function SeoulMapClient({
   const searchParams = useSearchParams();
   /** Phase 6.2 — "내 취향" toggle (logged-in only). Default ON. */
   const [interestStarsOn, setInterestStarsOn] = useState(true);
-  /** Phase 6.3/7.4 — deep-link from FOR YOU / 보물 상자 (?event= / ?place= / ?room=). */
+  /** Phase 6.3/7.4/7.6 — deep-link on `/map` (?event= / ?place= / ?room=). */
   const deepLinkApplied = useRef<string | null>(null);
   const [snapshotNotice, setSnapshotNotice] = useState<ChestFlyPayload | null>(
     null,
@@ -253,7 +253,7 @@ function SeoulMapClient({
         target: { lat: room.lat, lng: room.lng },
         zoom: Math.max(view.zoom, 15),
       });
-      router.replace("/", { scroll: false });
+      router.replace("/map", { scroll: false });
       return;
     }
 
@@ -274,7 +274,7 @@ function SeoulMapClient({
           clearChestFly();
           showBanner("저장한 행사의 원본을 찾지 못했어요.", 4500);
         }
-        router.replace("/", { scroll: false });
+        router.replace("/map", { scroll: false });
         return;
       }
       deepLinkApplied.current = key;
@@ -296,7 +296,7 @@ function SeoulMapClient({
           zoom: Math.max(view.zoom, 15),
         });
       }
-      router.replace("/", { scroll: false });
+      router.replace("/map", { scroll: false });
       return;
     }
 
@@ -305,7 +305,7 @@ function SeoulMapClient({
       if (!canonical) {
         deepLinkApplied.current = key;
         clearChestFly();
-        router.replace("/", { scroll: false });
+        router.replace("/map", { scroll: false });
         return;
       }
       const geoId = canonical.slice("place:".length);
@@ -335,7 +335,7 @@ function SeoulMapClient({
             target: { lat: poi.lat, lng: poi.lng },
             zoom: Math.max(view.zoom, 15),
           });
-          router.replace("/", { scroll: false });
+          router.replace("/map", { scroll: false });
           return;
         }
 
@@ -350,7 +350,7 @@ function SeoulMapClient({
           clearChestFly();
           showBanner("저장한 장소의 원본을 찾지 못했어요.", 4500);
         }
-        router.replace("/", { scroll: false });
+        router.replace("/map", { scroll: false });
       })();
       return () => {
         cancelled = true;

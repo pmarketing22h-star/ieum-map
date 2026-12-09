@@ -46,7 +46,7 @@ export function ForYouPage() {
   useEffect(() => {
     if (!ready || !profileReady) return;
     if (!configured) {
-      router.replace("/");
+      router.replace("/map");
       return;
     }
     if (!user || !userId) return;
@@ -108,7 +108,7 @@ export function ForYouPage() {
               로그인 · 관심사 설정
             </Link>
             <Link
-              href="/"
+              href="/map"
               className="auth-form__submit auth-form__submit--ghost"
             >
               게스트로 지도 보기
@@ -250,7 +250,7 @@ export function ForYouPage() {
               지도에서 새 방을 만들거나 관심사를 조금 더 열어 보세요.
             </p>
             <div className="for-you-guest__actions">
-              <Link href="/" className="for-you-card__btn for-you-card__btn--map">
+              <Link href="/map" className="for-you-card__btn for-you-card__btn--map">
                 지도로 가기
               </Link>
               <Link

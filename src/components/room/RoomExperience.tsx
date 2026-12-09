@@ -291,7 +291,7 @@ export function RoomExperience({ room }: RoomExperienceProps) {
             });
           }
           setClosedNotice(true);
-          router.push("/", { scroll: false });
+          router.push("/map", { scroll: false });
         })();
         return;
       }
@@ -410,7 +410,7 @@ export function RoomExperience({ room }: RoomExperienceProps) {
               onClick={() => {
                 void (async () => {
                   await signOut();
-                  router.push("/", { scroll: false });
+                  router.push("/map", { scroll: false });
                 })();
               }}
             >

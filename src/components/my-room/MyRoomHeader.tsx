@@ -6,7 +6,7 @@ interface MyRoomHeaderProps {
   mapHref?: string;
 }
 
-export function MyRoomHeader({ mapHref = "/" }: MyRoomHeaderProps) {
+export function MyRoomHeader({ mapHref = "/map" }: MyRoomHeaderProps) {
   return (
     <header className="my-room-header">
       <Link href={mapHref} className="my-room-header__back">

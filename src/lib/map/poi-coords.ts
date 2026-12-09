@@ -95,7 +95,7 @@ export async function loadKoreaPoiCoordIndex(): Promise<PoiCoordIndex> {
   return records;
 }
 
-/** Full POI record (name/kind) for `/?place=` deep-links. */
+/** Full POI record (name/kind) for `/map?place=` deep-links. */
 export async function loadKoreaPoiRecordIndexPublic(): Promise<PoiRecordIndex> {
   return loadKoreaPoiRecordIndex();
 }

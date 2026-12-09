@@ -51,7 +51,7 @@ export default function OnboardingPage() {
 
         const effective = remote ?? profile;
         if (effective?.onboardingCompleted) {
-          router.replace("/");
+          router.replace("/map");
           return;
         }
         setStep(resolveOnboardingStep(effective, userId));
@@ -69,6 +69,7 @@ export default function OnboardingPage() {
         }
       }
 
+      // No session → landing (not map) so guests see first-login brand.
       if (!cancelled) router.replace("/");
     })();
     return () => {
@@ -164,7 +165,7 @@ export default function OnboardingPage() {
               );
               return;
             }
-            router.replace("/");
+            router.replace("/map");
           }}
         />
       ) : null}

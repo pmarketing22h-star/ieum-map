@@ -62,7 +62,7 @@ export function MyRoomPage() {
   useEffect(() => {
     if (!ready || !profileReady) return;
     if (!configured) {
-      router.replace("/");
+      router.replace("/map");
       return;
     }
     if (!user || !userId) return;
@@ -121,7 +121,7 @@ export function MyRoomPage() {
               로그인
             </Link>
             <Link
-              href="/"
+              href="/map"
               className="auth-form__submit auth-form__submit--ghost"
             >
               게스트로 지도 보기

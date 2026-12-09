@@ -25,7 +25,7 @@ export function AuthShell({
         {children}
         {footer ? <div className="auth-shell__footer">{footer}</div> : null}
         <p className="auth-shell__guest">
-          <Link href="/">게스트로 지도 둘러보기</Link>
+          <Link href="/map">게스트로 지도 둘러보기</Link>
         </p>
       </div>
     </div>

@@ -24,7 +24,7 @@ export function ProfileMemberMenu() {
   if (!user || !userId) {
     return (
       <span className="auth-chrome">
-        <Link href="/login" className="auth-chrome__link">
+        <Link href="/" className="auth-chrome__link">
           로그인
         </Link>
       </span>

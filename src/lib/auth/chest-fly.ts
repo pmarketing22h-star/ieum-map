@@ -117,12 +117,12 @@ export function clearChestFly(): void {
 export function chestMapHref(row: MemberSaveRow): string | null {
   if (!hasSaveSnapshotCoords(row)) return null;
   if (row.item_kind === "event") {
-    return `/?event=${encodeURIComponent(row.canonical_key)}`;
+    return `/map?event=${encodeURIComponent(row.canonical_key)}`;
   }
   const placeKey = placeCanonicalKey(row.external_id);
   if (!placeKey) return null;
   const geoId = placeKey.slice("place:".length);
-  return `/?place=${encodeURIComponent(geoId)}`;
+  return `/map?place=${encodeURIComponent(geoId)}`;
 }
 
 /** Write handoff then return href — caller navigates. */

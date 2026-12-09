@@ -326,7 +326,7 @@ export function TreasureChestPanel({ onClose }: TreasureChestPanelProps) {
               지도나 FOR YOU에서 분홍 하트로 저장해 보세요.
             </p>
             <div className="chest-panel__empty-actions">
-              <Link href="/" className="auth-form__submit">
+              <Link href="/map" className="auth-form__submit">
                 지도 보기
               </Link>
               <Link

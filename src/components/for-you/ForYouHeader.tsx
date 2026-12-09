@@ -8,7 +8,7 @@ import Link from "next/link";
 export function ForYouHeader() {
   return (
     <header className="for-you-header">
-      <Link href="/" className="for-you-header__map">
+      <Link href="/map" className="for-you-header__map">
         ← MAP
       </Link>
       <div className="for-you-header__brand">

@@ -42,7 +42,7 @@ export default function LoginPage() {
       eyebrow="PIXEL MEMBER"
       footer={
         <p>
-          지도는 계정 없이 <Link href="/">게스트로 둘러보기</Link> 할 수 있어요.
+          지도는 계정 없이 <Link href="/map">게스트로 둘러보기</Link> 할 수 있어요.
         </p>
       }
     >

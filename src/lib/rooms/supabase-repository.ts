@@ -3,6 +3,7 @@ import {
   hasSupabaseAdminEnv,
 } from "@/lib/supabase/admin";
 import { getSupabaseAnonClient, hasSupabaseEnv } from "@/lib/supabase/client";
+import { normalizeRoomInterestSlugs } from "@/lib/matching";
 import {
   generateHostToken,
   hashHostToken,
@@ -38,6 +39,10 @@ const PUBLIC_ROOM_COLUMNS =
 const PUBLIC_ROOM_COLUMNS_WITH_CREATOR_UID =
   "id, name, topic, category, intro, lat, lng, created_at, created_by_nickname, created_by_user_id, occupant_count, cover_url";
 
+/** Phase 6.1 + SQL 012 — optional interest_slugs (max 3). */
+const PUBLIC_ROOM_COLUMNS_WITH_INTERESTS = `${PUBLIC_ROOM_COLUMNS}, interest_slugs`;
+const PUBLIC_ROOM_COLUMNS_WITH_CREATOR_UID_AND_INTERESTS = `${PUBLIC_ROOM_COLUMNS_WITH_CREATOR_UID}, interest_slugs`;
+
 interface RoomRow {
   id: string;
   name: string;
@@ -51,10 +56,11 @@ interface RoomRow {
   created_by_user_id?: string | null;
   occupant_count: number | null;
   cover_url?: string | null;
+  interest_slugs?: string[] | null;
 }
 
-function isMissingCreatorUserIdColumnError(error: unknown): boolean {
-  const text = [
+function errorBlob(error: unknown): string {
+  return [
     (error as { message?: string })?.message,
     (error as { details?: string })?.details,
     (error as { hint?: string })?.hint,
@@ -63,9 +69,21 @@ function isMissingCreatorUserIdColumnError(error: unknown): boolean {
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
+}
+
+function isMissingCreatorUserIdColumnError(error: unknown): boolean {
+  const text = errorBlob(error);
   return (
     text.includes("created_by_user_id") ||
     (text.includes("schema cache") && text.includes("created_by"))
+  );
+}
+
+function isMissingInterestSlugsColumnError(error: unknown): boolean {
+  const text = errorBlob(error);
+  return (
+    text.includes("interest_slugs") ||
+    (text.includes("schema cache") && text.includes("interest"))
   );
 }
 
@@ -83,6 +101,7 @@ function rowToRoom(row: RoomRow): Room {
     createdByUserId: row.created_by_user_id ?? null,
     occupantCount: row.occupant_count ?? 1,
     coverUrl: row.cover_url ?? null,
+    interestSlugs: normalizeRoomInterestSlugs(row.interest_slugs ?? []),
   });
 }
 
@@ -116,52 +135,64 @@ function buildCreatePayload(
   if (input.coverUrl) {
     payload.cover_url = input.coverUrl;
   }
+  const tags = normalizeRoomInterestSlugs(input.interestSlugs);
+  if (tags.length) {
+    payload.interest_slugs = tags;
+  }
   return payload;
+}
+
+/** Prefer richest public select; degrade when SQL 012 / 008 not applied. */
+const ROOM_SELECT_CANDIDATES = [
+  PUBLIC_ROOM_COLUMNS_WITH_CREATOR_UID_AND_INTERESTS,
+  PUBLIC_ROOM_COLUMNS_WITH_CREATOR_UID,
+  PUBLIC_ROOM_COLUMNS_WITH_INTERESTS,
+  PUBLIC_ROOM_COLUMNS,
+] as const;
+
+function shouldRetryRoomSelect(error: unknown): boolean {
+  return (
+    isMissingInterestSlugsColumnError(error) ||
+    isMissingCreatorUserIdColumnError(error)
+  );
 }
 
 export class SupabaseRoomRepository implements RoomRepository {
   async listRooms(): Promise<Room[]> {
     const client = getSupabaseAnonClient();
-    const withUid = await client
-      .from("rooms")
-      .select(PUBLIC_ROOM_COLUMNS_WITH_CREATOR_UID)
-      .order("created_at", { ascending: true });
-    if (!withUid.error) {
-      return ((withUid.data ?? []) as unknown as RoomRow[]).map(rowToRoom);
+    let lastError: unknown = null;
+    for (const cols of ROOM_SELECT_CANDIDATES) {
+      const res = await client
+        .from("rooms")
+        .select(cols)
+        .order("created_at", { ascending: true });
+      if (!res.error) {
+        return ((res.data ?? []) as unknown as RoomRow[]).map(rowToRoom);
+      }
+      lastError = res.error;
+      if (!shouldRetryRoomSelect(res.error)) throw res.error;
     }
-    if (!isMissingCreatorUserIdColumnError(withUid.error)) {
-      throw withUid.error;
-    }
-    const { data, error } = await client
-      .from("rooms")
-      .select(PUBLIC_ROOM_COLUMNS)
-      .order("created_at", { ascending: true });
-    if (error) throw error;
-    return ((data ?? []) as RoomRow[]).map(rowToRoom);
+    throw lastError;
   }
 
   async getRoom(id: string): Promise<Room | null> {
     const client = getSupabaseAnonClient();
-    const withUid = await client
-      .from("rooms")
-      .select(PUBLIC_ROOM_COLUMNS_WITH_CREATOR_UID)
-      .eq("id", id)
-      .maybeSingle();
-    if (!withUid.error) {
-      return withUid.data
-        ? rowToRoom(withUid.data as unknown as RoomRow)
-        : null;
+    let lastError: unknown = null;
+    for (const cols of ROOM_SELECT_CANDIDATES) {
+      const res = await client
+        .from("rooms")
+        .select(cols)
+        .eq("id", id)
+        .maybeSingle();
+      if (!res.error) {
+        return res.data
+          ? rowToRoom(res.data as unknown as RoomRow)
+          : null;
+      }
+      lastError = res.error;
+      if (!shouldRetryRoomSelect(res.error)) throw res.error;
     }
-    if (!isMissingCreatorUserIdColumnError(withUid.error)) {
-      throw withUid.error;
-    }
-    const { data, error } = await client
-      .from("rooms")
-      .select(PUBLIC_ROOM_COLUMNS)
-      .eq("id", id)
-      .maybeSingle();
-    if (error) throw error;
-    return data ? rowToRoom(data as RoomRow) : null;
+    throw lastError;
   }
 
   async createRoom(input: CreateRoomInput): Promise<CreateRoomResult> {
@@ -184,12 +215,23 @@ export class SupabaseRoomRepository implements RoomRepository {
     async function insertReturning(
       hash: string | null,
       includeCreatorUserId: boolean,
+      includeInterestSlugs: boolean,
     ): Promise<{ room: Room; error?: undefined } | { room?: undefined; error: unknown }> {
       const payload = buildCreatePayload(input, hash, { includeCreatorUserId });
+      if (!includeInterestSlugs) {
+        delete payload.interest_slugs;
+      }
       // Explicit public cols only — never select host_token_hash into API shape.
-      const selectCols = includeCreatorUserId
-        ? PUBLIC_ROOM_COLUMNS_WITH_CREATOR_UID
-        : PUBLIC_ROOM_COLUMNS;
+      let selectCols: string;
+      if (includeCreatorUserId && includeInterestSlugs) {
+        selectCols = PUBLIC_ROOM_COLUMNS_WITH_CREATOR_UID_AND_INTERESTS;
+      } else if (includeCreatorUserId) {
+        selectCols = PUBLIC_ROOM_COLUMNS_WITH_CREATOR_UID;
+      } else if (includeInterestSlugs) {
+        selectCols = PUBLIC_ROOM_COLUMNS_WITH_INTERESTS;
+      } else {
+        selectCols = PUBLIC_ROOM_COLUMNS;
+      }
       const primary = await writeClient
         .from("rooms")
         .insert(payload)
@@ -200,10 +242,20 @@ export class SupabaseRoomRepository implements RoomRepository {
       }
 
       if (
+        includeInterestSlugs &&
+        isMissingInterestSlugsColumnError(primary.error)
+      ) {
+        console.warn(
+          "[ieum-rooms] interest_slugs column missing; creating room without tags. Apply supabase/drafts/012_room_interest_slugs_phase61.sql after approval.",
+        );
+        return insertReturning(hash, includeCreatorUserId, false);
+      }
+
+      if (
         includeCreatorUserId &&
         isMissingCreatorUserIdColumnError(primary.error)
       ) {
-        return insertReturning(hash, false);
+        return insertReturning(hash, false, includeInterestSlugs);
       }
 
       // Schema lag: select listed cover_url before migration 004 — retry leaner.
@@ -215,9 +267,11 @@ export class SupabaseRoomRepository implements RoomRepository {
         .join(" ")
         .toLowerCase();
       if (errText.includes("cover_url")) {
+        const leanPayload = { ...payload };
+        delete leanPayload.interest_slugs;
         const lean = await writeClient
           .from("rooms")
-          .insert(payload)
+          .insert(leanPayload)
           .select(
             "id, name, topic, category, intro, lat, lng, created_at, created_by_nickname, occupant_count",
           )
@@ -227,6 +281,7 @@ export class SupabaseRoomRepository implements RoomRepository {
             room: rowToRoom({
               ...(lean.data as RoomRow),
               cover_url: null,
+              interest_slugs: [],
             }),
           };
         }
@@ -238,7 +293,7 @@ export class SupabaseRoomRepository implements RoomRepository {
 
     // Prefer issuing a host token. If Preview DB lacks migration 005, retry
     // without the column so room create keeps working (delete needs SQL).
-    const withHash = await insertReturning(hostTokenHash, stampUid);
+    const withHash = await insertReturning(hostTokenHash, stampUid, true);
     if (withHash.room) {
       return { room: withHash.room, hostToken };
     }
@@ -252,7 +307,7 @@ export class SupabaseRoomRepository implements RoomRepository {
       withHash.error,
     );
 
-    const legacy = await insertReturning(null, stampUid);
+    const legacy = await insertReturning(null, stampUid, true);
     if (!legacy.room) throw legacy.error;
 
     return {

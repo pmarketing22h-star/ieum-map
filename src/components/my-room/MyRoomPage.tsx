@@ -40,6 +40,7 @@ export function MyRoomPage() {
     profile,
     profileReady,
     refresh,
+    refreshInterests,
     signOut,
   } = useAuth();
 
@@ -145,6 +146,7 @@ export function MyRoomPage() {
   async function afterSaved(_next?: MemberProfileStub) {
     setPanel(null);
     await refresh();
+    await refreshInterests();
     if (userId) {
       const owned = await fetchOwnInterestSlugs(userId);
       setInterestSlugs(owned ?? []);

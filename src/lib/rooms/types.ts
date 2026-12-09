@@ -35,6 +35,11 @@ export interface Room {
   occupantCount: number;
   /** Public cover image URL; null/undefined = wave placeholder */
   coverUrl?: string | null;
+  /**
+   * Phase 6.1 — optional interest_tags slugs (max 3). Empty/absent = untagged
+   * (back-compat). Public room tags only — never other members' interests.
+   */
+  interestSlugs?: string[];
 }
 
 /**
@@ -60,6 +65,8 @@ export interface CreateRoomInput {
   createdByUserId?: string | null;
   /** Optional cover set at create (option B — no UPDATE grant needed) */
   coverUrl?: string | null;
+  /** Optional interest tags (max 3). Omitted/empty = untagged room. */
+  interestSlugs?: string[];
 }
 
 /** Why create omitted a host token (delete UI stays hidden until schema is ready). */
@@ -114,5 +121,8 @@ export function toPublicRoom(room: Room | StoredRoom): Room {
     createdByUserId: room.createdByUserId ?? null,
     occupantCount: room.occupantCount,
     coverUrl: room.coverUrl ?? null,
+    interestSlugs: Array.isArray(room.interestSlugs)
+      ? [...room.interestSlugs]
+      : [],
   };
 }

@@ -7,18 +7,24 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { INTEREST_CATALOG } from "@/lib/auth/interests";
 import { eventTypeLabelKo } from "@/lib/events/classify";
 import { fetchEventDetail } from "@/lib/events/client";
 import { formatSeoulTimestamp } from "@/lib/events/status";
 import type { EventsSnapshotMeta, IeumEventView } from "@/lib/events/types";
 import { sanitizeExternalHttpUrl } from "@/lib/events/urls";
+import type { InterestMatch } from "@/lib/matching";
 import { NaverDirectionsButton } from "./NaverDirectionsButton";
 
 interface EventPreviewProps {
   event: IeumEventView;
   meta: EventsSnapshotMeta | null;
   onClose: () => void;
+  /** Phase 6.1 — member ∩ event tags (no purple UI this phase). */
+  interestMatch?: InterestMatch | null;
 }
+
+const SLUG_LABEL = new Map(INTEREST_CATALOG.map((t) => [t.slug, t.labelKo]));
 
 function typeLabel(type: IeumEventView["type"]): string {
   return eventTypeLabelKo(type);
@@ -78,7 +84,12 @@ function ExternalEventLink({
   );
 }
 
-export function EventPreview({ event, meta, onClose }: EventPreviewProps) {
+export function EventPreview({
+  event,
+  meta,
+  onClose,
+  interestMatch = null,
+}: EventPreviewProps) {
   const [detail, setDetail] = useState<IeumEventView>(event);
   const [loadingDetail, setLoadingDetail] = useState(true);
 
@@ -151,6 +162,23 @@ export function EventPreview({ event, meta, onClose }: EventPreviewProps) {
           {typeLabel(detail.type)} · {calendarLabel(detail)}
         </p>
         <h2 className="event-preview__name">{detail.title}</h2>
+        {detail.interestTags?.length ? (
+          <p className="event-preview__interest-tags" aria-label="행사 관심사">
+            {detail.interestTags.map((slug) => (
+              <span key={slug} className="event-preview__interest-tag">
+                {SLUG_LABEL.get(slug) ?? slug}
+              </span>
+            ))}
+          </p>
+        ) : null}
+        {interestMatch?.matched ? (
+          <p className="event-preview__match" role="status">
+            내 관심사와 {interestMatch.count}개 겹침 ·{" "}
+            {interestMatch.matchedTags
+              .map((s) => SLUG_LABEL.get(s) ?? s)
+              .join(", ")}
+          </p>
+        ) : null}
         {detail.venue ? (
           <p className="event-preview__venue">장소: {detail.venue}</p>
         ) : null}

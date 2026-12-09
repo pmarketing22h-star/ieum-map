@@ -2,8 +2,14 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { PixelAvatar } from "@/components/avatar/PixelAvatar";
+import {
+  INTEREST_CATALOG,
+  loadInterestCatalog,
+  type InterestTag,
+} from "@/lib/auth/interests";
 import { resolveCreateNickname } from "@/lib/auth/room-identity";
 import { useAuth } from "@/lib/auth/use-auth";
+import { MAX_ROOM_INTEREST_TAGS } from "@/lib/matching";
 import type { MapPick } from "@/lib/map/types";
 import { compressCoverImage } from "@/lib/rooms/compress-cover";
 import { postRoom } from "@/lib/rooms/client";
@@ -50,6 +56,10 @@ export function CreateRoomShell({
     null,
   );
   const [coverBusy, setCoverBusy] = useState(false);
+  const [interestCatalog, setInterestCatalog] = useState<InterestTag[]>([
+    ...INTEREST_CATALOG,
+  ]);
+  const [interestSlugs, setInterestSlugs] = useState<string[]>([]);
   const coverPreviewRef = useRef<string | null>(null);
   /** Blocks double-submit before React re-renders `submitting`. */
   const inFlightRef = useRef(false);
@@ -61,6 +71,7 @@ export function CreateRoomShell({
     setTopic("");
     setCategory(ROOM_CATEGORIES[0]);
     setIntro("");
+    setInterestSlugs([]);
     setError(null);
     setSubmitting(false);
     inFlightRef.current = false;
@@ -73,6 +84,27 @@ export function CreateRoomShell({
     }
     setCoverPreview(null);
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    void (async () => {
+      const catalog = await loadInterestCatalog();
+      if (cancelled) return;
+      setInterestCatalog(catalog.length ? catalog : [...INTEREST_CATALOG]);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  function toggleInterest(slug: string) {
+    setInterestSlugs((prev) => {
+      if (prev.includes(slug)) return prev.filter((s) => s !== slug);
+      if (prev.length >= MAX_ROOM_INTEREST_TAGS) return prev;
+      return [...prev, slug];
+    });
+  }
 
   useEffect(() => {
     return () => {
@@ -179,6 +211,7 @@ export function CreateRoomShell({
             lng: draftPick.lng,
             createdByNickname: nickResolved.nickname,
             coverUrl,
+            interestSlugs,
           },
           { accessToken },
         );
@@ -287,6 +320,41 @@ export function CreateRoomShell({
             required
           />
         </label>
+
+        <div className="create-field create-field--interests">
+          <span>
+            관심사 태그 (선택 · 최대 {MAX_ROOM_INTEREST_TAGS})
+          </span>
+          <p className="create-field__hint">
+            같은 관심사 회원에게 맞춰 보여 줄 태그예요. 없어도 방은 만들어져요.
+          </p>
+          <div
+            className="create-interest-grid"
+            role="group"
+            aria-label="방 관심사 태그"
+          >
+            {interestCatalog.map((tag) => {
+              const on = interestSlugs.includes(tag.slug);
+              const disabled =
+                !on && interestSlugs.length >= MAX_ROOM_INTEREST_TAGS;
+              return (
+                <button
+                  key={tag.slug}
+                  type="button"
+                  className={`create-interest-chip${on ? " is-selected" : ""}`}
+                  aria-pressed={on}
+                  disabled={disabled || submitting}
+                  onClick={() => toggleInterest(tag.slug)}
+                >
+                  {tag.labelKo}
+                </button>
+              );
+            })}
+          </div>
+          <p className="create-field__hint" aria-live="polite">
+            {interestSlugs.length}/{MAX_ROOM_INTEREST_TAGS} 선택
+          </p>
+        </div>
 
         <div className="create-field create-field--cover">
           <span>커버 사진 (선택)</span>

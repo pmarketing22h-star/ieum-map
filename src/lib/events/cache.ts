@@ -365,6 +365,8 @@ function pickEnrichment(detail: IeumEvent): Partial<IeumEvent> {
     roadAddress: detail.roadAddress ?? null,
     jibunAddress: detail.jibunAddress ?? null,
     district: detail.district ?? null,
+    // Re-tag when detail intro arrives (list rows may lack overview text).
+    interestTags: detail.interestTags ?? [],
   };
 }
 

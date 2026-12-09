@@ -36,6 +36,7 @@ const FIXTURE_EVENT: IeumEventView = {
   updatedAt: "2026-12-09T00:00:00.000Z",
   status: "ongoing",
   relatedRoomId: null,
+  interestTags: ["festival"],
   calendarState: "ongoing",
   openNow: "unknown",
   dDay: null,

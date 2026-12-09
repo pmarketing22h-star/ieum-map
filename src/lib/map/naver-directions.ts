@@ -7,6 +7,10 @@
  */
 
 import { validateKoreaCoords } from "@/lib/events/coords";
+import {
+  openAppSchemeWithHttpFallback,
+  openExternalHttpUrl,
+} from "@/lib/map/open-external-url";
 
 /** Official route modes from Naver URL Scheme docs. */
 export type NaverRouteMode = "public" | "car" | "walk" | "bicycle";
@@ -328,8 +332,10 @@ export function naverDirectionsButtonLabel(kind: NaverClientKind): string {
 
 /**
  * Open directions without storing GPS.
- * Mobile prefers public-transit nmap (or Android intent); store only if app missing.
- * Cancels iOS App Store redirect when the page hides (app likely launched).
+ * Desktop: Naver Map web search in a new tab only.
+ * Mobile: one nmap:// attempt (no window.location); if app missing, one
+ * http(s) fallback in a new tab (PC search / App Store). Never navigates
+ * or refreshes the IEUM MAP tab — avoids app+web / noopener double-open.
  */
 export function openNaverDirections(
   dest: NaverDestination,
@@ -341,59 +347,25 @@ export function openNaverDirections(
   const kind = detectNaverClientKind();
 
   if (kind === "desktop") {
-    const win = window.open(urls.pcSearchUrl, "_blank", "noopener,noreferrer");
-    if (!win) window.location.assign(urls.pcSearchUrl);
+    // Do not use window.open+noopener null-check → location.assign (double-nav).
+    openExternalHttpUrl(urls.pcSearchUrl);
     return true;
   }
 
   if (kind === "android") {
-    // Intent URL → app if installed, else Play Store (official mobile-web path).
-    window.location.href = urls.androidIntentUrl;
+    // Prefer nmap:// over intent:// — Intent with package= can send the
+    // current tab to Play Store when the app is missing.
+    openAppSchemeWithHttpFallback(urls.nmapUrl, urls.pcSearchUrl);
     return true;
   }
 
   if (kind === "ios") {
-    openIosNmapWithStoreFallback(urls.nmapUrl, urls.appStoreUrl);
+    // App Store URL is http(s) — open in new tab only if app missing.
+    openAppSchemeWithHttpFallback(urls.nmapUrl, urls.appStoreUrl);
     return true;
   }
 
-  // Other mobile: try scheme, then PC search web (no invented store URL).
-  window.location.href = urls.nmapUrl;
-  window.setTimeout(() => {
-    if (document.visibilityState === "visible") {
-      window.location.href = urls.pcSearchUrl;
-    }
-  }, 1600);
+  // Other mobile: try scheme, then PC search web in a new tab.
+  openAppSchemeWithHttpFallback(urls.nmapUrl, urls.pcSearchUrl, 1600);
   return true;
-}
-
-function openIosNmapWithStoreFallback(nmapUrl: string, appStoreUrl: string) {
-  const clickedAt = Date.now();
-  let cancelled = false;
-
-  const cancel = () => {
-    cancelled = true;
-  };
-
-  const onHide = () => {
-    // App launch typically hides/blurs the page — do not open the store.
-    if (document.visibilityState === "hidden") cancel();
-  };
-
-  document.addEventListener("visibilitychange", onHide);
-  window.addEventListener("pagehide", cancel);
-  window.addEventListener("blur", cancel);
-
-  window.location.href = nmapUrl;
-
-  window.setTimeout(() => {
-    document.removeEventListener("visibilitychange", onHide);
-    window.removeEventListener("pagehide", cancel);
-    window.removeEventListener("blur", cancel);
-    if (cancelled) return;
-    // Official docs: if still here within ~2s, app likely missing → App Store.
-    if (Date.now() - clickedAt < 2000 && document.visibilityState === "visible") {
-      window.location.href = appStoreUrl;
-    }
-  }, 1500);
 }

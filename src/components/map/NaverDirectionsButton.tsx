@@ -64,6 +64,8 @@ export function NaverDirectionsButton({
   }
 
   function handleClick(event: MouseEvent<HTMLAnchorElement>) {
+    // Stop map (MapLibre/Leaflet) from eating the gesture; preventDefault so
+    // the anchor does not also navigate — openNaverDirections is the only path.
     event.stopPropagation();
     if (
       event.metaKey ||

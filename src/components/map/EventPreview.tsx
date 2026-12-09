@@ -12,6 +12,7 @@ import { fetchEventDetail } from "@/lib/events/client";
 import { formatSeoulTimestamp } from "@/lib/events/status";
 import type { EventsSnapshotMeta, IeumEventView } from "@/lib/events/types";
 import { sanitizeExternalHttpUrl } from "@/lib/events/urls";
+import { openExternalHttpUrl } from "@/lib/map/open-external-url";
 import { NaverDirectionsButton } from "./NaverDirectionsButton";
 
 interface EventPreviewProps {
@@ -41,9 +42,11 @@ function calendarLabel(event: IeumEventView): string {
 }
 
 /**
- * Open a real http(s) URL in a new tab.
- * stopPropagation avoids MapLibre/Leaflet map hit-testing eating the gesture;
- * window.open covers Preview iframe cases where bare target=_blank is blocked.
+ * Open a real http(s) URL in a new tab only.
+ * stopPropagation avoids MapLibre/Leaflet map hit-testing eating the gesture.
+ * Single path: preventDefault + openExternalHttpUrl (never location.assign —
+ * window.open with noopener returns null even on success and used to
+ * double-navigate IEUM MAP).
  */
 function ExternalEventLink({
   href,
@@ -73,20 +76,7 @@ function ExternalEventLink({
       return;
     }
     event.preventDefault();
-    const win = window.open(url, "_blank", "noopener,noreferrer");
-    if (!win) {
-      // Last resort when popups are fully blocked (some Preview iframes).
-      try {
-        const topWin = window.top;
-        if (topWin && topWin !== window) {
-          topWin.location.href = url;
-          return;
-        }
-      } catch {
-        // cross-origin top — fall through
-      }
-      window.location.assign(url);
-    }
+    openExternalHttpUrl(url);
   }
 
   return (

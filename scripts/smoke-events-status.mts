@@ -169,14 +169,15 @@ assert.equal(classifyTourCategories({ cat3: "A02081200" }), "sports");
 assert.equal(classifyTourCategories({ cat3: "A02070100" }), "festival");
 assert.equal(classifyTourCategories({ cat2: "A0207" }), "festival");
 assert.equal(classifyTourCategories({}), "festival");
-assert.equal(eventSpriteModifier("concert"), "mic");
-assert.equal(eventSpriteModifier("exhibition"), "frame");
+// Phase 4.6 R1 — display sprites collapse to 5 filter chips
 assert.equal(eventSpriteModifier("festival"), "tent");
+assert.equal(eventSpriteModifier("concert"), "mic");
+assert.equal(eventSpriteModifier("classic"), "mic"); // 음악 chip
 assert.equal(eventSpriteModifier("performance"), "masks");
-assert.equal(eventSpriteModifier("classic"), "piano");
-assert.equal(eventSpriteModifier("film"), "slate");
-assert.equal(eventSpriteModifier("culture"), "palette");
-assert.equal(eventSpriteModifier("sports"), "trophy");
+assert.equal(eventSpriteModifier("exhibition"), "frame");
+assert.equal(eventSpriteModifier("film"), "gift"); // 기타 chip
+assert.equal(eventSpriteModifier("culture"), "gift");
+assert.equal(eventSpriteModifier("sports"), "gift");
 assert.equal(eventSpriteModifier("other"), "gift");
 
 // Phase 4.3.1 external link sanitizer

@@ -137,26 +137,26 @@ export function eventTypeLabelKo(type: EventType): string {
   }
 }
 
-/** CSS modifier for pixel object (object = kind; glow = state elsewhere). */
+/**
+ * CSS modifier for on-map pixel object.
+ * Display collapses to the 5 filter chips; API EventType stays detailed.
+ * 축제→tent · 음악(concert|classic)→mic · 공연→masks · 전시→frame · 기타→gift
+ */
 export function eventSpriteModifier(type: EventType): string {
   switch (type) {
+    case "festival":
+      return "tent";
     case "concert":
-      return "mic";
     case "classic":
-      return "piano";
+      return "mic";
     case "performance":
       return "masks";
     case "exhibition":
       return "frame";
-    case "festival":
-      return "tent";
-    case "film":
-      return "slate";
-    case "culture":
-      return "palette";
-    case "sports":
-      return "trophy";
     case "other":
+    case "culture":
+    case "film":
+    case "sports":
     default:
       return "gift";
   }

@@ -1,17 +1,24 @@
 /**
- * Phase 4.6 — ORIGINAL cozy pixel event objects (CSS).
- * Sprites: mic / frame / tent / masks / piano / slate / palette / trophy / gift.
+ * Phase 4.6 R1 — ORIGINAL cozy free-standing pixel event objects (CSS).
+ * On-map sprites (5 filter chips): tent / mic / masks / frame / gift.
+ * API EventType stays detailed; display collapses via eventSpriteModifier.
+ * No square signboard — object silhouette IS the marker (frame keeps own rect).
  * Never copy Stardew assets. No emoji / circular pins / simple vector pins.
  * Labels hidden unless hover/selected (mobile: tap detail).
  * Object = kind; glow = state (gold ongoing; mint stays on chat-room houses).
+ * Status badges: high zoom or selected only; clear gap above object.
  */
 
 import { eventSpriteModifier } from "@/lib/events/classify";
 import type { EventCalendarState, IeumEventView } from "@/lib/events/types";
 
-/** Compact hit box for ~36–40px sprite + optional label. */
-export const EVENT_MARKER_ICON_SIZE: [number, number] = [148, 72];
-export const EVENT_MARKER_ICON_ANCHOR: [number, number] = [20, 64];
+/**
+ * Hit box: large enough for click/tap, visually transparent.
+ * Extra top room for status badge gap above free-standing object.
+ * Anchor stays on object foot (coords unchanged in spirit).
+ */
+export const EVENT_MARKER_ICON_SIZE: [number, number] = [148, 84];
+export const EVENT_MARKER_ICON_ANCHOR: [number, number] = [20, 76];
 export const EVENT_MARKER_KAKAO_X_ANCHOR = 20 / 148;
 export const EVENT_MARKER_KAKAO_Y_ANCHOR = 1;
 

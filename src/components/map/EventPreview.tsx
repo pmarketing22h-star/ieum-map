@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { eventTypeLabelKo } from "@/lib/events/classify";
 import { fetchEventDetail } from "@/lib/events/client";
 import { formatSeoulTimestamp } from "@/lib/events/status";
 import type { EventsSnapshotMeta, IeumEventView } from "@/lib/events/types";
@@ -20,20 +21,7 @@ interface EventPreviewProps {
 }
 
 function typeLabel(type: IeumEventView["type"]): string {
-  switch (type) {
-    case "festival":
-      return "축제";
-    case "concert":
-      return "콘서트·음악";
-    case "performance":
-      return "뮤지컬·연극";
-    case "exhibition":
-      return "전시";
-    case "culture":
-      return "문화·체험";
-    default:
-      return "기타 행사";
-  }
+  return eventTypeLabelKo(type);
 }
 
 function sourceAttribution(event: IeumEventView): string {

@@ -3,6 +3,7 @@
  * Never import from client components. Never log the service key.
  */
 
+import { classifyTourCategories } from "./classify";
 import { validateKoreaCoords } from "./coords";
 import { seoulTodayYmd, ymdCompactToIso } from "./status";
 import type { IeumEvent } from "./types";
@@ -60,6 +61,14 @@ interface TourFestivalItem {
   usetimefestival?: string;
   eventhomepage?: string;
   modifiedtime?: string;
+  /** Legacy service classification (still present on list items). */
+  cat1?: string;
+  cat2?: string;
+  cat3?: string;
+  /** KorService2 classification system (when returned). */
+  lclsSystm1?: string;
+  lclsSystm2?: string;
+  lclsSystm3?: string;
 }
 
 interface TourBody {
@@ -188,7 +197,14 @@ export function normalizeFestivalItem(
   return {
     id: `tourapi:${sourceId}`,
     title,
-    type: "festival",
+    type: classifyTourCategories({
+      cat1: item.cat1,
+      cat2: item.cat2,
+      cat3: item.cat3,
+      lclsSystm1: item.lclsSystm1,
+      lclsSystm2: item.lclsSystm2,
+      lclsSystm3: item.lclsSystm3,
+    }),
     intro: stripHtml(item.overview),
     venue,
     address,
@@ -297,7 +313,8 @@ export async function fetchTourFestivalDetail(
       defaultYN: "Y",
       firstImageYN: "Y",
       areacodeYN: "N",
-      catcodeYN: "N",
+      // Phase 4.6 — need cat1/2/3 for sprite classification when list omitted them.
+      catcodeYN: "Y",
       addrinfoYN: "Y",
       mapinfoYN: "Y",
       overviewYN: "Y",
@@ -351,7 +368,14 @@ export async function fetchTourFestivalDetail(
     event: {
       id: `tourapi:${id}`,
       title: (merged.title ?? "").trim() || "행사",
-      type: "festival",
+      type: classifyTourCategories({
+        cat1: merged.cat1,
+        cat2: merged.cat2,
+        cat3: merged.cat3,
+        lclsSystm1: merged.lclsSystm1,
+        lclsSystm2: merged.lclsSystm2,
+        lclsSystm3: merged.lclsSystm3,
+      }),
       intro: stripHtml(merged.overview),
       venue: (merged.eventplace ?? "").trim() || null,
       address:

@@ -8,16 +8,19 @@
 export type EventSource = "tourapi" | "seoul";
 
 /**
- * Classification used for filters + sprites.
- * concert = music/concert; performance = musical/theater/dance;
- * culture = lectures/experience; other = film/misc.
+ * Phase 4.6 classification used for filters + pixel object sprites.
+ * Object = kind; glow/state (mint active room / gold ongoing / future interest·saved)
+ * stays orthogonal.
  */
 export type EventType =
   | "festival"
   | "concert"
+  | "classic"
   | "performance"
   | "exhibition"
   | "culture"
+  | "film"
+  | "sports"
   | "other";
 
 export type EventStatus =

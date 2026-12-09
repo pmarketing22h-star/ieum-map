@@ -24,13 +24,19 @@ export function filterEvents(
       case "festival":
         return event.type === "festival";
       case "concert":
-        return event.type === "concert";
+        // 음악 chip: popular concert + classic/gugak
+        return event.type === "concert" || event.type === "classic";
       case "theater":
         return event.type === "performance";
       case "exhibition":
         return event.type === "exhibition";
       case "other":
-        return event.type === "other" || event.type === "culture";
+        return (
+          event.type === "other" ||
+          event.type === "culture" ||
+          event.type === "film" ||
+          event.type === "sports"
+        );
       case "ongoing":
         return (
           event.calendarState === "ongoing" ||

@@ -257,6 +257,8 @@ function ZoomTier() {
       for (const tier of tiers) {
         container.classList.toggle(tier, tier === next);
       }
+      container.classList.toggle("ieum-map--event-objects", z >= 13);
+      container.classList.toggle("ieum-map--event-crisp", z >= 16);
     };
 
     apply();
@@ -264,6 +266,7 @@ function ZoomTier() {
     return () => {
       map.off("zoomend", apply);
       for (const tier of tiers) container.classList.remove(tier);
+      container.classList.remove("ieum-map--event-objects", "ieum-map--event-crisp");
     };
   }, [map]);
   return null;
@@ -371,6 +374,7 @@ export function LeafletMap({
             icon={createEventDivIcon(item.event, {
               selected,
               stackCount: item.stack.length,
+              zoom: initialView.zoom,
             })}
             eventHandlers={{
               click: () => {

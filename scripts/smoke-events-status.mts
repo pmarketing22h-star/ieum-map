@@ -8,9 +8,10 @@ import {
 } from "../src/lib/events/coords.ts";
 import {
   classifySeoulCodename,
-  maskSeoulUrl,
-  parseSeoulDate,
-} from "../src/lib/events/seoul.ts";
+  classifyTourCategories,
+  eventSpriteModifier,
+} from "../src/lib/events/classify.ts";
+import { maskSeoulUrl, parseSeoulDate } from "../src/lib/events/seoul.ts";
 import { eventDedupeKey, mergeEventSources } from "../src/lib/events/merge.ts";
 import {
   deriveCalendarState,
@@ -52,10 +53,23 @@ assert.equal(validateSeoulLotLat("", ""), null);
 
 assert.equal(parseSeoulDate("2026-12-01 00:00:00.0"), "2026-12-01");
 assert.equal(classifySeoulCodename("콘서트"), "concert");
+assert.equal(classifySeoulCodename("클래식"), "classic");
+assert.equal(classifySeoulCodename("국악"), "classic");
+assert.equal(classifySeoulCodename("독주/독창회"), "concert");
 assert.equal(classifySeoulCodename("뮤지컬/오페라"), "performance");
+assert.equal(classifySeoulCodename("연극"), "performance");
+assert.equal(classifySeoulCodename("무용"), "performance");
 assert.equal(classifySeoulCodename("전시/미술"), "exhibition");
 assert.equal(classifySeoulCodename("축제-문화/예술"), "festival");
+assert.equal(classifySeoulCodename("축제-전통/역사"), "festival");
+assert.equal(classifySeoulCodename("축제-시민화합"), "festival");
+assert.equal(classifySeoulCodename("축제-기타"), "festival");
+assert.equal(classifySeoulCodename("축제-자연/경관"), "festival");
 assert.equal(classifySeoulCodename("교육/체험"), "culture");
+assert.equal(classifySeoulCodename("문화교양/강좌"), "culture");
+assert.equal(classifySeoulCodename("영화"), "film");
+assert.equal(classifySeoulCodename("기타"), "other");
+assert.equal(classifySeoulCodename("알수없음"), "other");
 assert.equal(
   maskSeoulUrl("http://openapi.seoul.go.kr:8088/SECRETKEY/json/culturalEventInfo/1/5"),
   "http://openapi.seoul.go.kr:8088/***/json/culturalEventInfo/1/5",
@@ -138,6 +152,32 @@ assert.equal(festOnly.length, 1);
 const concertView = toEventView({ ...base, type: "concert" }, "2026-05-07");
 assert.equal(filterEvents([concertView], "concert", "2026-05-07").length, 1);
 assert.equal(filterEvents([concertView], "theater", "2026-05-07").length, 0);
+const classicView = toEventView({ ...base, type: "classic" }, "2026-05-07");
+assert.equal(filterEvents([classicView], "concert", "2026-05-07").length, 1);
+const filmView = toEventView({ ...base, type: "film" }, "2026-05-07");
+assert.equal(filterEvents([filmView], "other", "2026-05-07").length, 1);
+const sportsView = toEventView({ ...base, type: "sports" }, "2026-05-07");
+assert.equal(filterEvents([sportsView], "other", "2026-05-07").length, 1);
+
+// Phase 4.6 TourAPI cat3 — specific genres beat generic festival
+assert.equal(classifyTourCategories({ cat3: "A02081000" }), "concert");
+assert.equal(classifyTourCategories({ cat3: "A02080900" }), "classic");
+assert.equal(classifyTourCategories({ cat3: "A02080200" }), "performance");
+assert.equal(classifyTourCategories({ cat3: "A02080500" }), "exhibition");
+assert.equal(classifyTourCategories({ cat3: "A02081100" }), "film");
+assert.equal(classifyTourCategories({ cat3: "A02081200" }), "sports");
+assert.equal(classifyTourCategories({ cat3: "A02070100" }), "festival");
+assert.equal(classifyTourCategories({ cat2: "A0207" }), "festival");
+assert.equal(classifyTourCategories({}), "festival");
+assert.equal(eventSpriteModifier("concert"), "mic");
+assert.equal(eventSpriteModifier("exhibition"), "frame");
+assert.equal(eventSpriteModifier("festival"), "tent");
+assert.equal(eventSpriteModifier("performance"), "masks");
+assert.equal(eventSpriteModifier("classic"), "piano");
+assert.equal(eventSpriteModifier("film"), "slate");
+assert.equal(eventSpriteModifier("culture"), "palette");
+assert.equal(eventSpriteModifier("sports"), "trophy");
+assert.equal(eventSpriteModifier("other"), "gift");
 
 // Phase 4.3.1 external link sanitizer
 assert.equal(

@@ -729,6 +729,9 @@ function applyZoomTier(container: HTMLElement, zoom: number) {
   for (const tier of tiers) {
     container.classList.toggle(tier, tier === next);
   }
+  // Phase 4.6 — event pixel objects crispness (orthogonal to house tiers).
+  container.classList.toggle("ieum-map--event-objects", zoom >= 13);
+  container.classList.toggle("ieum-map--event-crisp", zoom >= 16);
 }
 
 function createMarkerNodes(
@@ -1106,6 +1109,7 @@ export function MapLibreMap({
           selected,
           calendarState: item.event.calendarState,
           stackCount: item.stack.length,
+          zoom: map.getZoom(),
         }),
         buildEventMarkerInnerHtml(
           escapeHtml(item.event.title),

@@ -58,6 +58,9 @@ interface LeafletMapProps {
   eventItems?: EventMapItem[];
   selectedEventId?: string | null;
   onEventItemClick?: (item: EventMapItem) => void;
+  /** Phase 6.2 — room/event ids with interest match (toggle ON). */
+  interestMatchedRoomIds?: ReadonlySet<string>;
+  interestMatchedEventIds?: ReadonlySet<string>;
 }
 
 type LeafletContextValue = ReturnType<typeof createLeafletContext>;
@@ -288,6 +291,8 @@ export function LeafletMap({
   eventItems = [],
   selectedEventId = null,
   onEventItemClick,
+  interestMatchedRoomIds,
+  interestMatchedEventIds,
 }: LeafletMapProps) {
   useEffect(() => {
     // Avoid default marker asset 404s under Next bundling.
@@ -323,6 +328,7 @@ export function LeafletMap({
       {rooms.map((room) => {
         const live = activeCounts[room.id] ?? 0;
         const active = live >= 1;
+        const interestMatch = interestMatchedRoomIds?.has(room.id) ?? false;
         return (
           <Marker
             key={room.id}
@@ -331,6 +337,7 @@ export function LeafletMap({
               selected: selectedId === room.id,
               active,
               occupantBadge: active ? live : undefined,
+              interestMatch,
             })}
             eventHandlers={{
               click: () => {
@@ -367,6 +374,8 @@ export function LeafletMap({
           );
         }
         const selected = selectedEventId === item.event.id;
+        const interestMatch =
+          interestMatchedEventIds?.has(item.event.id) ?? false;
         return (
           <Marker
             key={item.id}
@@ -375,6 +384,7 @@ export function LeafletMap({
               selected,
               stackCount: item.stack.length,
               zoom: initialView.zoom,
+              interestMatch,
             })}
             eventHandlers={{
               click: () => {

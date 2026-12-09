@@ -695,6 +695,9 @@ interface MapLibreMapProps {
   onLandmarkClick?: (landmark: LandmarkPreviewTarget) => void;
   /** Fired once when MapLibre or its style/tiles cannot start — parent falls back to Leaflet. */
   onEngineFailure?: (reason: string) => void;
+  /** Phase 6.2 — room/event ids with interest match (toggle ON). */
+  interestMatchedRoomIds?: ReadonlySet<string>;
+  interestMatchedEventIds?: ReadonlySet<string>;
 }
 
 const LANDMARK_CLICK_LAYERS = [
@@ -784,6 +787,8 @@ export function MapLibreMap({
   onEventItemClick,
   onLandmarkClick,
   onEngineFailure,
+  interestMatchedRoomIds,
+  interestMatchedEventIds,
 }: MapLibreMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMapInstance | null>(null);
@@ -1049,16 +1054,20 @@ export function MapLibreMap({
       const selected = selectedId === room.id;
       const live = activeCounts[room.id] ?? 0;
       const active = live >= 1;
+      const interestMatch = interestMatchedRoomIds?.has(room.id) ?? false;
       upsert(
         `room:${room.id}`,
         "room",
         room.lat,
         room.lng,
-        roomMarkerClassName({ selected, active }),
+        roomMarkerClassName({ selected, active, interestMatch }),
         buildRoomMarkerInnerHtml(
           escapeHtml(room.name),
           escapeHtml(room.topic),
-          { occupantBadge: active ? live : undefined },
+          {
+            occupantBadge: active ? live : undefined,
+            interestMatch,
+          },
         ),
         () => {
           if (pickModeRef.current) {
@@ -1100,6 +1109,8 @@ export function MapLibreMap({
       }
 
       const selected = selectedEventId === item.event.id;
+      const interestMatch =
+        interestMatchedEventIds?.has(item.event.id) ?? false;
       upsert(
         item.id,
         "event",
@@ -1110,12 +1121,13 @@ export function MapLibreMap({
           calendarState: item.event.calendarState,
           stackCount: item.stack.length,
           zoom: map.getZoom(),
+          interestMatch,
         }),
         buildEventMarkerInnerHtml(
           escapeHtml(item.event.title),
           escapeHtml(eventSubLabel(item.event)),
           item.event,
-          { stackCount: item.stack.length },
+          { stackCount: item.stack.length, interestMatch },
         ),
         () => {
           if (pickModeRef.current) {
@@ -1215,6 +1227,8 @@ export function MapLibreMap({
     activeCounts,
     eventItems,
     selectedEventId,
+    interestMatchedRoomIds,
+    interestMatchedEventIds,
   ]);
 
   // Pan to newly selected room (skip first paint — restore camera).

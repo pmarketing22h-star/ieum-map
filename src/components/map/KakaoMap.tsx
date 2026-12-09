@@ -90,6 +90,9 @@ interface KakaoMapProps {
   eventItems?: EventMapItem[];
   selectedEventId?: string | null;
   onEventItemClick?: (item: EventMapItem) => void;
+  /** Phase 6.2 — room/event ids with interest match (toggle ON). */
+  interestMatchedRoomIds?: ReadonlySet<string>;
+  interestMatchedEventIds?: ReadonlySet<string>;
 }
 
 function loadKakaoSdk(appKey: string): Promise<void> {
@@ -138,6 +141,8 @@ export function KakaoMap({
   eventItems = [],
   selectedEventId = null,
   onEventItemClick,
+  interestMatchedRoomIds,
+  interestMatchedEventIds,
 }: KakaoMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<KakaoMapInstance | null>(null);
@@ -236,15 +241,18 @@ export function KakaoMap({
     rooms.forEach((room) => {
       const live = activeCounts[room.id] ?? 0;
       const active = live >= 1;
+      const interestMatch = interestMatchedRoomIds?.has(room.id) ?? false;
       const content = document.createElement("button");
       content.type = "button";
       content.className = roomMarkerClassName({
         kakao: true,
         selected: selectedId === room.id,
         active,
+        interestMatch,
       });
       content.innerHTML = buildRoomMarkerInnerHtml("", "", {
         occupantBadge: active ? live : undefined,
+        interestMatch,
       });
       content.querySelector("strong")!.textContent = room.name;
       content.querySelector(".ieum-marker__label span")!.textContent =
@@ -268,7 +276,7 @@ export function KakaoMap({
       overlay.setMap(map);
       overlaysRef.current.push(overlay);
     });
-  }, [rooms, selectedId, activeCounts]);
+  }, [rooms, selectedId, activeCounts, interestMatchedRoomIds]);
 
   useEffect(() => {
     if (!mapRef.current || !window.kakao) return;
@@ -307,6 +315,8 @@ export function KakaoMap({
       }
 
       const selected = selectedEventId === item.event.id;
+      const interestMatch =
+        interestMatchedEventIds?.has(item.event.id) ?? false;
       content.className = eventMarkerClassName({
         kakao: true,
         selected,
@@ -315,9 +325,11 @@ export function KakaoMap({
         zoom: mapRef.current
           ? kakaoLevelToZoom(mapRef.current.getLevel())
           : initialView.zoom,
+        interestMatch,
       });
       content.innerHTML = buildEventMarkerInnerHtml("", "", item.event, {
         stackCount: item.stack.length,
+        interestMatch,
       });
       content.querySelector("strong")!.textContent = item.event.title;
       content.querySelector(".ieum-event-marker__label span")!.textContent =
@@ -341,7 +353,7 @@ export function KakaoMap({
       overlay.setMap(map);
       eventOverlaysRef.current.push(overlay);
     }
-  }, [eventItems, selectedEventId]);
+  }, [eventItems, selectedEventId, interestMatchedEventIds, initialView.zoom]);
 
   useEffect(() => {
     if (!mapRef.current || !window.kakao) return;

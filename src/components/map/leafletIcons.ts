@@ -37,7 +37,12 @@ export {
 export function createRoomDivIcon(
   name: string,
   topic: string,
-  options?: { selected?: boolean; active?: boolean; occupantBadge?: number },
+  options?: {
+    selected?: boolean;
+    active?: boolean;
+    occupantBadge?: number;
+    interestMatch?: boolean;
+  },
 ): L.DivIcon {
   const safeName = escapeHtml(name);
   const safeTopic = escapeHtml(topic);
@@ -50,9 +55,11 @@ export function createRoomDivIcon(
     className: roomMarkerClassName({
       selected: options?.selected,
       active: options?.active,
+      interestMatch: options?.interestMatch,
     }),
     html: buildRoomMarkerInnerHtml(safeName, safeTopic, {
       occupantBadge: badge,
+      interestMatch: options?.interestMatch,
     }),
     iconSize: ROOM_MARKER_ICON_SIZE,
     iconAnchor: ROOM_MARKER_ICON_ANCHOR,
@@ -121,7 +128,12 @@ function escapeHtml(value: string): string {
 
 export function createEventDivIcon(
   view: IeumEventView,
-  options?: { selected?: boolean; stackCount?: number; zoom?: number },
+  options?: {
+    selected?: boolean;
+    stackCount?: number;
+    zoom?: number;
+    interestMatch?: boolean;
+  },
 ): L.DivIcon {
   const stackCount = options?.stackCount ?? 1;
   return L.divIcon({
@@ -130,12 +142,13 @@ export function createEventDivIcon(
       calendarState: view.calendarState,
       stackCount,
       zoom: options?.zoom,
+      interestMatch: options?.interestMatch,
     }),
     html: buildEventMarkerInnerHtml(
       escapeHtml(view.title),
       escapeHtml(eventSubLabel(view)),
       view,
-      { stackCount },
+      { stackCount, interestMatch: options?.interestMatch },
     ),
     iconSize: EVENT_MARKER_ICON_SIZE,
     iconAnchor: EVENT_MARKER_ICON_ANCHOR,

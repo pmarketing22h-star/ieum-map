@@ -20,7 +20,7 @@ interface EventPreviewProps {
   event: IeumEventView;
   meta: EventsSnapshotMeta | null;
   onClose: () => void;
-  /** Phase 6.1 — member ∩ event tags (no purple UI this phase). */
+  /** Phase 6.2 — member ∩ event tags; purple star copy when matched. */
   interestMatch?: InterestMatch | null;
 }
 
@@ -173,10 +173,19 @@ export function EventPreview({
         ) : null}
         {interestMatch?.matched ? (
           <p className="event-preview__match" role="status">
-            내 관심사와 {interestMatch.count}개 겹침 ·{" "}
-            {interestMatch.matchedTags
-              .map((s) => SLUG_LABEL.get(s) ?? s)
-              .join(", ")}
+            <span className="event-preview__match-star" aria-hidden>
+              ✦
+            </span>
+            내 취향과 일치해요!
+            {interestMatch.matchedTags.length > 0 ? (
+              <span className="event-preview__match-tags">
+                {" "}
+                ·{" "}
+                {interestMatch.matchedTags
+                  .map((s) => SLUG_LABEL.get(s) ?? s)
+                  .join(", ")}
+              </span>
+            ) : null}
           </p>
         ) : null}
         {detail.venue ? (

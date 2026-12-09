@@ -5,12 +5,14 @@
  * No square signboard — object silhouette IS the marker (frame keeps own rect).
  * Never copy Stardew assets. No emoji / circular pins / simple vector pins.
  * Labels hidden unless hover/selected (mobile: tap detail).
- * Object = kind; glow = state (gold ongoing; mint stays on chat-room houses).
+ * Object = kind; glow = state (gold ongoing; mint stays on chat-room houses;
+ * purple interest stars Phase 6.2 — additive, never overwrites gold).
  * Status badges: high zoom or selected only; clear gap above object.
  */
 
 import { eventSpriteModifier } from "@/lib/events/classify";
 import type { EventCalendarState, IeumEventView } from "@/lib/events/types";
+import { buildInterestStarsHtml } from "./interestStarMarkup";
 
 /**
  * Hit box: large enough for click/tap, visually transparent.
@@ -46,6 +48,8 @@ export function eventMarkerClassName(options?: {
   stackCount?: number;
   /** Map zoom for mid/high crispness. */
   zoom?: number;
+  /** Phase 6.2 — member interest match (additive to gold). */
+  interestMatch?: boolean;
 }): string {
   const parts = ["ieum-event-marker"];
   if (options?.kakao) parts.push("ieum-event-marker--kakao");
@@ -53,6 +57,7 @@ export function eventMarkerClassName(options?: {
   if (options?.calendarState === "ongoing" || options?.calendarState === "ends_today") {
     parts.push("is-ongoing");
   }
+  if (options?.interestMatch) parts.push("is-interest");
   if ((options?.stackCount ?? 1) > 1) parts.push("is-stack");
   const zoom = options?.zoom;
   if (typeof zoom === "number") {
@@ -66,7 +71,7 @@ export function buildEventMarkerInnerHtml(
   titleHtml: string,
   subHtml: string,
   view: IeumEventView,
-  options?: { stackCount?: number },
+  options?: { stackCount?: number; interestMatch?: boolean },
 ): string {
   const sprite = eventSpriteModifier(view.type);
   const stackCount = options?.stackCount ?? 1;
@@ -74,6 +79,8 @@ export function buildEventMarkerInnerHtml(
     stackCount > 1
       ? `<span class="ieum-event-marker__stack" aria-hidden="true">${stackCount}</span>`
       : "";
+  // Stars only on single / stack-head markers — never inside cluster bubbles.
+  const stars = options?.interestMatch ? buildInterestStarsHtml() : "";
   return `
     <div class="ieum-event-marker__body">
       <div class="ieum-event-sprite ieum-event-sprite--${sprite}" aria-hidden="true">
@@ -81,6 +88,7 @@ export function buildEventMarkerInnerHtml(
         <span class="ieum-event-sprite__art"></span>
         ${badgeHtml(view)}
         ${stackBadge}
+        ${stars}
       </div>
       <div class="ieum-event-marker__label">
         <strong>${titleHtml}</strong>

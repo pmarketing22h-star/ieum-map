@@ -3247,6 +3247,14 @@ button {
   color: color-mix(in srgb, #5a4570 75%, #28543a);
 }
 
+.event-preview__title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0 0 0.15rem;
+}
+
 .event-preview__category {
   margin: 0 0 0.25rem;
   font-family: var(--font-pixel), monospace;
@@ -3391,6 +3399,14 @@ button {
   padding: 1rem 1rem 1.05rem;
 }
 
+.landmark-preview__title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0 0 0.15rem;
+}
+
 .landmark-preview__category {
   margin: 0 0 0.25rem;
   font-size: 0.74rem;
@@ -3410,6 +3426,120 @@ button {
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem;
+}
+
+/* Phase 7.2 — member save heart (outline sage / filled pink pixel) */
+.save-heart {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.save-heart__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.55rem;
+  border: 2px solid color-mix(in srgb, var(--ieum-sage-deep) 55%, #c4a878);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ieum-cream) 92%, #fff);
+  color: var(--ieum-sage-deep);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 0.15s ease,
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.save-heart__btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ieum-sage) 14%, var(--ieum-cream));
+}
+
+.save-heart__btn.is-saved {
+  border-color: color-mix(in srgb, #e88ca8 55%, #c4a878);
+  background: color-mix(in srgb, #e88ca8 16%, var(--ieum-cream));
+  color: #a85a72;
+}
+
+.save-heart__btn.is-saved:hover:not(:disabled) {
+  background: color-mix(in srgb, #e88ca8 24%, var(--ieum-cream));
+}
+
+.save-heart__btn.is-busy,
+.save-heart__btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.save-heart__btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.save-heart__btn.is-saved .save-heart__pixel {
+  animation: save-heart-pop 0.28s ease-out;
+}
+
+.save-heart__pixel {
+  display: inline-flex;
+  width: 18px;
+  height: 16px;
+}
+
+.save-heart__text {
+  letter-spacing: 0.02em;
+}
+
+.save-heart--sm .save-heart__btn {
+  padding: 0.22rem 0.45rem;
+  font-size: 0.68rem;
+}
+
+.save-heart__toast {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  z-index: 3;
+  min-width: 9.5rem;
+  max-width: 14rem;
+  margin: 0;
+  padding: 0.4rem 0.55rem;
+  border: 1.5px solid color-mix(in srgb, var(--ieum-sage) 40%, #c4a878);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ieum-cream) 96%, #fff);
+  box-shadow: 2px 2px 0 rgba(90, 52, 32, 0.1);
+  color: var(--ieum-ink);
+  font-size: 0.72rem;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.save-heart__toast-link {
+  color: var(--ieum-forest);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+@keyframes save-heart-pop {
+  0% {
+    transform: scale(0.7);
+  }
+  55% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .save-heart__btn,
+  .save-heart__btn.is-saved .save-heart__pixel {
+    transition: none;
+    animation: none;
+  }
 }
 
 .event-preview__source {
@@ -4813,6 +4943,13 @@ a.auth-chrome__trigger {
   transform: scale(0.85);
   transform-origin: center bottom;
   position: relative;
+}
+
+.for-you-card__eyebrow-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.45rem;
 }
 
 .for-you-card__eyebrow {

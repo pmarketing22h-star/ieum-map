@@ -8,12 +8,15 @@ import {
   type ReactNode,
 } from "react";
 import { INTEREST_CATALOG } from "@/lib/auth/interests";
+import { allowlistedImageSrc } from "@/lib/auth/save-image";
+import { snapshotFromEvent } from "@/lib/auth/saves";
 import { eventTypeLabelKo } from "@/lib/events/classify";
 import { fetchEventDetail } from "@/lib/events/client";
 import { formatSeoulTimestamp } from "@/lib/events/status";
 import type { EventsSnapshotMeta, IeumEventView } from "@/lib/events/types";
 import { sanitizeExternalHttpUrl } from "@/lib/events/urls";
 import type { InterestMatch } from "@/lib/matching";
+import { SaveHeartButton } from "@/components/saves/SaveHeartButton";
 import { NaverDirectionsButton } from "./NaverDirectionsButton";
 
 interface EventPreviewProps {
@@ -124,6 +127,9 @@ export function EventPreview({
       ? sanitizeExternalHttpUrl(detail.homepageUrl)
       : null);
 
+  const coverSrc = allowlistedImageSrc(detail.imageUrl);
+  const saveSnapshot = snapshotFromEvent(detail);
+
   return (
     <aside
       className="event-preview"
@@ -132,12 +138,12 @@ export function EventPreview({
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
     >
-      <div className="event-preview__cover" aria-hidden={!detail.imageUrl}>
-        {detail.imageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element -- provider remote thumbs
+      <div className="event-preview__cover" aria-hidden={!coverSrc}>
+        {coverSrc ? (
+          // eslint-disable-next-line @next/next/no-img-element -- allowlisted provider thumbs only
           <img
             className="event-preview__cover-img"
-            src={detail.imageUrl}
+            src={coverSrc}
             alt=""
             loading="lazy"
             decoding="async"
@@ -158,9 +164,12 @@ export function EventPreview({
       </button>
 
       <div className="event-preview__body">
-        <p className="event-preview__category">
-          {typeLabel(detail.type)} · {calendarLabel(detail)}
-        </p>
+        <div className="event-preview__title-row">
+          <p className="event-preview__category">
+            {typeLabel(detail.type)} · {calendarLabel(detail)}
+          </p>
+          <SaveHeartButton snapshot={saveSnapshot} />
+        </div>
         <h2 className="event-preview__name">{detail.title}</h2>
         {detail.interestTags?.length ? (
           <p className="event-preview__interest-tags" aria-label="행사 관심사">

@@ -1,6 +1,6 @@
 /**
- * Phase 4.6.1 — external link open helper + Naver open path must never
- * assign window.location (same-tab navigate / double-fire).
+ * Phase 4.6.1 R1 — external link CTAs must be native target=_blank only;
+ * helpers must never assign window.location (same-tab navigate / double-fire).
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -20,7 +20,7 @@ assert.equal(isExternalHttpUrl("intent://route#Intent;end"), false);
 assert.equal(isExternalHttpUrl("javascript:alert(1)"), false);
 assert.equal(isExternalHttpUrl(""), false);
 
-// jsdom-less: openExternalHttpUrl must no-op safely without document.
+// Without window (node): openExternalHttpUrl must no-op safely.
 assert.equal(openExternalHttpUrl("https://example.com"), false);
 
 const sources = [
@@ -43,23 +43,44 @@ for (const rel of sources) {
     /location\.assign\(/,
     `${rel} must not call location.assign for external links`,
   );
+  assert.doesNotMatch(
+    text,
+    /top\.location/,
+    `${rel} must not touch top.location for external links`,
+  );
 }
 
 const openExternal = readFileSync(
   join(root, "src/lib/map/open-external-url.ts"),
   "utf8",
 );
-assert.match(openExternal, /noopener noreferrer/);
-assert.match(openExternal, /target\s*=\s*"_blank"/);
+assert.match(openExternal, /window\.open\(/);
+assert.match(openExternal, /noopener,noreferrer/);
+// Must not treat null return as blocked → same-tab.
+assert.doesNotMatch(openExternal, /if\s*\(\s*!?\s*win\b/);
 
 const eventPreview = readFileSync(
   join(root, "src/components/map/EventPreview.tsx"),
   "utf8",
 );
-assert.match(eventPreview, /openExternalHttpUrl/);
-assert.match(eventPreview, /preventDefault/);
+// Native single <a target=_blank> — no JS re-open on the CTA.
+assert.match(eventPreview, /target="_blank"/);
+assert.match(eventPreview, /rel="noopener noreferrer"/);
 assert.match(eventPreview, /stopPropagation/);
+assert.doesNotMatch(eventPreview, /openExternalHttpUrl/);
+assert.doesNotMatch(eventPreview, /\.preventDefault\s*\(/);
 assert.doesNotMatch(eventPreview, /window\.open\(/);
+
+const naverBtn = readFileSync(
+  join(root, "src/components/map/NaverDirectionsButton.tsx"),
+  "utf8",
+);
+assert.match(naverBtn, /target="_blank"/);
+assert.match(naverBtn, /rel="noopener noreferrer"/);
+assert.match(naverBtn, /kind === "desktop"/);
+assert.match(naverBtn, /pcSearchUrl/);
+// Desktop must not preventDefault (native anchor); mobile may.
+assert.match(naverBtn, /openNaverDirections/);
 
 const naverOpen = readFileSync(
   join(root, "src/lib/map/naver-directions.ts"),
@@ -67,7 +88,6 @@ const naverOpen = readFileSync(
 );
 assert.match(naverOpen, /openExternalHttpUrl/);
 assert.match(naverOpen, /openAppSchemeWithHttpFallback/);
-assert.doesNotMatch(naverOpen, /window\.open\(/);
 assert.doesNotMatch(naverOpen, /openIosNmapWithStoreFallback/);
 
 console.log("smoke-external-link-open: ok");

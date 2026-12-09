@@ -12,7 +12,6 @@ import { fetchEventDetail } from "@/lib/events/client";
 import { formatSeoulTimestamp } from "@/lib/events/status";
 import type { EventsSnapshotMeta, IeumEventView } from "@/lib/events/types";
 import { sanitizeExternalHttpUrl } from "@/lib/events/urls";
-import { openExternalHttpUrl } from "@/lib/map/open-external-url";
 import { NaverDirectionsButton } from "./NaverDirectionsButton";
 
 interface EventPreviewProps {
@@ -43,10 +42,12 @@ function calendarLabel(event: IeumEventView): string {
 
 /**
  * Open a real http(s) URL in a new tab only.
- * stopPropagation avoids MapLibre/Leaflet map hit-testing eating the gesture.
- * Single path: preventDefault + openExternalHttpUrl (never location.assign —
- * window.open with noopener returns null even on success and used to
- * double-navigate IEUM MAP).
+ *
+ * Single path: native `<a target="_blank" rel="noopener noreferrer">`.
+ * Do NOT preventDefault + window.open / synthetic `<a>.click()` — that
+ * dual path caused new-tab + IEUM MAP same-tab navigation (noopener null
+ * → location.assign historically; synthetic re-open remained fragile).
+ * stopPropagation only — keep MapLibre/Leaflet from eating the gesture.
  */
 function ExternalEventLink({
   href,
@@ -59,24 +60,8 @@ function ExternalEventLink({
   if (!sanitized) return null;
   const url: string = sanitized;
 
-  function handlePointerDown(event: ReactPointerEvent<HTMLAnchorElement>) {
+  function stopMapGesture(event: ReactPointerEvent<HTMLAnchorElement> | MouseEvent<HTMLAnchorElement>) {
     event.stopPropagation();
-  }
-
-  function handleClick(event: MouseEvent<HTMLAnchorElement>) {
-    event.stopPropagation();
-    // Let modified clicks use native browser behavior (new tab / download).
-    if (
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey ||
-      event.button !== 0
-    ) {
-      return;
-    }
-    event.preventDefault();
-    openExternalHttpUrl(url);
   }
 
   return (
@@ -85,8 +70,8 @@ function ExternalEventLink({
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      onPointerDown={handlePointerDown}
-      onClick={handleClick}
+      onPointerDown={stopMapGesture}
+      onClick={stopMapGesture}
     >
       {children}
     </a>

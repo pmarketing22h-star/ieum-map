@@ -1,0 +1,446 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClubAnonClient, createClubUserClient } from "./client";
+import { mapClubError } from "./errors";
+import type {
+  ClubDetail,
+  ClubJoinRequestState,
+  ClubListQuery,
+  ClubMembershipState,
+  ClubPublicCard,
+  CreateClubInput,
+} from "./types";
+
+const PUBLIC_CLUB_COLS =
+  "id, name, intro, region_sido, region_sigungu, join_mode, capacity, member_count, status, cover_interest_slug, created_at";
+
+const MEMBER_EXTRA_COLS = "host_user_id, updated_at, ended_at";
+
+type TagRow = { tag_slug: string; sort_order: number | null };
+
+function sortTags(tags: TagRow[] | null | undefined): string[] {
+  const rows = [...(tags ?? [])];
+  rows.sort(
+    (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.tag_slug.localeCompare(b.tag_slug),
+  );
+  return rows
+    .map((t) => String(t.tag_slug ?? "").trim())
+    .filter(Boolean)
+    .slice(0, 3);
+}
+
+function mapPublicCard(
+  row: Record<string, unknown>,
+  tags: TagRow[] | null | undefined,
+): ClubPublicCard {
+  return {
+    id: String(row.id),
+    name: String(row.name ?? ""),
+    intro: String(row.intro ?? ""),
+    region_sido: String(row.region_sido ?? ""),
+    region_sigungu:
+      row.region_sigungu == null ? null : String(row.region_sigungu),
+    join_mode: String(row.join_mode ?? ""),
+    capacity: Number(row.capacity) || 0,
+    member_count: Number(row.member_count) || 0,
+    status: String(row.status ?? ""),
+    cover_interest_slug:
+      row.cover_interest_slug == null
+        ? null
+        : String(row.cover_interest_slug),
+    created_at: String(row.created_at ?? ""),
+    interest_tags: sortTags(tags),
+  };
+}
+
+function clientFor(
+  accessToken: string | null,
+): SupabaseClient {
+  return accessToken
+    ? createClubUserClient(accessToken)
+    : createClubAnonClient();
+}
+
+export type ClubRpcResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: ReturnType<typeof mapClubError> };
+
+async function callRpc<T>(
+  sb: SupabaseClient,
+  fn: string,
+  args: Record<string, unknown>,
+): Promise<ClubRpcResult<T>> {
+  const { data, error } = await sb.rpc(fn, args);
+  if (error) {
+    return { ok: false, error: mapClubError(error) };
+  }
+  return { ok: true, data: data as T };
+}
+
+export async function listClubs(opts: {
+  query: ClubListQuery;
+  accessToken: string | null;
+  userId: string | null;
+}): Promise<
+  | { ok: true; clubs: ClubPublicCard[]; page: number; limit: number }
+  | { ok: false; error: ReturnType<typeof mapClubError> }
+> {
+  try {
+    const sb = clientFor(opts.accessToken);
+    const { query } = opts;
+    const from = (query.page - 1) * query.limit;
+    const to = from + query.limit - 1;
+
+    let mineIds: string[] | null = null;
+    if (query.mine) {
+      if (!opts.userId || !opts.accessToken) {
+        return {
+          ok: false,
+          error: mapClubError({ message: "club_not_authenticated" }),
+        };
+      }
+      const { data: memberships, error: memErr } = await sb
+        .from("club_members")
+        .select("club_id")
+        .eq("user_id", opts.userId)
+        .limit(50);
+      if (memErr) {
+        return { ok: false, error: mapClubError(memErr) };
+      }
+      mineIds = (memberships ?? [])
+        .map((r) => String((r as { club_id: string }).club_id))
+        .filter(Boolean);
+      if (mineIds.length === 0) {
+        return { ok: true, clubs: [], page: query.page, limit: query.limit };
+      }
+    }
+
+    // Nested tags; filter by tag via inner join when needed.
+    const tagSelect = query.tag
+      ? "club_interest_tags!inner(tag_slug, sort_order)"
+      : "club_interest_tags(tag_slug, sort_order)";
+
+    let q = sb
+      .from("clubs")
+      .select(`${PUBLIC_CLUB_COLS}, ${tagSelect}`)
+      .eq("status", "active")
+      .order("created_at", { ascending: false })
+      .range(from, to);
+
+    if (mineIds) {
+      q = q.in("id", mineIds);
+    }
+    if (query.region_sido) {
+      q = q.eq("region_sido", query.region_sido);
+    }
+    if (query.join_mode) {
+      q = q.eq("join_mode", query.join_mode);
+    }
+    if (query.tag) {
+      q = q.eq("club_interest_tags.tag_slug", query.tag);
+    }
+    if (query.q) {
+      // Escape LIKE wildcards lightly — PostgREST filter.
+      const safe = query.q.replace(/[%_,]/g, "");
+      if (safe) {
+        q = q.or(`name.ilike.%${safe}%,intro.ilike.%${safe}%`);
+      }
+    }
+
+    const { data, error } = await q;
+    if (error) {
+      return { ok: false, error: mapClubError(error) };
+    }
+
+    const clubs: ClubPublicCard[] = [];
+    for (const raw of data ?? []) {
+      const row = raw as unknown as Record<string, unknown>;
+      const tags = row.club_interest_tags as TagRow[] | null;
+      clubs.push(mapPublicCard(row, tags));
+    }
+    return { ok: true, clubs, page: query.page, limit: query.limit };
+  } catch (e) {
+    return { ok: false, error: mapClubError(e) };
+  }
+}
+
+export async function getClubDetail(opts: {
+  clubId: string;
+  accessToken: string | null;
+  userId: string | null;
+}): Promise<
+  | {
+      ok: true;
+      club: ClubDetail;
+      membership: ClubMembershipState | null;
+      join_request: ClubJoinRequestState | null;
+      pending_requests: ClubJoinRequestState[];
+    }
+  | { ok: false; error: ReturnType<typeof mapClubError> }
+> {
+  try {
+    const isMember = Boolean(opts.accessToken && opts.userId);
+    const sb = clientFor(opts.accessToken);
+
+    // Public card first (anon-safe columns). Member extras fetched separately —
+    // host_user_id is not granted to anon.
+    const { data, error } = await sb
+      .from("clubs")
+      .select(
+        `${PUBLIC_CLUB_COLS}, club_interest_tags(tag_slug, sort_order)`,
+      )
+      .eq("id", opts.clubId)
+      .maybeSingle();
+
+    if (error) {
+      return { ok: false, error: mapClubError(error) };
+    }
+    if (!data) {
+      return {
+        ok: false,
+        error: mapClubError({ message: "club_not_found" }),
+      };
+    }
+
+    const row = data as unknown as Record<string, unknown>;
+    const tags = row.club_interest_tags as TagRow[] | null;
+    const club: ClubDetail = mapPublicCard(row, tags);
+
+    if (isMember && opts.accessToken) {
+      const { data: extras, error: extraErr } = await createClubUserClient(
+        opts.accessToken,
+      )
+        .from("clubs")
+        .select(MEMBER_EXTRA_COLS)
+        .eq("id", opts.clubId)
+        .maybeSingle();
+      if (extraErr) {
+        return { ok: false, error: mapClubError(extraErr) };
+      }
+      if (extras) {
+        const ex = extras as unknown as Record<string, unknown>;
+        club.host_user_id =
+          ex.host_user_id == null ? null : String(ex.host_user_id);
+        club.updated_at =
+          ex.updated_at == null ? null : String(ex.updated_at);
+        club.ended_at = ex.ended_at == null ? null : String(ex.ended_at);
+      }
+    }
+
+    let membership: ClubMembershipState | null = null;
+    let join_request: ClubJoinRequestState | null = null;
+    let pending_requests: ClubJoinRequestState[] = [];
+
+    if (isMember && opts.userId && opts.accessToken) {
+      const userSb = createClubUserClient(opts.accessToken);
+      const { data: mem } = await userSb
+        .from("club_members")
+        .select("role, joined_at")
+        .eq("club_id", opts.clubId)
+        .eq("user_id", opts.userId)
+        .maybeSingle();
+      if (mem) {
+        membership = {
+          role: String((mem as { role: string }).role),
+          joined_at: String((mem as { joined_at: string }).joined_at),
+        };
+      }
+
+      const { data: ownReq } = await userSb
+        .from("club_join_requests")
+        .select("id, status, message, created_at, resolved_at")
+        .eq("club_id", opts.clubId)
+        .eq("user_id", opts.userId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (ownReq) {
+        const r = ownReq as Record<string, unknown>;
+        join_request = {
+          id: String(r.id),
+          status: String(r.status),
+          message: r.message == null ? null : String(r.message),
+          created_at: String(r.created_at),
+          resolved_at: r.resolved_at == null ? null : String(r.resolved_at),
+        };
+      }
+
+      if (
+        membership &&
+        (membership.role === "host" || membership.role === "admin")
+      ) {
+        const { data: pending } = await userSb
+          .from("club_join_requests")
+          .select("id, status, message, created_at, resolved_at, user_id")
+          .eq("club_id", opts.clubId)
+          .eq("status", "pending")
+          .order("created_at", { ascending: true })
+          .limit(50);
+        pending_requests = (pending ?? []).map((raw) => {
+          const r = raw as Record<string, unknown>;
+          return {
+            id: String(r.id),
+            status: String(r.status),
+            message: r.message == null ? null : String(r.message),
+            created_at: String(r.created_at),
+            resolved_at:
+              r.resolved_at == null ? null : String(r.resolved_at),
+            // host/admin may see requester id under RLS (authenticated grant)
+            user_id: r.user_id == null ? undefined : String(r.user_id),
+          } as ClubJoinRequestState & { user_id?: string };
+        });
+      }
+    }
+
+    return {
+      ok: true,
+      club,
+      membership,
+      join_request,
+      pending_requests,
+    };
+  } catch (e) {
+    return { ok: false, error: mapClubError(e) };
+  }
+}
+
+export async function rpcCreateClub(
+  accessToken: string,
+  input: CreateClubInput,
+): Promise<ClubRpcResult<Record<string, unknown>>> {
+  const sb = createClubUserClient(accessToken);
+  return callRpc(sb, "create_club", {
+    p_name: input.name,
+    p_intro: input.intro,
+    p_region_sido: input.region_sido,
+    p_region_sigungu: input.region_sigungu,
+    p_join_mode: input.join_mode,
+    p_capacity: input.capacity,
+    p_tag_slugs: input.tag_slugs,
+    p_cover_interest_slug: input.cover_interest_slug,
+  });
+}
+
+export async function rpcJoinOpen(
+  accessToken: string,
+  clubId: string,
+): Promise<ClubRpcResult<Record<string, unknown>>> {
+  const sb = createClubUserClient(accessToken);
+  return callRpc(sb, "join_club_open", { p_club_id: clubId });
+}
+
+export async function rpcRequestJoin(
+  accessToken: string,
+  clubId: string,
+  message: string | null,
+): Promise<ClubRpcResult<Record<string, unknown>>> {
+  const sb = createClubUserClient(accessToken);
+  return callRpc(sb, "request_club_join", {
+    p_club_id: clubId,
+    p_message: message,
+  });
+}
+
+export async function rpcResolveJoinRequest(
+  accessToken: string,
+  requestId: string,
+  approve: boolean,
+): Promise<ClubRpcResult<Record<string, unknown>>> {
+  const sb = createClubUserClient(accessToken);
+  return callRpc(sb, "resolve_club_join_request", {
+    p_request_id: requestId,
+    p_approve: approve,
+  });
+}
+
+export async function rpcCancelJoinRequest(
+  accessToken: string,
+  requestId: string,
+): Promise<ClubRpcResult<Record<string, unknown>>> {
+  const sb = createClubUserClient(accessToken);
+  return callRpc(sb, "cancel_club_join_request", {
+    p_request_id: requestId,
+  });
+}
+
+export async function rpcLeaveClub(
+  accessToken: string,
+  clubId: string,
+): Promise<ClubRpcResult<Record<string, unknown>>> {
+  const sb = createClubUserClient(accessToken);
+  return callRpc(sb, "leave_club", { p_club_id: clubId });
+}
+
+export async function rpcKickMember(
+  accessToken: string,
+  clubId: string,
+  userId: string,
+): Promise<ClubRpcResult<Record<string, unknown>>> {
+  const sb = createClubUserClient(accessToken);
+  return callRpc(sb, "kick_club_member", {
+    p_club_id: clubId,
+    p_user_id: userId,
+  });
+}
+
+export async function rpcDelegateHost(
+  accessToken: string,
+  clubId: string,
+  newHostUserId: string,
+): Promise<ClubRpcResult<Record<string, unknown>>> {
+  const sb = createClubUserClient(accessToken);
+  return callRpc(sb, "delegate_club_host", {
+    p_club_id: clubId,
+    p_new_host_user_id: newHostUserId,
+  });
+}
+
+export async function rpcSetAdmin(
+  accessToken: string,
+  clubId: string,
+  userId: string,
+  makeAdmin: boolean,
+): Promise<ClubRpcResult<Record<string, unknown>>> {
+  const sb = createClubUserClient(accessToken);
+  return callRpc(sb, "set_club_admin", {
+    p_club_id: clubId,
+    p_user_id: userId,
+    p_make_admin: makeAdmin,
+  });
+}
+
+export async function rpcEndClub(
+  accessToken: string,
+  clubId: string,
+): Promise<ClubRpcResult<Record<string, unknown>>> {
+  const sb = createClubUserClient(accessToken);
+  return callRpc(sb, "end_club", { p_club_id: clubId });
+}
+
+/** Resolve join mode for /join without trusting client. */
+export async function fetchClubJoinMode(
+  accessToken: string,
+  clubId: string,
+): Promise<
+  | { ok: true; join_mode: string; status: string }
+  | { ok: false; error: ReturnType<typeof mapClubError> }
+> {
+  try {
+    const sb = createClubUserClient(accessToken);
+    const { data, error } = await sb
+      .from("clubs")
+      .select("join_mode, status")
+      .eq("id", clubId)
+      .maybeSingle();
+    if (error) return { ok: false, error: mapClubError(error) };
+    if (!data) {
+      return { ok: false, error: mapClubError({ message: "club_not_found" }) };
+    }
+    return {
+      ok: true,
+      join_mode: String((data as { join_mode: string }).join_mode),
+      status: String((data as { status: string }).status),
+    };
+  } catch (e) {
+    return { ok: false, error: mapClubError(e) };
+  }
+}

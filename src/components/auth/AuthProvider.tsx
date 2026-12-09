@@ -21,9 +21,12 @@ import {
 import { clearPublicProfileCache } from "@/lib/auth/public-profiles";
 import {
   deleteMemberSave,
-  fetchOwnSavedKeys,
+  fetchOwnMemberSaves,
   insertMemberSave,
+  memberSaveRowFromInsert,
+  savedKeysFromRows,
   type MemberSaveInsert,
+  type MemberSaveRow,
   type SaveToggleResult,
 } from "@/lib/auth/saves";
 import { rotateTabSessionId } from "@/lib/guest/identity";
@@ -58,13 +61,20 @@ export interface AuthState {
   /** True after first own-interests fetch attempt for current uid (or guest). */
   interestsReady: boolean;
   /**
-   * Phase 7.2 — own saved canonical keys only (never peers).
-   * null = guest / cleared / not loaded. One fetch per member session —
-   * not on map pan/zoom/marker.
+   * Phase 7.2/7.4 — own saved canonical keys only (never peers).
+   * Derived from ownSavedRows (one shared SELECT). null = guest / cleared.
+   * Not on map pan/zoom/marker.
    */
   ownSavedKeys: ReadonlySet<string> | null;
+  /**
+   * Phase 7.4 — own member_saves snapshot rows (newest-first, ≤500).
+   * Same load as keys; null = guest / cleared / not loaded.
+   */
+  ownSavedRows: readonly MemberSaveRow[] | null;
   /** True after first own-saves fetch attempt for current uid (or guest). */
   savesReady: boolean;
+  /** Last saves fetch failed (rows stay null); UI may show error + retry. */
+  savesError: string | null;
   error: string | null;
 }
 
@@ -94,7 +104,9 @@ const initial: AuthState = {
   ownInterestSlugs: null,
   interestsReady: false,
   ownSavedKeys: null,
+  ownSavedRows: null,
   savesReady: false,
+  savesError: null,
   error: null,
 };
 
@@ -130,8 +142,9 @@ function applySession(
   profile: MemberProfileStub | null,
   ownInterestSlugs: string[] | null,
   interestsReady: boolean,
-  ownSavedKeys: ReadonlySet<string> | null,
+  ownSavedRows: readonly MemberSaveRow[] | null,
   savesReady: boolean,
+  savesError: string | null = null,
 ): AuthState {
   const user = session?.user ?? null;
   return {
@@ -144,8 +157,10 @@ function applySession(
     profileReady: true,
     ownInterestSlugs,
     interestsReady,
-    ownSavedKeys,
+    ownSavedKeys: ownSavedRows ? savedKeysFromRows(ownSavedRows) : null,
+    ownSavedRows,
     savesReady,
+    savesError,
     error: null,
   };
 }
@@ -162,10 +177,21 @@ async function loadOwnInterests(
 async function loadOwnSaves(
   userId: string | null,
   profile: MemberProfileStub | null,
-): Promise<ReadonlySet<string> | null> {
-  if (!userId || !profile?.onboardingCompleted) return null;
-  const keys = await fetchOwnSavedKeys(userId);
-  return keys ?? new Set();
+): Promise<{
+  rows: readonly MemberSaveRow[] | null;
+  error: string | null;
+}> {
+  if (!userId || !profile?.onboardingCompleted) {
+    return { rows: null, error: null };
+  }
+  const rows = await fetchOwnMemberSaves(userId);
+  if (!rows) {
+    return {
+      rows: null,
+      error: "저장 목록을 불러오지 못했어요. 다시 시도해 주세요.",
+    };
+  }
+  return { rows, error: null };
 }
 
 /**
@@ -173,6 +199,14 @@ async function loadOwnSaves(
  * onAuthStateChange order across duplicate useAuth mounts.
  * Phase 5.5.1: auth epoch guards stale profile apply after logout/switch.
  */
+
+const CLEAR_SAVES_STATE = {
+  ownSavedKeys: null as ReadonlySet<string> | null,
+  ownSavedRows: null as readonly MemberSaveRow[] | null,
+  savesReady: true,
+  savesError: null as string | null,
+};
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>(initial);
   const authEpochRef = useRef(0);
@@ -196,8 +230,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profileReady: true,
         interestsReady: true,
         ownInterestSlugs: null,
-        savesReady: true,
-        ownSavedKeys: null,
+        ...CLEAR_SAVES_STATE,
       });
       return;
     }
@@ -215,8 +248,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           profileReady: true,
           interestsReady: true,
           ownInterestSlugs: null,
-          savesReady: true,
-          ownSavedKeys: null,
+          ...CLEAR_SAVES_STATE,
           error: mapAuthErrorMessage(error),
         });
         return;
@@ -236,7 +268,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ownInterestSlugs: null,
         interestsReady: false,
         ownSavedKeys: null,
+        ownSavedRows: null,
         savesReady: false,
+        savesError: null,
         error: null,
       }));
       const profile = await loadProfile(session?.user ?? null);
@@ -246,14 +280,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
       );
       if (epoch !== authEpochRef.current) return;
-      const ownSavedKeys = await loadOwnSaves(
-        session?.user?.id ?? null,
-        profile,
-      );
+      const saves = await loadOwnSaves(session?.user?.id ?? null, profile);
       if (epoch !== authEpochRef.current) return;
       setHostTokenOwner(ownerFromUserId(session?.user?.id));
       setState(
-        applySession(session, profile, ownInterestSlugs, true, ownSavedKeys, true),
+        applySession(
+          session,
+          profile,
+          ownInterestSlugs,
+          true,
+          saves.rows,
+          true,
+          saves.error,
+        ),
       );
     } catch (error) {
       if (epoch !== authEpochRef.current) return;
@@ -265,8 +304,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profileReady: true,
         interestsReady: true,
         ownInterestSlugs: null,
-        savesReady: true,
-        ownSavedKeys: null,
+        ...CLEAR_SAVES_STATE,
         error: mapAuthErrorMessage(error),
       });
     }
@@ -299,8 +337,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               profileReady: true,
               ownInterestSlugs: null,
               interestsReady: true,
-              ownSavedKeys: null,
-              savesReady: true,
+              ...CLEAR_SAVES_STATE,
               error: null,
             });
             return;
@@ -319,7 +356,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             ownInterestSlugs: null,
             interestsReady: false,
             ownSavedKeys: null,
+            ownSavedRows: null,
             savesReady: false,
+            savesError: null,
             error: null,
           });
 
@@ -330,7 +369,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             profile,
           );
           if (epoch !== authEpochRef.current) return;
-          const ownSavedKeys = await loadOwnSaves(session.user.id, profile);
+          const saves = await loadOwnSaves(session.user.id, profile);
           if (epoch !== authEpochRef.current) return;
           setHostTokenOwner(ownerFromUserId(session.user.id));
           setState(
@@ -339,8 +378,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               profile,
               ownInterestSlugs,
               true,
-              ownSavedKeys,
+              saves.rows,
               true,
+              saves.error,
             ),
           );
         })();
@@ -379,17 +419,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setState((prev) => ({
         ...prev,
         ownSavedKeys: null,
+        ownSavedRows: null,
         savesReady: true,
+        savesError: null,
       }));
       return;
     }
     const epoch = authEpochRef.current;
-    const keys = await loadOwnSaves(userId, profile);
+    const saves = await loadOwnSaves(userId, profile);
     if (epoch !== authEpochRef.current) return;
     setState((prev) => ({
       ...prev,
-      ownSavedKeys: keys,
+      ownSavedKeys: saves.rows ? savedKeysFromRows(saves.rows) : null,
+      ownSavedRows: saves.rows,
       savesReady: true,
+      savesError: saves.error,
     }));
   }, [state.userId, state.profile]);
 
@@ -423,16 +467,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (!result.ok) {
+        // Fail → keep Set/rows unchanged (no optimistic rollback needed).
         return result;
       }
 
       setState((prev) => {
         // Drop updates if uid changed mid-flight.
         if (prev.userId !== userId) return prev;
-        const next = new Set(prev.ownSavedKeys ?? []);
-        if (result.saved) next.add(key);
-        else next.delete(key);
-        return { ...prev, ownSavedKeys: next, savesReady: true };
+        const nextKeys = new Set(prev.ownSavedKeys ?? []);
+        let nextRows = [...(prev.ownSavedRows ?? [])];
+        if (result.saved) {
+          nextKeys.add(key);
+          if (!nextRows.some((r) => r.canonical_key === key)) {
+            nextRows = [memberSaveRowFromInsert(snapshot), ...nextRows];
+          }
+        } else {
+          nextKeys.delete(key);
+          nextRows = nextRows.filter((r) => r.canonical_key !== key);
+        }
+        return {
+          ...prev,
+          ownSavedKeys: nextKeys,
+          ownSavedRows: nextRows,
+          savesReady: true,
+          savesError: null,
+        };
       });
       return result;
     },
@@ -455,8 +514,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profileReady: true,
         ownInterestSlugs: null,
         interestsReady: true,
-        ownSavedKeys: null,
-        savesReady: true,
+        ...CLEAR_SAVES_STATE,
         error: null,
       });
       return;
@@ -477,8 +535,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profileReady: true,
       ownInterestSlugs: null,
       interestsReady: true,
-      ownSavedKeys: null,
-      savesReady: true,
+      ...CLEAR_SAVES_STATE,
       error: null,
     });
     try {

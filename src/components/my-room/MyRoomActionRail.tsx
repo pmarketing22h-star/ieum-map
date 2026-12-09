@@ -39,6 +39,12 @@ const CARDS: ActionCard[] = [
     enabled: true,
   },
   {
+    id: "saved_places",
+    label: "보물 상자",
+    hint: "저장한 장소·행사",
+    enabled: true,
+  },
+  {
     id: "logout",
     label: "로그아웃",
     hint: "게스트 지도로",

@@ -152,8 +152,13 @@ export function LandingScreen() {
             일상 속 작은 취향, 새로운 이음.
           </h2>
           <p className="ieum-landing__below-body">
-            지도 위에서 문화와 장소를 만나고, 비슷한 취향의 사람들과 작은 대화를
-            이어가요. I:EUM은 장소·취향·사람이 자연스럽게 만나는 커뮤니티예요.
+            좋아하는 장소를 발견하고,
+            <br />
+            같은 취향을 가진 사람을 만나고,
+            <br />
+            함께하고 싶은 순간을 만들어 보세요.
+            <br />
+            이음은 당신의 일상과 세상을 연결합니다.
           </p>
           <p className="ieum-landing__footer">Connect your world, I:EUM.</p>
         </section>

@@ -1,6 +1,6 @@
 /**
- * Phase 7.6/7.7 — canonical app routes + open-redirect-safe path sanitizer.
- * HOME at `/home`; CLUB reserved (coming soon UI only); map at `/map`.
+ * Phase 7.6/7.7/8.3 — canonical app routes + open-redirect-safe path sanitizer.
+ * HOME at `/home`; CLUB hub at `/clubs`; map at `/map`.
  */
 
 export const APP_PATHS = {
@@ -9,7 +9,9 @@ export const APP_PATHS = {
   home: "/home",
   my: "/my",
   forYou: "/for-you",
-  club: "/club",
+  club: "/clubs",
+  /** Legacy Phase 7.7 path — redirect target allowlist only. */
+  clubLegacy: "/club",
   onboarding: "/onboarding",
   login: "/login",
   authCallback: "/auth/callback",
@@ -24,6 +26,7 @@ function isAllowedPathname(pathname: string): boolean {
   if (pathname === APP_PATHS.my) return true;
   if (pathname === APP_PATHS.forYou) return true;
   if (pathname === APP_PATHS.club) return true;
+  if (pathname === APP_PATHS.clubLegacy) return true;
   if (pathname === APP_PATHS.onboarding) return true;
   if (pathname === APP_PATHS.login) return true;
   if (pathname.startsWith("/auth/")) return true;

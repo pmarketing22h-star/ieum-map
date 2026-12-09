@@ -1,5 +1,7 @@
 "use client";
 
+import { snapshotFromLandmark } from "@/lib/auth/saves";
+import { SaveHeartButton } from "@/components/saves/SaveHeartButton";
 import { NaverDirectionsButton } from "./NaverDirectionsButton";
 
 export interface LandmarkPreviewTarget {
@@ -16,9 +18,11 @@ interface LandmarkPreviewProps {
 }
 
 /**
- * Lightweight nationwide landmark panel — directions only (no room/GPS privacy).
+ * Lightweight nationwide landmark panel — directions + Phase 7.2 save.
  */
 export function LandmarkPreview({ landmark, onClose }: LandmarkPreviewProps) {
+  const saveSnapshot = snapshotFromLandmark(landmark);
+
   return (
     <aside
       className="landmark-preview"
@@ -36,7 +40,10 @@ export function LandmarkPreview({ landmark, onClose }: LandmarkPreviewProps) {
         ×
       </button>
       <div className="landmark-preview__body">
-        <p className="landmark-preview__category">전국 랜드마크</p>
+        <div className="landmark-preview__title-row">
+          <p className="landmark-preview__category">전국 랜드마크</p>
+          <SaveHeartButton snapshot={saveSnapshot} />
+        </div>
         <h2 className="landmark-preview__name">{landmark.name}</h2>
         <div className="landmark-preview__actions">
           <NaverDirectionsButton

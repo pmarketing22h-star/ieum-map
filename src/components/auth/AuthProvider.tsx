@@ -19,6 +19,13 @@ import {
   type MemberProfileStub,
 } from "@/lib/auth/profile";
 import { clearPublicProfileCache } from "@/lib/auth/public-profiles";
+import {
+  deleteMemberSave,
+  fetchOwnSavedKeys,
+  insertMemberSave,
+  type MemberSaveInsert,
+  type SaveToggleResult,
+} from "@/lib/auth/saves";
 import { rotateTabSessionId } from "@/lib/guest/identity";
 import {
   setHostTokenOwner,
@@ -50,6 +57,14 @@ export interface AuthState {
   ownInterestSlugs: string[] | null;
   /** True after first own-interests fetch attempt for current uid (or guest). */
   interestsReady: boolean;
+  /**
+   * Phase 7.2 — own saved canonical keys only (never peers).
+   * null = guest / cleared / not loaded. One fetch per member session —
+   * not on map pan/zoom/marker.
+   */
+  ownSavedKeys: ReadonlySet<string> | null;
+  /** True after first own-saves fetch attempt for current uid (or guest). */
+  savesReady: boolean;
   error: string | null;
 }
 
@@ -57,6 +72,13 @@ type AuthContextValue = AuthState & {
   refresh: () => Promise<void>;
   /** Re-fetch own profile_interests (MY ROOM edit). No-op for guests. */
   refreshInterests: () => Promise<void>;
+  /** Re-fetch own member_saves keys. No-op for guests. */
+  refreshSaves: () => Promise<void>;
+  /**
+   * Save or unsave from shared Set. Local Set updates only on success.
+   * Guests → login prompt result. Ignores stale prior-account responses.
+   */
+  toggleSave: (snapshot: MemberSaveInsert) => Promise<SaveToggleResult>;
   signOut: () => Promise<void>;
   clearError: () => void;
 };
@@ -71,6 +93,8 @@ const initial: AuthState = {
   profileReady: false,
   ownInterestSlugs: null,
   interestsReady: false,
+  ownSavedKeys: null,
+  savesReady: false,
   error: null,
 };
 
@@ -106,6 +130,8 @@ function applySession(
   profile: MemberProfileStub | null,
   ownInterestSlugs: string[] | null,
   interestsReady: boolean,
+  ownSavedKeys: ReadonlySet<string> | null,
+  savesReady: boolean,
 ): AuthState {
   const user = session?.user ?? null;
   return {
@@ -118,6 +144,8 @@ function applySession(
     profileReady: true,
     ownInterestSlugs,
     interestsReady,
+    ownSavedKeys,
+    savesReady,
     error: null,
   };
 }
@@ -129,6 +157,15 @@ async function loadOwnInterests(
   if (!userId || !profile?.onboardingCompleted) return null;
   const slugs = await fetchOwnInterestSlugs(userId);
   return slugs ?? [];
+}
+
+async function loadOwnSaves(
+  userId: string | null,
+  profile: MemberProfileStub | null,
+): Promise<ReadonlySet<string> | null> {
+  if (!userId || !profile?.onboardingCompleted) return null;
+  const keys = await fetchOwnSavedKeys(userId);
+  return keys ?? new Set();
 }
 
 /**
@@ -159,6 +196,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profileReady: true,
         interestsReady: true,
         ownInterestSlugs: null,
+        savesReady: true,
+        ownSavedKeys: null,
       });
       return;
     }
@@ -176,6 +215,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           profileReady: true,
           interestsReady: true,
           ownInterestSlugs: null,
+          savesReady: true,
+          ownSavedKeys: null,
           error: mapAuthErrorMessage(error),
         });
         return;
@@ -194,6 +235,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profileReady: false,
         ownInterestSlugs: null,
         interestsReady: false,
+        ownSavedKeys: null,
+        savesReady: false,
         error: null,
       }));
       const profile = await loadProfile(session?.user ?? null);
@@ -203,8 +246,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
       );
       if (epoch !== authEpochRef.current) return;
+      const ownSavedKeys = await loadOwnSaves(
+        session?.user?.id ?? null,
+        profile,
+      );
+      if (epoch !== authEpochRef.current) return;
       setHostTokenOwner(ownerFromUserId(session?.user?.id));
-      setState(applySession(session, profile, ownInterestSlugs, true));
+      setState(
+        applySession(session, profile, ownInterestSlugs, true, ownSavedKeys, true),
+      );
     } catch (error) {
       if (epoch !== authEpochRef.current) return;
       applyGuestHostScope();
@@ -215,6 +265,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profileReady: true,
         interestsReady: true,
         ownInterestSlugs: null,
+        savesReady: true,
+        ownSavedKeys: null,
         error: mapAuthErrorMessage(error),
       });
     }
@@ -247,12 +299,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               profileReady: true,
               ownInterestSlugs: null,
               interestsReady: true,
+              ownSavedKeys: null,
+              savesReady: true,
               error: null,
             });
             return;
           }
 
-          // Account switch / sign-in: clear prior member profile + interests.
+          // Account switch / sign-in: clear prior member profile + interests + saves.
           clearPublicProfileCache();
           setState({
             ready: true,
@@ -264,6 +318,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             profileReady: false,
             ownInterestSlugs: null,
             interestsReady: false,
+            ownSavedKeys: null,
+            savesReady: false,
             error: null,
           });
 
@@ -274,8 +330,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             profile,
           );
           if (epoch !== authEpochRef.current) return;
+          const ownSavedKeys = await loadOwnSaves(session.user.id, profile);
+          if (epoch !== authEpochRef.current) return;
           setHostTokenOwner(ownerFromUserId(session.user.id));
-          setState(applySession(session, profile, ownInterestSlugs, true));
+          setState(
+            applySession(
+              session,
+              profile,
+              ownInterestSlugs,
+              true,
+              ownSavedKeys,
+              true,
+            ),
+          );
         })();
       },
     );
@@ -305,6 +372,73 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }));
   }, [state.userId, state.profile]);
 
+  const refreshSaves = useCallback(async () => {
+    const userId = state.userId;
+    const profile = state.profile;
+    if (!userId || !profile?.onboardingCompleted) {
+      setState((prev) => ({
+        ...prev,
+        ownSavedKeys: null,
+        savesReady: true,
+      }));
+      return;
+    }
+    const epoch = authEpochRef.current;
+    const keys = await loadOwnSaves(userId, profile);
+    if (epoch !== authEpochRef.current) return;
+    setState((prev) => ({
+      ...prev,
+      ownSavedKeys: keys,
+      savesReady: true,
+    }));
+  }, [state.userId, state.profile]);
+
+  const toggleSave = useCallback(
+    async (snapshot: MemberSaveInsert): Promise<SaveToggleResult> => {
+      const userId = state.userId;
+      if (!userId) {
+        return {
+          ok: false,
+          saved: false,
+          reason: "저장하려면 로그인해 주세요.",
+          code: "guest",
+        };
+      }
+      const epoch = authEpochRef.current;
+      const key = snapshot.canonical_key;
+      const currentlySaved = Boolean(state.ownSavedKeys?.has(key));
+
+      const result = currentlySaved
+        ? await deleteMemberSave(userId, key)
+        : await insertMemberSave(userId, snapshot);
+
+      // Ignore stale prior-account responses after logout / switch.
+      if (epoch !== authEpochRef.current) {
+        return {
+          ok: false,
+          saved: currentlySaved,
+          reason: "세션이 바뀌었어요. 다시 시도해 주세요.",
+          code: "unknown",
+        };
+      }
+
+      if (!result.ok) {
+        return result;
+      }
+
+      setState((prev) => {
+        // Drop updates if uid changed mid-flight.
+        if (prev.userId !== userId) return prev;
+        const next = new Set(prev.ownSavedKeys ?? []);
+        if (result.saved) next.add(key);
+        else next.delete(key);
+        return { ...prev, ownSavedKeys: next, savesReady: true };
+      });
+      return result;
+    },
+    [state.userId, state.ownSavedKeys],
+  );
+
   const signOut = useCallback(async () => {
     const epoch = bumpEpoch();
     if (!hasSupabaseAuthEnv()) {
@@ -321,6 +455,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profileReady: true,
         ownInterestSlugs: null,
         interestsReady: true,
+        ownSavedKeys: null,
+        savesReady: true,
         error: null,
       });
       return;
@@ -341,6 +477,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profileReady: true,
       ownInterestSlugs: null,
       interestsReady: true,
+      ownSavedKeys: null,
+      savesReady: true,
       error: null,
     });
     try {
@@ -357,8 +495,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ ...state, refresh, refreshInterests, signOut, clearError }),
-    [state, refresh, refreshInterests, signOut, clearError],
+    () => ({
+      ...state,
+      refresh,
+      refreshInterests,
+      refreshSaves,
+      toggleSave,
+      signOut,
+      clearError,
+    }),
+    [
+      state,
+      refresh,
+      refreshInterests,
+      refreshSaves,
+      toggleSave,
+      signOut,
+      clearError,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

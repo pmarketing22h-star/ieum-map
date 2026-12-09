@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { INTEREST_CATALOG } from "@/lib/auth/interests";
+import { snapshotFromEvent } from "@/lib/auth/saves";
 import { eventSpriteModifier, eventTypeLabelKo } from "@/lib/events/classify";
 import type { ForYouEventItem } from "@/lib/matching";
+import { SaveHeartButton } from "@/components/saves/SaveHeartButton";
 
 const SLUG_LABEL = new Map(INTEREST_CATALOG.map((t) => [t.slug, t.labelKo]));
 
@@ -52,6 +54,7 @@ export function ForYouEventCard({ item }: ForYouEventCardProps) {
   const mapHref = hasCoords
     ? `/?event=${encodeURIComponent(event.id)}`
     : null;
+  const saveSnapshot = snapshotFromEvent(event);
 
   return (
     <article
@@ -67,12 +70,15 @@ export function ForYouEventCard({ item }: ForYouEventCardProps) {
       </div>
 
       <div className="for-you-card__body">
-        <p className="for-you-card__eyebrow">
-          <span className="for-you-card__match-star" aria-hidden>
-            ✦
-          </span>
-          {eventTypeLabelKo(event.type)} · {calendarLabel(event)}
-        </p>
+        <div className="for-you-card__eyebrow-row">
+          <p className="for-you-card__eyebrow">
+            <span className="for-you-card__match-star" aria-hidden>
+              ✦
+            </span>
+            {eventTypeLabelKo(event.type)} · {calendarLabel(event)}
+          </p>
+          <SaveHeartButton snapshot={saveSnapshot} size="sm" />
+        </div>
         <h3 className="for-you-card__title">{event.title}</h3>
         <p className="for-you-card__meta">{periodLabel(event)}</p>
         <p className="for-you-card__place">{placeLabel(event)}</p>

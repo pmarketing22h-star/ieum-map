@@ -61,6 +61,19 @@ export interface ClubMemberView {
   avatar: PixelAvatarConfig | null;
 }
 
+/** Club chat row — membership-gated via list_club_messages / send_club_message. */
+export interface ClubChatMessage {
+  id: string;
+  club_id: string;
+  sender_user_id: string | null;
+  body: string;
+  created_at: string;
+  nickname: string;
+  avatar: PixelAvatarConfig | null;
+  /** Current club role for badge; null if left/tombstoned. */
+  role: ClubMemberRole | string | null;
+}
+
 export interface CreateClubInput {
   name: string;
   intro: string;

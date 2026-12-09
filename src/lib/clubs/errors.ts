@@ -200,8 +200,40 @@ const KO: Record<string, { message: string; status: number }> = {
   },
   club_schema_missing: {
     message:
-      "클럽 API가 아직 준비되지 않았어요. Preview에 SQL 014-R2가 적용됐는지 확인해 주세요.",
+      "클럽 API가 아직 준비되지 않았어요. Preview에 SQL 014-R2 / 015가 적용됐는지 확인해 주세요.",
     status: 503,
+  },
+  club_chat_club_required: {
+    message: "클럽을 지정해 주세요.",
+    status: 400,
+  },
+  club_chat_blank: {
+    message: "메시지를 입력해 주세요.",
+    status: 400,
+  },
+  club_chat_too_long: {
+    message: "메시지는 160자까지 보낼 수 있어요.",
+    status: 400,
+  },
+  club_chat_read_only: {
+    message: "종료된 클럽에서는 채팅을 보낼 수 없어요. 기록만 볼 수 있어요.",
+    status: 403,
+  },
+  club_chat_rate_burst: {
+    message: "채팅이 너무 빨라요. 잠시만 기다려 주세요.",
+    status: 429,
+  },
+  club_chat_rate_user_burst: {
+    message: "채팅이 너무 빨라요. 잠시만 기다려 주세요.",
+    status: 429,
+  },
+  club_chat_rate_dup: {
+    message: "같은 메시지를 너무 빠르게 보냈어요. 잠시 후 다시 시도해 주세요.",
+    status: 429,
+  },
+  club_chat_rate_repeat: {
+    message: "같은 말을 너무 자주 보내고 있어요. 조금 쉬었다가 보내 주세요.",
+    status: 429,
   },
 };
 

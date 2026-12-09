@@ -7251,6 +7251,207 @@ a.auth-chrome__trigger {
   color: var(--ieum-forest);
 }
 
+/* Phase 8.5.2 — Cozy Pixel club chat (poll-first) */
+.ieum-club-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.ieum-club-chat__log {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-height: min(22rem, 52vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.35rem 0.15rem 0.5rem;
+  border-radius: 12px;
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, #e6f0dc 55%, #fff8ea) 0%,
+      color-mix(in srgb, #fff8ea 92%, white) 48%,
+      color-mix(in srgb, #f3e7c8 70%, #fff8ea) 100%
+    );
+  border: 1px solid color-mix(in srgb, var(--ieum-sage) 32%, #c4a878);
+}
+
+.ieum-club-chat__older {
+  display: flex;
+  justify-content: center;
+  padding: 0.15rem 0 0.35rem;
+}
+
+.ieum-club-chat__empty {
+  margin: 0.6rem 0.4rem;
+  font-size: 0.86rem;
+  color: color-mix(in srgb, var(--ieum-ink) 62%, transparent);
+  text-align: center;
+}
+
+.ieum-club-chat__day {
+  margin: 0.45rem 0 0.2rem;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: color-mix(in srgb, var(--ieum-ink) 55%, transparent);
+}
+
+.ieum-club-chat__row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.4rem;
+  max-width: 92%;
+}
+
+.ieum-club-chat__row--self {
+  margin-left: auto;
+  flex-direction: row-reverse;
+}
+
+.ieum-club-chat__avatar {
+  flex-shrink: 0;
+  image-rendering: pixelated;
+}
+
+.ieum-club-chat__bubble {
+  min-width: 0;
+  padding: 0.42rem 0.65rem 0.5rem;
+  border-radius: 14px 14px 14px 6px;
+  border: 1.5px solid color-mix(in srgb, var(--ieum-forest) 18%, #c4a878);
+  background: color-mix(in srgb, #fff8ea 94%, white);
+  box-shadow: 2px 2px 0 rgba(90, 52, 32, 0.06);
+}
+
+.ieum-club-chat__bubble--self {
+  border-radius: 14px 14px 6px 14px;
+  border-color: color-mix(in srgb, var(--ieum-sage) 45%, #c4a878);
+  background: color-mix(in srgb, var(--ieum-sage) 22%, #fff8ea);
+}
+
+.ieum-club-chat__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.28rem 0.4rem;
+  margin-bottom: 0.18rem;
+  font-size: 0.72rem;
+  color: color-mix(in srgb, var(--ieum-ink) 62%, transparent);
+}
+
+.ieum-club-chat__meta strong {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--ieum-brown);
+}
+
+.ieum-club-chat__bubble--self .ieum-club-chat__meta strong {
+  color: var(--ieum-forest);
+}
+
+.ieum-club-chat__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.05rem 0.35rem;
+  border-radius: 6px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  border: 1px solid transparent;
+}
+
+.ieum-club-chat__badge--host {
+  color: #7a3b12;
+  background: color-mix(in srgb, #e8a05a 35%, #fff8ea);
+  border-color: color-mix(in srgb, #c47a2e 40%, #c4a878);
+}
+
+.ieum-club-chat__badge--admin {
+  color: var(--ieum-forest);
+  background: color-mix(in srgb, var(--ieum-sage) 40%, #fff8ea);
+  border-color: color-mix(in srgb, var(--ieum-forest) 28%, #c4a878);
+}
+
+.ieum-club-chat__body {
+  display: block;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--ieum-ink);
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.ieum-club-chat__form {
+  display: flex;
+  gap: 0.45rem;
+  align-items: stretch;
+  position: sticky;
+  bottom: 0;
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+
+.ieum-club-chat__form input {
+  flex: 1;
+  min-width: 0;
+  border: 2px solid color-mix(in srgb, var(--ieum-forest) 22%, #c4a878);
+  border-radius: 12px;
+  background: color-mix(in srgb, #fff8ea 94%, white);
+  color: var(--ieum-ink);
+  padding: 0.55rem 0.7rem;
+  font: inherit;
+  font-size: 0.92rem;
+}
+
+.ieum-club-chat__form input:focus {
+  outline: 2px solid color-mix(in srgb, var(--ieum-sage) 55%, transparent);
+  outline-offset: 1px;
+}
+
+.ieum-club-chat__form button {
+  appearance: none;
+  flex-shrink: 0;
+  border: 2px solid color-mix(in srgb, var(--ieum-forest) 45%, #c4a878);
+  border-radius: 12px;
+  background: var(--ieum-forest);
+  color: #fff8ea;
+  font-weight: 800;
+  font-size: 0.86rem;
+  padding: 0.5rem 0.85rem;
+  cursor: pointer;
+}
+
+.ieum-club-chat__form button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ieum-club-chat__error {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #7a2418;
+}
+
+.ieum-club-chat__readonly {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--ieum-ink) 70%, transparent);
+}
+
+@media (max-width: 640px) {
+  .ieum-club-chat__log {
+    max-height: min(18rem, 46vh);
+  }
+
+  .ieum-club-chat__form {
+    /* Keep send row above mobile keyboard chrome */
+    padding-bottom: max(0.35rem, env(safe-area-inset-bottom, 0px));
+  }
+}
+
 .ieum-club-detail__banner {
   margin: 0;
   padding: 0.65rem 0.8rem;

@@ -2246,7 +2246,8 @@ button {
 }
 
 /*
- * Phase 4.6 — ORIGINAL cozy pixel event objects.
+ * Phase 4.6 R1 — ORIGINAL cozy free-standing pixel event objects.
+ * On-map: 5 filter sprites (tent/mic/masks/frame/gift). No shared square signboard.
  * Palette: cream #FFF8E7, sage #89A875/#B8CEA0, pastel accents.
  * Angular pixel outline #5A3420 + soft ground shadow.
  * Glow channels reserved (orthogonal to object kind):
@@ -2265,6 +2266,7 @@ button {
   background: transparent !important;
   border: 0 !important;
   cursor: pointer;
+  overflow: visible;
 }
 
 .ieum-event-marker--kakao {
@@ -2282,7 +2284,7 @@ button {
 .ieum-event-sprite {
   position: relative;
   width: 36px;
-  height: 36px;
+  height: 40px;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   flex: 0 0 auto;
@@ -2291,36 +2293,42 @@ button {
 
 .ieum-map-canvas.ieum-map--event-objects .ieum-event-sprite {
   width: 38px;
-  height: 38px;
+  height: 42px;
 }
 
 .ieum-map-canvas.ieum-map--event-crisp .ieum-event-sprite,
 .ieum-event-marker.is-zoom-high .ieum-event-sprite {
   width: 40px;
-  height: 40px;
+  height: 44px;
   filter: contrast(1.05);
 }
 
 .ieum-event-sprite__shadow {
   position: absolute;
-  left: 6px;
-  right: 6px;
-  bottom: 0;
-  height: 4px;
-  background: rgba(40, 84, 58, 0.2);
+  left: 7px;
+  right: 7px;
+  bottom: 1px;
+  height: 5px;
+  background: rgba(40, 84, 58, 0.22);
   border-radius: 50%;
   pointer-events: none;
+  z-index: 0;
 }
 
+/* Transparent stage — silhouette IS the marker (no shared signboard). */
 .ieum-event-sprite__art {
   position: absolute;
-  inset: 2px 2px 4px;
+  left: 2px;
+  right: 2px;
+  top: 4px;
+  bottom: 5px;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   box-sizing: border-box;
-  border: 2px solid var(--ieum-event-ink);
-  background: var(--ieum-event-cream);
-  box-shadow: 1px 2px 0 rgba(40, 84, 58, 0.16);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  z-index: 1;
 }
 
 .ieum-event-sprite__art::before,
@@ -2331,310 +2339,230 @@ button {
   pointer-events: none;
 }
 
-/* —— 축제: striped tent + flag —— */
+/* —— 축제: striped festival tent + flag (3D feel) —— */
 .ieum-event-sprite--tent .ieum-event-sprite__art {
   background:
+    /* soft side depth */
+    linear-gradient(90deg, transparent 0 2px, rgba(90, 52, 32, 0.12) 2px 4px, transparent 4px)
+      right 0 bottom 0 / 6px 12px no-repeat,
+    /* striped body */
     repeating-linear-gradient(
       90deg,
-      #f4a89a 0 4px,
-      #fff8e7 4px 8px,
-      #a8c99a 8px 12px,
-      #fff8e7 12px 16px
+      #f4a89a 0 3px,
+      #fff8e7 3px 6px,
+      #a8c99a 6px 9px,
+      #fff8e7 9px 12px
     )
-      0 10px / 100% 14px no-repeat,
-    linear-gradient(180deg, transparent 0 8px, #c47a48 8px 10px, transparent 10px),
-    linear-gradient(135deg, transparent 46%, #e85a4a 46% 54%, transparent 54%) 0 0 / 100% 12px
-      no-repeat,
-    linear-gradient(225deg, transparent 46%, #e85a4a 46% 54%, transparent 54%) 0 0 / 100% 12px
-      no-repeat,
-    #fff8e7;
+      0 11px / 100% 13px no-repeat,
+    /* wood eave */
+    linear-gradient(#c47a48, #c47a48) 0 9px / 100% 3px no-repeat,
+    /* roof left / right triangles */
+    linear-gradient(135deg, transparent 48%, #e85a4a 48% 55%, transparent 55%)
+      0 0 / 52% 12px no-repeat,
+    linear-gradient(225deg, transparent 48%, #f07060 48% 55%, transparent 55%)
+      100% 0 / 52% 12px no-repeat;
+  clip-path: polygon(50% 0, 100% 11px, 100% 100%, 0 100%, 0 11px);
+  box-shadow: inset 0 0 0 1.5px #5a3420;
 }
 
 .ieum-event-sprite--tent .ieum-event-sprite__art::before {
   left: 50%;
-  top: -2px;
+  top: -5px;
   width: 2px;
-  height: 10px;
+  height: 11px;
   transform: translateX(-50%);
   background: #8f4a28;
+  box-shadow: inset 0 0 0 1px #5a3420;
+  z-index: 2;
 }
 
 .ieum-event-sprite--tent .ieum-event-sprite__art::after {
-  right: 3px;
-  top: 1px;
-  width: 7px;
-  height: 5px;
+  left: 50%;
+  top: -4px;
+  width: 8px;
+  height: 6px;
+  margin-left: 1px;
   background: #f0c45a;
   box-shadow: inset 0 0 0 1px #5a3420;
   clip-path: polygon(0 0, 100% 50%, 0 100%);
+  z-index: 2;
 }
 
-/* —— 음악·콘서트: stand mic —— */
+/* —— 음악: standalone mic + small note —— */
 .ieum-event-sprite--mic .ieum-event-sprite__art {
-  background:
-    linear-gradient(180deg, transparent 0 22px, #c8b69c 22px 24px, transparent 24px),
-    #fff8e7;
+  background: transparent;
 }
 
 .ieum-event-sprite--mic .ieum-event-sprite__art::before {
   left: 50%;
-  top: 3px;
-  width: 10px;
+  top: 2px;
+  width: 11px;
   height: 12px;
   transform: translateX(-50%);
-  background:
-    repeating-linear-gradient(180deg, #6a7480 0 2px, #3a3a48 2px 4px);
-  box-shadow: inset 0 0 0 1px #5a3420;
+  border-radius: 5px 5px 3px 3px;
+  background: repeating-linear-gradient(180deg, #6a7480 0 2px, #3a3a48 2px 4px);
+  box-shadow:
+    inset 0 0 0 1.5px #5a3420,
+    0 12px 0 0 #8a949e,
+    0 12px 0 1px #5a3420,
+    -7px 22px 0 1px #c8b69c,
+    7px 22px 0 1px #c8b69c,
+    0 23px 0 2.5px #a89880,
+    0 23px 0 3.5px #5a3420;
 }
 
 .ieum-event-sprite--mic .ieum-event-sprite__art::after {
-  left: 50%;
-  top: 14px;
-  width: 2px;
-  height: 12px;
-  transform: translateX(-50%);
-  background: #8a949e;
+  /* small eighth-note accent */
+  right: 1px;
+  top: 3px;
+  width: 5px;
+  height: 5px;
+  background: #5a3420;
+  border-radius: 50%;
   box-shadow:
-    -6px 10px 0 1px #c8b69c,
-    6px 10px 0 1px #c8b69c,
-    0 11px 0 2px #a89880;
+    0 -6px 0 -1px #5a3420,
+    3px -9px 0 -1.5px #5a3420,
+    1px -4px 0 0 #5a3420;
 }
 
-/* —— 전시·미술: landscape frame —— */
+/* —— 전시·미술: landscape frame (keeps own rectangle) —— */
 .ieum-event-sprite--frame .ieum-event-sprite__art {
   background: #c9a227;
-  padding: 0;
+  border: 2px solid #5a3420;
+  box-shadow: 1px 2px 0 rgba(40, 84, 58, 0.18);
 }
 
 .ieum-event-sprite--frame .ieum-event-sprite__art::before {
-  inset: 3px;
+  inset: 2px;
   background:
     linear-gradient(180deg, #7ed7ef 0 40%, #b8cea0 40% 70%, #89a875 70% 100%);
   box-shadow: inset 0 0 0 1px #5a3420;
 }
 
 .ieum-event-sprite--frame .ieum-event-sprite__art::after {
-  left: 7px;
-  top: 8px;
-  width: 6px;
-  height: 4px;
+  left: 5px;
+  top: 6px;
+  width: 5px;
+  height: 3px;
   background: #fff8e7;
   box-shadow:
-    8px 2px 0 #fff8e7,
-    2px 6px 0 1px #5fbf4a,
-    10px 7px 0 1px #3f9a3a;
+    7px 2px 0 #fff8e7,
+    1px 5px 0 1px #5fbf4a,
+    8px 6px 0 1px #3f9a3a;
 }
 
-/* —— 연극·뮤지컬: comedy/tragedy masks —— */
+/* —— 공연: comedy / tragedy theater masks —— */
 .ieum-event-sprite--masks .ieum-event-sprite__art {
-  background: #fff4dc;
+  background: transparent;
 }
 
 .ieum-event-sprite--masks .ieum-event-sprite__art::before {
-  left: 3px;
-  top: 5px;
-  width: 10px;
-  height: 14px;
+  left: 1px;
+  top: 4px;
+  width: 13px;
+  height: 18px;
+  border-radius: 7px 7px 5px 5px / 9px 9px 7px 7px;
   background: #f0c45a;
-  box-shadow: inset 0 0 0 1px #5a3420;
-  /* smile eyes + mouth via inset bars */
+  box-shadow: inset 0 0 0 1.5px #5a3420;
   background-image:
     linear-gradient(#5a3420, #5a3420),
     linear-gradient(#5a3420, #5a3420),
     linear-gradient(#5a3420, #5a3420);
-  background-size: 2px 2px, 2px 2px, 6px 2px;
-  background-position: 2px 4px, 6px 4px, 2px 9px;
+  background-size: 2px 2px, 2px 2px, 7px 2px;
+  background-position: 3px 5px, 8px 5px, 3px 11px;
   background-repeat: no-repeat;
 }
 
 .ieum-event-sprite--masks .ieum-event-sprite__art::after {
-  right: 3px;
-  top: 5px;
-  width: 10px;
-  height: 14px;
+  right: 1px;
+  top: 6px;
+  width: 13px;
+  height: 18px;
+  border-radius: 7px 7px 5px 5px / 9px 9px 7px 7px;
   background: #e8a0b8;
-  box-shadow: inset 0 0 0 1px #5a3420;
+  box-shadow: inset 0 0 0 1.5px #5a3420;
   background-image:
     linear-gradient(#5a3420, #5a3420),
     linear-gradient(#5a3420, #5a3420),
+    linear-gradient(#5a3420, #5a3420),
     linear-gradient(#5a3420, #5a3420);
-  background-size: 2px 2px, 2px 2px, 6px 2px;
-  background-position: 2px 4px, 6px 4px, 2px 10px;
+  background-size: 2px 2px, 2px 2px, 2px 2px, 2px 2px;
+  background-position: 3px 5px, 8px 5px, 3px 12px, 8px 12px;
   background-repeat: no-repeat;
 }
 
-/* —— 클래식·국악: upright piano —— */
-.ieum-event-sprite--piano .ieum-event-sprite__art {
-  background:
-    linear-gradient(180deg, #3a3a48 0 8px, #2a2a34 8px 100%);
-}
-
-.ieum-event-sprite--piano .ieum-event-sprite__art::before {
-  left: 3px;
-  right: 3px;
-  top: 10px;
-  height: 8px;
-  background:
-    repeating-linear-gradient(
-      90deg,
-      #fff8e7 0 3px,
-      #5a3420 3px 4px
-    );
-  box-shadow: inset 0 0 0 1px #5a3420;
-}
-
-.ieum-event-sprite--piano .ieum-event-sprite__art::after {
-  left: 5px;
-  top: 10px;
-  width: 2px;
-  height: 5px;
-  background: #2a2a34;
-  box-shadow:
-    4px 0 0 #2a2a34,
-    8px 0 0 #2a2a34,
-    12px 0 0 #2a2a34,
-    16px 0 0 #2a2a34;
-}
-
-/* —— 영화·영상: clapper slate —— */
-.ieum-event-sprite--slate .ieum-event-sprite__art {
-  background: #3a3a48;
-}
-
-.ieum-event-sprite--slate .ieum-event-sprite__art::before {
-  left: 2px;
-  right: 2px;
-  top: 2px;
-  height: 8px;
-  background:
-    repeating-linear-gradient(
-      -28deg,
-      #fff8e7 0 3px,
-      #3a3a48 3px 6px
-    );
-  box-shadow: inset 0 0 0 1px #5a3420;
-  transform-origin: left center;
-}
-
-.ieum-event-sprite--slate .ieum-event-sprite__art::after {
-  left: 4px;
-  right: 4px;
-  top: 12px;
-  height: 10px;
-  background:
-    linear-gradient(180deg, #fff8e7 0 2px, transparent 2px) 0 2px / 100% 4px repeat-y,
-    #2a2a34;
-  box-shadow: inset 0 0 0 1px #5a3420;
-}
-
-/* —— 교육·체험: brush + palette —— */
-.ieum-event-sprite--palette .ieum-event-sprite__art {
-  background: #fff4dc;
-}
-
-.ieum-event-sprite--palette .ieum-event-sprite__art::before {
-  left: 4px;
-  top: 6px;
-  width: 16px;
-  height: 14px;
-  background: #f0d9a8;
-  box-shadow:
-    inset 0 0 0 1px #5a3420,
-    2px 2px 0 1px #e85a4a,
-    8px 3px 0 1px #7ed7ef,
-    4px 7px 0 1px #f0c45a,
-    10px 8px 0 1px #89a875;
-}
-
-.ieum-event-sprite--palette .ieum-event-sprite__art::after {
-  right: 3px;
-  top: 3px;
-  width: 3px;
-  height: 18px;
-  background: linear-gradient(180deg, #e85a4a 0 5px, #c47a48 5px 100%);
-  box-shadow: inset 0 0 0 1px #5a3420;
-  transform: rotate(18deg);
-}
-
-/* —— 스포츠: trophy —— */
-.ieum-event-sprite--trophy .ieum-event-sprite__art {
-  background: #fff8e7;
-}
-
-.ieum-event-sprite--trophy .ieum-event-sprite__art::before {
-  left: 50%;
-  top: 3px;
-  width: 14px;
-  height: 12px;
-  transform: translateX(-50%);
-  background: #f0c45a;
-  box-shadow:
-    inset 0 0 0 1px #5a3420,
-    -3px 3px 0 -1px #f0c45a,
-    3px 3px 0 -1px #f0c45a,
-    -3px 3px 0 0 #5a3420,
-    3px 3px 0 0 #5a3420;
-}
-
-.ieum-event-sprite--trophy .ieum-event-sprite__art::after {
-  left: 50%;
-  top: 14px;
-  width: 4px;
-  height: 6px;
-  transform: translateX(-50%);
-  background: #c9a227;
-  box-shadow:
-    inset 0 0 0 1px #5a3420,
-    -4px 6px 0 2px #c9a227,
-    0 6px 0 2px #c9a227,
-    4px 6px 0 2px #c9a227,
-    -4px 6px 0 3px #5a3420,
-    0 6px 0 3px #5a3420,
-    4px 6px 0 3px #5a3420;
-}
-
-/* —— 기타: starlit gift box —— */
+/* —— 기타: ribbon gift box + star sparkles —— */
 .ieum-event-sprite--gift .ieum-event-sprite__art {
-  background:
-    linear-gradient(180deg, #c9a8e8 0 6px, #e8d4f5 6px 100%);
+  left: 5px;
+  right: 5px;
+  top: 8px;
+  bottom: 5px;
+  background: linear-gradient(180deg, #c9a8e8 0 7px, #e8d4f5 7px 100%);
+  border: 1.5px solid #5a3420;
+  box-shadow: 1px 1px 0 rgba(90, 52, 32, 0.12);
 }
 
 .ieum-event-sprite--gift .ieum-event-sprite__art::before {
   left: 50%;
-  top: 0;
-  bottom: 0;
+  top: -1px;
+  bottom: -1px;
   width: 4px;
   transform: translateX(-50%);
   background: #f0c45a;
-  box-shadow: inset 0 0 0 1px #5a3420;
+  box-shadow:
+    inset 0 0 0 1px #5a3420,
+    -10px 7px 0 0 #f0c45a,
+    -10px 7px 0 1px #5a3420,
+    6px 7px 0 0 #f0c45a,
+    6px 7px 0 1px #5a3420;
 }
 
 .ieum-event-sprite--gift .ieum-event-sprite__art::after {
-  left: 2px;
-  right: 2px;
-  top: 8px;
+  /* bow + sparkles outside the box */
+  left: 50%;
+  top: -7px;
+  width: 4px;
   height: 4px;
+  transform: translateX(-50%);
   background: #f0c45a;
   box-shadow:
     inset 0 0 0 1px #5a3420,
-    4px -8px 0 0 #fff8e7,
-    14px -7px 0 0 #fff8e7,
-    9px -4px 0 0 #ffe28a;
+    -5px 1px 0 0 #f0c45a,
+    5px 1px 0 0 #f0c45a,
+    -5px 1px 0 1px #5a3420,
+    5px 1px 0 1px #5a3420,
+    12px -2px 0 0 #ffe28a,
+    16px 2px 0 -1px #fff8e7,
+    10px 4px 0 -1px #ffe28a,
+    -14px -3px 0 -1px #fff8e7,
+    -11px 1px 0 0 #ffe28a;
 }
 
+/* Status badges: shrink; clear gap above object; hide mid/low zoom. */
 .ieum-event-marker__badge {
+  display: none;
   position: absolute;
-  top: -5px;
-  right: -8px;
-  z-index: 2;
-  padding: 0.08rem 0.2rem;
+  top: -2px;
+  left: 50%;
+  right: auto;
+  transform: translate(-50%, -100%);
+  margin-top: -4px;
+  z-index: 3;
+  padding: 0.02rem 0.14rem;
   font-family: var(--font-pixel), monospace;
-  font-size: 7px;
-  letter-spacing: 0.03em;
+  font-size: 6px;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
   border: 1px solid #5a3420;
   background: #fff8e7;
   color: #5a3420;
   white-space: nowrap;
+  pointer-events: none;
+}
+
+.ieum-event-marker.is-zoom-high .ieum-event-marker__badge,
+.ieum-event-marker.is-selected .ieum-event-marker__badge {
+  display: inline-block;
 }
 
 .ieum-event-marker__badge--live {
@@ -2649,20 +2577,24 @@ button {
   background: #dff5c8;
 }
 
+/* Stack count: side of object, never covering silhouette */
 .ieum-event-marker__stack {
   position: absolute;
-  left: -6px;
-  bottom: -2px;
+  left: auto;
+  right: -9px;
+  bottom: 4px;
   z-index: 2;
-  min-width: 1rem;
-  padding: 0.05rem 0.22rem;
+  min-width: 0.85rem;
+  padding: 0.02rem 0.16rem;
   border: 1px solid #5a3420;
   border-radius: 999px;
   background: #fff8e7;
   color: #28543a;
   font-family: var(--font-pixel), monospace;
-  font-size: 8px;
+  font-size: 7px;
+  line-height: 1.15;
   text-align: center;
+  pointer-events: none;
 }
 
 /* State glow: gold for ongoing — does not use mint/violet/pink channels */
@@ -2672,8 +2604,21 @@ button {
 }
 
 .ieum-event-marker.is-selected .ieum-event-sprite {
-  outline: 2px solid #e8b84a;
-  outline-offset: 2px;
+  outline: none;
+  filter: drop-shadow(0 0 2px #e8b84a)
+    drop-shadow(0 0 5px rgba(232, 184, 74, 0.45));
+}
+
+.ieum-event-marker.is-ongoing.is-selected .ieum-event-sprite {
+  filter: drop-shadow(0 0 2px var(--ieum-event-glow-ongoing))
+    drop-shadow(0 0 6px rgba(232, 184, 74, 0.4))
+    drop-shadow(0 0 3px #e8b84a);
+}
+
+.ieum-map-canvas.ieum-map--event-crisp .ieum-event-marker.is-ongoing .ieum-event-sprite,
+.ieum-event-marker.is-zoom-high.is-ongoing .ieum-event-sprite {
+  filter: contrast(1.05) drop-shadow(0 0 2px var(--ieum-event-glow-ongoing))
+    drop-shadow(0 0 6px rgba(232, 184, 74, 0.32));
 }
 
 /* Future hooks (unused now) — reserved so interest/saved never collide with gold/mint */

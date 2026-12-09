@@ -2,23 +2,22 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { PixelAvatar } from "@/components/avatar/PixelAvatar";
 import { HomeSpaceCard } from "@/components/home/HomeSpaceCard";
-import { ClubComingSoon } from "@/components/nav/ClubComingSoon";
 import { IeumAppNav } from "@/components/nav/IeumAppNav";
 import { APP_PATHS } from "@/lib/auth/app-paths";
 import { publicMemberLabel } from "@/lib/auth/profile";
 import { useAuth } from "@/lib/auth/use-auth";
 
 /**
- * Phase 7.7 — I:EUM HOME hub (no map engine).
+ * Phase 7.7 / 8.3 — I:EUM HOME hub (no map engine).
  * Guests: public-only (cards + login). Members: nickname + pixel avatar.
+ * CLUB card is live → `/clubs` (coming-soon removed).
  */
 export function HomeScreen() {
   const router = useRouter();
   const { ready, configured, user, userId, profile, profileReady } = useAuth();
-  const [clubOpen, setClubOpen] = useState(false);
 
   const sessionResolved =
     ready && (!configured || !user || !userId || profileReady);
@@ -129,12 +128,11 @@ export function HomeScreen() {
               <HomeSpaceCard
                 id="club"
                 title="CLUB"
-                description="같은 취향을 가진 사람들과 이어지는 공간."
+                description="같은 취향, 오래 이어지는 우리."
                 artSrc="/brand/home-card-club.svg"
-                artAlt="픽셀 커뮤니티 공간 (준비 중)"
+                artAlt="픽셀 커뮤니티 클럽하우스"
+                href={APP_PATHS.club}
                 accent="sage"
-                badge="곧 만나요"
-                onActivate={() => setClubOpen(true)}
               />
               <HomeSpaceCard
                 id="for-you"
@@ -149,15 +147,13 @@ export function HomeScreen() {
 
             {showGuest ? (
               <p className="ieum-home__public-note">
-                게스트도 MAP은 둘러볼 수 있어요. MY ROOM · FOR YOU는 로그인 후
-                열려요.
+                게스트도 MAP·CLUB 목록은 둘러볼 수 있어요. MY ROOM · FOR YOU는
+                로그인 후 열려요.
               </p>
             ) : null}
           </>
         )}
       </main>
-
-      <ClubComingSoon open={clubOpen} onClose={() => setClubOpen(false)} />
     </div>
   );
 }

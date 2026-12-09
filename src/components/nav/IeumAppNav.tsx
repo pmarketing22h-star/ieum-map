@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { PixelAvatar } from "@/components/avatar/PixelAvatar";
-import { ClubComingSoon } from "@/components/nav/ClubComingSoon";
 import { APP_PATHS } from "@/lib/auth/app-paths";
 import { publicMemberLabel } from "@/lib/auth/profile";
 import { useAuth } from "@/lib/auth/use-auth";
@@ -15,7 +14,7 @@ interface IeumAppNavProps {
   /** Highlighted space; defaults from pathname. */
   active?: IeumNavSpace;
   /**
-   * `page` — full bar for HOME / MY / FOR YOU.
+   * `page` — full bar for HOME / MY / FOR YOU / CLUB.
    * `overlay` — compact floating chrome for MAP (does not steal canvas).
    */
   variant?: "page" | "overlay";
@@ -24,13 +23,12 @@ interface IeumAppNavProps {
 const NAV_ITEMS: {
   id: IeumNavSpace;
   label: string;
-  href?: string;
-  clubSoon?: boolean;
+  href: string;
 }[] = [
   { id: "home", label: "HOME", href: APP_PATHS.home },
   { id: "map", label: "MAP", href: APP_PATHS.map },
   { id: "my", label: "MY ROOM", href: APP_PATHS.my },
-  { id: "club", label: "CLUB", clubSoon: true },
+  { id: "club", label: "CLUB", href: APP_PATHS.club },
   { id: "for-you", label: "FOR YOU", href: APP_PATHS.forYou },
 ];
 
@@ -44,12 +42,19 @@ function spaceFromPath(pathname: string | null): IeumNavSpace {
     return "my";
   }
   if (pathname === APP_PATHS.forYou) return "for-you";
-  if (pathname === APP_PATHS.club) return "club";
+  if (
+    pathname === APP_PATHS.club ||
+    pathname.startsWith(`${APP_PATHS.club}/`) ||
+    pathname === APP_PATHS.clubLegacy
+  ) {
+    return "club";
+  }
   return "home";
 }
 
 /**
- * Phase 7.7 — shared I:EUM nav (logo → HOME, spaces, avatar menu, logout).
+ * Phase 7.7 / 8.3 — shared I:EUM nav (logo → HOME, spaces, avatar menu, logout).
+ * CLUB is live at `/clubs` (coming-soon removed).
  */
 export function IeumAppNav({
   active: activeProp,
@@ -67,7 +72,6 @@ export function IeumAppNav({
     signOut,
   } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [clubOpen, setClubOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuBtnId = useId();
@@ -119,158 +123,134 @@ export function IeumAppNav({
     variant === "overlay" ? "ieum-nav ieum-nav--overlay" : "ieum-nav";
 
   return (
-    <>
-      <nav className={rootClass} aria-label="I:EUM 주요 메뉴">
-        <Link
-          href={APP_PATHS.home}
-          className="ieum-nav__logo"
-          title="HOME"
-          aria-label="I:EUM HOME"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element -- brand SVG */}
-          <img
-            src="/brand/ieum-logo.svg"
-            alt="I:EUM"
-            width={140}
-            height={42}
-          />
-        </Link>
+    <nav className={rootClass} aria-label="I:EUM 주요 메뉴">
+      <Link
+        href={APP_PATHS.home}
+        className="ieum-nav__logo"
+        title="HOME"
+        aria-label="I:EUM HOME"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- brand SVG */}
+        <img
+          src="/brand/ieum-logo.svg"
+          alt="I:EUM"
+          width={140}
+          height={42}
+        />
+      </Link>
 
-        <button
-          type="button"
-          className="ieum-nav__burger"
-          aria-expanded={mobileOpen}
-          aria-controls="ieum-nav-links"
-          onClick={() => setMobileOpen((v) => !v)}
-        >
-          {mobileOpen ? "닫기" : "메뉴"}
-        </button>
+      <button
+        type="button"
+        className="ieum-nav__burger"
+        aria-expanded={mobileOpen}
+        aria-controls="ieum-nav-links"
+        onClick={() => setMobileOpen((v) => !v)}
+      >
+        {mobileOpen ? "닫기" : "메뉴"}
+      </button>
 
-        <ul
-          id="ieum-nav-links"
-          className={
-            mobileOpen
-              ? "ieum-nav__links ieum-nav__links--open"
-              : "ieum-nav__links"
-          }
-        >
-          {NAV_ITEMS.map((item) => {
-            const isActive = active === item.id;
-            if (item.clubSoon) {
-              return (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    className={
-                      isActive
-                        ? "ieum-nav__link is-active"
-                        : "ieum-nav__link"
-                    }
-                    aria-current={isActive ? "page" : undefined}
-                    onClick={() => {
-                      setMobileOpen(false);
-                      setClubOpen(true);
-                    }}
-                  >
-                    {item.label}
-                  </button>
-                </li>
-              );
-            }
-            return (
-              <li key={item.id}>
-                <Link
-                  href={item.href!}
-                  className={
-                    isActive ? "ieum-nav__link is-active" : "ieum-nav__link"
-                  }
-                  aria-current={isActive ? "page" : undefined}
-                  onClick={() => setMobileOpen(false)}
-                >
-                  {item.label}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-
-        <div className="ieum-nav__account" ref={menuRef}>
-          {!ready || (configured && user && userId && !profileReady) ? (
-            <span className="ieum-nav__muted" aria-live="polite">
-              …
-            </span>
-          ) : !configured || !user || !userId ? (
-            <Link href={APP_PATHS.landing} className="ieum-nav__login">
-              로그인
-            </Link>
-          ) : (
-            <>
-              <button
-                type="button"
-                id={menuBtnId}
-                className="ieum-nav__avatar-btn"
-                aria-haspopup="menu"
-                aria-expanded={menuOpen}
-                aria-controls={menuId}
-                title={label ?? "프로필"}
-                onClick={() => setMenuOpen((v) => !v)}
+      <ul
+        id="ieum-nav-links"
+        className={
+          mobileOpen
+            ? "ieum-nav__links ieum-nav__links--open"
+            : "ieum-nav__links"
+        }
+      >
+        {NAV_ITEMS.map((item) => {
+          const isActive = active === item.id;
+          return (
+            <li key={item.id}>
+              <Link
+                href={item.href}
+                className={
+                  isActive ? "ieum-nav__link is-active" : "ieum-nav__link"
+                }
+                aria-current={isActive ? "page" : undefined}
+                onClick={() => setMobileOpen(false)}
               >
-                {pixelAvatar ? (
-                  <PixelAvatar
-                    config={pixelAvatar}
-                    size="xs"
-                    className="ieum-nav__avatar"
-                    title={label ?? undefined}
-                  />
-                ) : (
-                  <span className="ieum-nav__avatar-fallback" aria-hidden>
-                    ◇
-                  </span>
-                )}
-                <span className="ieum-nav__nick">{label}</span>
-              </button>
-              {menuOpen ? (
-                <div
-                  id={menuId}
-                  className="ieum-nav__menu"
-                  role="menu"
-                  aria-labelledby={menuBtnId}
+                {item.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="ieum-nav__account" ref={menuRef}>
+        {!ready || (configured && user && userId && !profileReady) ? (
+          <span className="ieum-nav__muted" aria-live="polite">
+            …
+          </span>
+        ) : !configured || !user || !userId ? (
+          <Link href={APP_PATHS.landing} className="ieum-nav__login">
+            로그인
+          </Link>
+        ) : (
+          <>
+            <button
+              type="button"
+              id={menuBtnId}
+              className="ieum-nav__avatar-btn"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-controls={menuId}
+              title={label ?? "프로필"}
+              onClick={() => setMenuOpen((v) => !v)}
+            >
+              {pixelAvatar ? (
+                <PixelAvatar
+                  config={pixelAvatar}
+                  size="xs"
+                  className="ieum-nav__avatar"
+                  title={label ?? undefined}
+                />
+              ) : (
+                <span className="ieum-nav__avatar-fallback" aria-hidden>
+                  ◇
+                </span>
+              )}
+              <span className="ieum-nav__nick">{label}</span>
+            </button>
+            {menuOpen ? (
+              <div
+                id={menuId}
+                className="ieum-nav__menu"
+                role="menu"
+                aria-labelledby={menuBtnId}
+              >
+                <Link
+                  href={profileHref}
+                  role="menuitem"
+                  className="ieum-nav__menu-item"
+                  onClick={() => setMenuOpen(false)}
                 >
-                  <Link
-                    href={profileHref}
-                    role="menuitem"
-                    className="ieum-nav__menu-item"
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    {profile?.onboardingCompleted
-                      ? "MY ROOM · 프로필"
-                      : "온보딩 이어하기"}
-                  </Link>
-                  <Link
-                    href={APP_PATHS.home}
-                    role="menuitem"
-                    className="ieum-nav__menu-item"
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    HOME
-                  </Link>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="ieum-nav__menu-item ieum-nav__menu-item--danger"
-                    onClick={() => {
-                      void handleLogout();
-                    }}
-                  >
-                    로그아웃
-                  </button>
-                </div>
-              ) : null}
-            </>
-          )}
-        </div>
-      </nav>
-      <ClubComingSoon open={clubOpen} onClose={() => setClubOpen(false)} />
-    </>
+                  {profile?.onboardingCompleted
+                    ? "MY ROOM · 프로필"
+                    : "온보딩 이어하기"}
+                </Link>
+                <Link
+                  href={APP_PATHS.home}
+                  role="menuitem"
+                  className="ieum-nav__menu-item"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  HOME
+                </Link>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ieum-nav__menu-item ieum-nav__menu-item--danger"
+                  onClick={() => {
+                    void handleLogout();
+                  }}
+                >
+                  로그아웃
+                </button>
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>
+    </nav>
   );
 }

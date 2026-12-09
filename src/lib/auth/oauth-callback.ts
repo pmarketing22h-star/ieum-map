@@ -13,6 +13,7 @@ import {
   getSupabaseAuthClient,
   hasSupabaseAuthEnv,
 } from "@/lib/supabase/auth-client";
+import { APP_PATHS, safeAppPath } from "./app-paths";
 import { mapAuthErrorMessage } from "./errors";
 import { resolvePostAuthPath } from "./onboarding";
 import {
@@ -212,8 +213,8 @@ export function navigateAfterOAuthSuccess(nextPath: string): boolean {
   if (typeof window === "undefined") return false;
   if (postAuthNavigateStarted) return false;
   postAuthNavigateStarted = true;
-  const target =
-    nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/";
+  // Allowlist only — never open-redirect off-site or to unknown paths.
+  const target = safeAppPath(nextPath, APP_PATHS.map);
   window.location.replace(target);
   return true;
 }

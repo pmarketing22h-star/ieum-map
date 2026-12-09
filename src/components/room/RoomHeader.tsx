@@ -43,7 +43,7 @@ export function RoomHeader({
   const [error, setError] = useState<string | null>(null);
 
   function handleLeave() {
-    router.push("/", { scroll: false });
+    router.push("/map", { scroll: false });
   }
 
   async function handleDelete() {
@@ -69,7 +69,7 @@ export function RoomHeader({
           selectedId: null,
         });
       }
-      router.push("/", { scroll: false });
+      router.push("/map", { scroll: false });
     } catch (err) {
       setError(err instanceof Error ? err.message : "방 삭제에 실패했습니다.");
       setDeleting(false);

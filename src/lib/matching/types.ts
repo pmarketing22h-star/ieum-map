@@ -1,7 +1,6 @@
 /**
  * Phase 6.1 — shared interest-match result.
- * Reused by 6.2 purple stars, 6.3 FOR YOU, 7 saves, 8 IEUM CLUB.
- * This phase computes match only — no purple UI / FOR YOU surface.
+ * Reused by 6.2 purple stars, 6.3 FOR YOU ranking, 7 saves, 8 IEUM CLUB.
  */
 
 export interface InterestMatch {

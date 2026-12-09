@@ -23,8 +23,8 @@ export interface ChestFlyPayload {
   place_kind: string | null;
   start_at: string | null;
   end_at: string | null;
-  /** live | ended | missing | ended_missing — UI badge only */
-  origin: "live" | "ended" | "missing" | "ended_missing";
+  /** present | ended | missing | ended_missing — UI badge / notice only */
+  origin: "present" | "ended" | "missing" | "ended_missing";
   /** ISO timestamp when handoff was written */
   written_at: string;
 }
@@ -89,9 +89,11 @@ export function readChestFly(): ChestFlyPayload | null {
         parsed.origin === "ended" ||
         parsed.origin === "missing" ||
         parsed.origin === "ended_missing" ||
-        parsed.origin === "live"
+        parsed.origin === "present"
           ? parsed.origin
-          : "missing",
+          : parsed.origin === "live"
+            ? "present" // Phase 7.4 handoff back-compat
+            : "missing",
       written_at:
         typeof parsed.written_at === "string"
           ? parsed.written_at

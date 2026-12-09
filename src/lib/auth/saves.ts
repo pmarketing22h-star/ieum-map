@@ -34,9 +34,14 @@ export interface MemberSaveRow extends MemberSaveInsert {
   created_at: string;
 }
 
-/** Live vs snapshot badges — never invent live official fields from snapshot. */
+/**
+ * Live-join outcome for a saved row (feed/POI ready).
+ * `present` = still in live feed/POI index (formerly `"live"`).
+ * Panel may also surface transitional UI: loading / checking / error
+ * before this classification runs.
+ */
 export type SaveOriginStatus =
-  | "live"
+  | "present"
   | "ended"
   | "missing"
   | "ended_missing";
@@ -101,7 +106,7 @@ export function classifySaveOrigin(
   if (ended && !present) return "ended_missing";
   if (ended) return "ended";
   if (!present) return "missing";
-  return "live";
+  return "present";
 }
 
 function deriveEndedFromSnapshot(

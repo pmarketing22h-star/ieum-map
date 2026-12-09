@@ -75,7 +75,7 @@ assert.equal(
     livePlaceIds: livePlaces,
     todayYmd: "2026-12-09",
   }),
-  "live",
+  "present",
 );
 
 const ended = row({
@@ -152,6 +152,9 @@ assert.equal(payload.canonical_key, "seoul:99");
 assert.equal(payload.origin, "ended_missing");
 assert.equal(payload.lat, 37.5);
 assert.equal(payload.lng, 127.0);
+
+const presentPayload = buildChestFlyPayload(rows[0]!, "present");
+assert.equal(presentPayload.origin, "present");
 
 // prepareChestMapNavigation writes sessionStorage when window exists — skip in node.
 assert.equal(typeof prepareChestMapNavigation, "function");

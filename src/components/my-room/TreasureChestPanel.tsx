@@ -21,6 +21,23 @@ import { SaveHeartButton } from "@/components/saves/SaveHeartButton";
 
 type ChestTab = "all" | "event" | "place";
 
+/**
+ * Phase 7.5.1 — panel feed/POI join phase.
+ * Per-row UI then uses loading | checking | present | missing | error
+ * (+ ended / ended_missing). Never default present before indexes ready.
+ */
+type OriginJoinPhase = "loading" | "checking" | "ready" | "error";
+
+/** Per-row origin UI (assignment states + ended overlays). */
+type ChestOriginUi =
+  | "loading"
+  | "checking"
+  | "present"
+  | "missing"
+  | "error"
+  | "ended"
+  | "ended_missing";
+
 interface TreasureChestPanelProps {
   onClose: () => void;
 }
@@ -61,11 +78,31 @@ function periodLabel(row: MemberSaveRow): string | null {
   return row.start_at;
 }
 
-function originBadge(origin: SaveOriginStatus): { label: string; mod: string } | null {
+function originBadge(
+  origin: ChestOriginUi,
+): { label: string; mod: string } | null {
+  if (origin === "checking" || origin === "loading") {
+    return { label: "원본 확인 중", mod: "checking" };
+  }
+  if (origin === "error") {
+    return { label: "원본 확인 실패", mod: "error" };
+  }
   if (origin === "ended") return { label: "종료", mod: "ended" };
   if (origin === "missing") return { label: "원본 없음", mod: "missing" };
-  if (origin === "ended_missing") return { label: "종료 · 원본 없음", mod: "ended" };
+  if (origin === "ended_missing") {
+    return { label: "종료 · 원본 없음", mod: "ended" };
+  }
   return null;
+}
+
+function handoffOrigin(
+  ui: ChestOriginUi,
+): SaveOriginStatus {
+  if (ui === "present") return "present";
+  if (ui === "ended") return "ended";
+  if (ui === "ended_missing") return "ended_missing";
+  // error / missing / checking / loading → safe snapshot path
+  return "missing";
 }
 
 function ChestRowThumb({
@@ -100,6 +137,7 @@ function ChestRowThumb({
 /**
  * Phase 7.4 — 보물 상자 panel: real member_saves via Auth shared load.
  * Tabs All/Events/Places · newest-first · unsave heart · map deep-link.
+ * Phase 7.5.1 — origin check states; no present default before feed/POI ready.
  */
 export function TreasureChestPanel({ onClose }: TreasureChestPanelProps) {
   const router = useRouter();
@@ -118,12 +156,13 @@ export function TreasureChestPanel({ onClose }: TreasureChestPanelProps) {
   const [livePlaceIds, setLivePlaceIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const [originReady, setOriginReady] = useState(false);
-  const [originError, setOriginError] = useState<string | null>(null);
+  /** Panel-level join: loading → checking → ready | error */
+  const [originJoin, setOriginJoin] = useState<OriginJoinPhase>("loading");
 
   // One-shot live join for badges — reuse events cache + POI index (no per-item DB).
   useEffect(() => {
     let cancelled = false;
+    setOriginJoin("checking");
     void (async () => {
       try {
         const [eventsPayload, poi] = await Promise.all([
@@ -137,13 +176,12 @@ export function TreasureChestPanel({ onClose }: TreasureChestPanelProps) {
         }
         setLiveEventIds(eventIds);
         setLivePlaceIds(new Set(poi.keys()));
-        setOriginError(null);
+        // Indexes loaded — per-row present/missing via classifySaveOrigin.
+        setOriginJoin("ready");
       } catch {
         if (!cancelled) {
-          setOriginError("지도 원본 상태를 확인하지 못했어요. 스냅샷만 표시해요.");
+          setOriginJoin("error");
         }
-      } finally {
-        if (!cancelled) setOriginReady(true);
       }
     })();
     return () => {
@@ -168,14 +206,27 @@ export function TreasureChestPanel({ onClose }: TreasureChestPanelProps) {
     return rows.filter((r) => r.item_kind === tab);
   }, [rows, tab]);
 
-  function originFor(row: MemberSaveRow): SaveOriginStatus {
-    if (!originReady) return "live";
+  function originFor(row: MemberSaveRow): ChestOriginUi {
+    if (!savesReady) return "loading";
+    if (originJoin === "loading" || originJoin === "checking") {
+      return "checking";
+    }
+    if (originJoin === "error") return "error";
+    // Indexes ready — classify; never invent present before this branch.
     return classifySaveOrigin(row, { liveEventIds, livePlaceIds });
+  }
+
+  function mapCtaEnabled(row: MemberSaveRow, origin: ChestOriginUi): boolean {
+    if (!hasSaveSnapshotCoords(row)) return false;
+    // Wait for feed/POI join; on error still allow deep-link with snapshot handoff.
+    if (origin === "loading" || origin === "checking") return false;
+    return true;
   }
 
   function onOpenMap(row: MemberSaveRow) {
     const origin = originFor(row);
-    const href = prepareChestMapNavigation(row, origin);
+    if (!mapCtaEnabled(row, origin)) return;
+    const href = prepareChestMapNavigation(row, handoffOrigin(origin));
     if (!href) return;
     onClose();
     router.push(href);
@@ -249,9 +300,16 @@ export function TreasureChestPanel({ onClose }: TreasureChestPanelProps) {
           </div>
         ) : null}
 
-        {originError ? (
+        {savesReady && !savesError && originJoin === "checking" ? (
           <p className="chest-panel__note" role="status">
-            {originError}
+            지도 원본 상태 확인 중…
+          </p>
+        ) : null}
+
+        {originJoin === "error" ? (
+          <p className="chest-panel__note" role="status">
+            지도 원본 상태를 확인하지 못했어요. 스냅샷만 표시해요. 지도 이동은
+            가능해요.
           </p>
         ) : null}
 
@@ -286,8 +344,12 @@ export function TreasureChestPanel({ onClose }: TreasureChestPanelProps) {
             {filtered.map((row) => {
               const origin = originFor(row);
               const badge = originBadge(origin);
-              const canMap = hasSaveSnapshotCoords(row);
+              const canMap = mapCtaEnabled(row, origin);
               const dates = periodLabel(row);
+              const showSnapshotNote =
+                origin !== "present" &&
+                origin !== "loading" &&
+                origin !== "checking";
               return (
                 <li key={row.id} className="chest-row">
                   <div className="chest-row__media" aria-hidden>
@@ -316,7 +378,7 @@ export function TreasureChestPanel({ onClose }: TreasureChestPanelProps) {
                       <p className="chest-row__venue">{row.venue_label}</p>
                     ) : null}
                     {dates ? <p className="chest-row__dates">{dates}</p> : null}
-                    {origin !== "live" ? (
+                    {showSnapshotNote ? (
                       <p className="chest-row__snapshot-note">
                         저장 당시 스냅샷 · 공식 실시간 정보 아님
                       </p>
@@ -330,6 +392,10 @@ export function TreasureChestPanel({ onClose }: TreasureChestPanelProps) {
                         >
                           지도에서 보기
                         </button>
+                      ) : hasSaveSnapshotCoords(row) ? (
+                        <span className="chest-row__map chest-row__map--disabled">
+                          원본 확인 중…
+                        </span>
                       ) : (
                         <span className="chest-row__map chest-row__map--disabled">
                           좌표 없음

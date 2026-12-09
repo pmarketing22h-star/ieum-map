@@ -58,8 +58,9 @@ export function sanitizeSaveImageUrl(
     return null;
   }
   if (url.protocol !== "https:") return null;
+  // Align with cover-url.ts: reject embedded username/password even on allowlisted hosts.
+  if (url.username || url.password) return null;
   if (!isAllowedSaveImageHost(url.hostname)) return null;
-  // Reject credentials / weird schemes already handled; keep origin+path+query.
   return url.toString();
 }
 

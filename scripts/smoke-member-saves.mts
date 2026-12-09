@@ -148,6 +148,15 @@ assert.equal(
   sanitizeSaveImageUrl("https://evil.example/x.jpg"),
   null,
 );
+// Phase 7.5.1 M1 — reject credentialed URLs even on allowlisted hosts
+assert.equal(
+  sanitizeSaveImageUrl("https://user:pass@tong.visitkorea.or.kr/x.jpg"),
+  null,
+);
+assert.equal(
+  sanitizeSaveImageUrl("https://user@culture.seoul.go.kr/img/main.png"),
+  null,
+);
 assert.ok(
   allowlistedImageSrc("https://culture.seoul.go.kr/img/main.png")?.startsWith(
     "https://culture.seoul.go.kr/",

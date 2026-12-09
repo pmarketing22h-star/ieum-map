@@ -5046,6 +5046,18 @@ a.auth-chrome__trigger {
   border: 1px solid color-mix(in srgb, #6a7a8a 35%, transparent);
 }
 
+.chest-row__badge--checking {
+  background: color-mix(in srgb, var(--ieum-sage) 22%, #fff8ea);
+  color: var(--ieum-forest);
+  border: 1px solid color-mix(in srgb, var(--ieum-sage) 40%, transparent);
+}
+
+.chest-row__badge--error {
+  background: color-mix(in srgb, #8a5a4a 14%, #fff8ea);
+  color: #6a4030;
+  border: 1px solid color-mix(in srgb, #8a5a4a 32%, transparent);
+}
+
 .chest-row__title {
   margin: 0.2rem 0 0;
   font-size: 0.95rem;

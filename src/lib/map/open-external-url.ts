@@ -1,13 +1,18 @@
 /**
- * Phase 4.6.1 — single path for opening external http(s) URLs.
+ * Phase 4.6.1 R1 — helpers for non-CTA / mobile app-scheme fallbacks.
  *
- * Critical: `window.open(url, "_blank", "noopener,noreferrer")` returns `null`
- * even when the new tab opens successfully (browser security). Treating that
- * null as "popup blocked" and calling `location.assign` / `location.href`
- * double-navigates: new tab + the IEUM MAP tab itself.
+ * CTAs (공식·예매 / desktop 네이버) must use a native
+ * `<a target="_blank" rel="noopener noreferrer">` only — do not call these
+ * from those click handlers.
  *
- * These helpers never touch `window.location` / `location.assign` on the
- * current document.
+ * History:
+ * - `window.open(..., "noopener")` returns `null` even on success → code that
+ *   treated null as blocked and called `location.assign` double-navigated.
+ * - Programmatic `<a target="_blank">.click()` outside a user gesture can
+ *   navigate the **current** tab in Chromium — unsafe for delayed fallbacks.
+ *
+ * Rules: never assign `window.location` / `location.assign` on IEUM MAP;
+ * never force the current tab when a popup is blocked.
  */
 
 const HTTP_URL_RE = /^https?:\/\//i;
@@ -17,25 +22,18 @@ export function isExternalHttpUrl(url: string): boolean {
 }
 
 /**
- * Open an http(s) URL in a new tab only.
- * Uses a programmatic `<a target="_blank" rel="noopener noreferrer">` so
- * noopener is honored without a false "blocked" → same-tab fallback.
- * Returns false when the URL is not http(s); never navigates the current tab.
+ * Open an http(s) URL in a new tab when no native CTA `<a>` is available
+ * (e.g. delayed mobile app-missing fallback).
+ *
+ * Uses `window.open` and **ignores** the return value — never falls back to
+ * same-tab navigation if the popup is blocked.
  */
 export function openExternalHttpUrl(url: string): boolean {
   const trimmed = url.trim();
   if (!isExternalHttpUrl(trimmed)) return false;
-  if (typeof document === "undefined") return false;
+  if (typeof window === "undefined") return false;
 
-  const anchor = document.createElement("a");
-  anchor.href = trimmed;
-  anchor.target = "_blank";
-  anchor.rel = "noopener noreferrer";
-  anchor.referrerPolicy = "no-referrer";
-  anchor.style.display = "none";
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
+  window.open(trimmed, "_blank", "noopener,noreferrer");
   return true;
 }
 
@@ -43,9 +41,8 @@ export function openExternalHttpUrl(url: string): boolean {
  * Attempt a custom URL scheme (nmap://, intent://, market://) without
  * assigning `window.location` on the IEUM MAP tab.
  *
- * Single path: gesture-friendly `<a>` click (no target=_blank). Avoids the
- * classic `location.href = scheme` navigation that replaces IEUM MAP when the
- * app is missing or the scheme is ignored.
+ * Gesture-friendly `<a>` click (no target=_blank). Avoids
+ * `location.href = scheme` replacing IEUM MAP when the app is missing.
  */
 export function tryOpenAppScheme(schemeUrl: string): void {
   if (typeof document === "undefined") return;
@@ -65,6 +62,7 @@ export function tryOpenAppScheme(schemeUrl: string): void {
  * One app-scheme attempt, then at most one http(s) fallback in a **new tab**
  * if the page is still visible (app likely missing). Cancels fallback when
  * the page hides/blurs (app likely launched). Never assigns `window.location`.
+ * Delayed http fallback uses window.open with no same-tab fallback.
  */
 export function openAppSchemeWithHttpFallback(
   schemeUrl: string,

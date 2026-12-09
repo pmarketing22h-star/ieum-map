@@ -332,10 +332,14 @@ export function naverDirectionsButtonLabel(kind: NaverClientKind): string {
 
 /**
  * Open directions without storing GPS.
- * Desktop: Naver Map web search in a new tab only.
+ *
+ * Desktop CTA should prefer the native `<a target="_blank">` in
+ * NaverDirectionsButton (this helper is for mobile / programmatic callers).
+ * Desktop programmatic path: window.open new-tab only — never location.assign.
+ *
  * Mobile: one nmap:// attempt (no window.location); if app missing, one
  * http(s) fallback in a new tab (PC search / App Store). Never navigates
- * or refreshes the IEUM MAP tab — avoids app+web / noopener double-open.
+ * or refreshes the IEUM MAP tab.
  */
 export function openNaverDirections(
   dest: NaverDestination,
@@ -347,7 +351,8 @@ export function openNaverDirections(
   const kind = detectNaverClientKind();
 
   if (kind === "desktop") {
-    // Do not use window.open+noopener null-check → location.assign (double-nav).
+    // Programmatic only — CTA uses native <a target="_blank">.
+    // Ignore window.open return value; never same-tab fallback.
     openExternalHttpUrl(urls.pcSearchUrl);
     return true;
   }

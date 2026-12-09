@@ -57,15 +57,16 @@ export function NaverDirectionsButton({
 
   const kind = detectNaverClientKind();
   const label = naverDirectionsButtonLabel(kind);
-  const href = kind === "desktop" ? urls.pcSearchUrl : urls.nmapUrl;
+  // Always expose http(s) href for native new-tab progressive enhancement.
+  // Mobile click handler may preventDefault and try nmap:// without leaving MAP.
+  const href = urls.pcSearchUrl;
 
   function handlePointerDown(event: ReactPointerEvent<HTMLAnchorElement>) {
     event.stopPropagation();
   }
 
   function handleClick(event: MouseEvent<HTMLAnchorElement>) {
-    // Stop map (MapLibre/Leaflet) from eating the gesture; preventDefault so
-    // the anchor does not also navigate — openNaverDirections is the only path.
+    // Keep MapLibre/Leaflet from eating the gesture.
     event.stopPropagation();
     if (
       event.metaKey ||
@@ -76,6 +77,14 @@ export function NaverDirectionsButton({
     ) {
       return;
     }
+
+    // Desktop http(s): native <a target="_blank"> only — no preventDefault,
+    // no window.open / synthetic re-open (avoids duplicate MAP navigation).
+    if (kind === "desktop") {
+      return;
+    }
+
+    // Mobile: separate app-scheme path; keep MAP tab URL (no location.assign).
     event.preventDefault();
     openNaverDirections(dest, mode);
   }

@@ -100,8 +100,9 @@ function SeoulMapClient({
   kakaoAppKey,
   persistenceLabel,
 }: SeoulMapProps) {
-  // Phase 6.1/6.2 — own interests from Auth cache (not per pan). Guests → null.
-  const { userId, ownInterestSlugs, interestsReady } = useAuth();
+  // Phase 6.1/6.2/7.3 — own interests + saves from Auth cache (not per pan). Guests → null.
+  const { userId, ownInterestSlugs, interestsReady, ownSavedKeys, savesReady } =
+    useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
   /** Phase 6.2 — "내 취향" toggle (logged-in only). Default ON. */
@@ -313,6 +314,29 @@ function SeoulMapClient({
     return matchInterests(ownInterestSlugs, selectedEvent.interestTags);
   }, [selectedEvent, ownInterestSlugs, showInterestStars]);
 
+  // Phase 7.3 — memory Set join only; zero saves DB on pan/zoom.
+  const savedEventIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (!ownSavedKeys) return ids;
+    for (const key of ownSavedKeys) {
+      if (key.startsWith("tourapi:") || key.startsWith("seoul:")) ids.add(key);
+    }
+    return ids;
+  }, [ownSavedKeys]);
+
+  const savedPlaceIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (!ownSavedKeys) return ids;
+    for (const key of ownSavedKeys) {
+      if (!key.startsWith("place:")) continue;
+      const ext = key.slice("place:".length);
+      if (ext) ids.add(ext);
+    }
+    return ids;
+  }, [ownSavedKeys]);
+
+  const showSavedLegend = Boolean(userId && savesReady && ownSavedKeys);
+
   const eventsLastUpdatedLabel = formatSeoulTimestamp(
     eventsMeta?.lastUpdatedAt ?? null,
   );
@@ -512,11 +536,13 @@ function SeoulMapClient({
     onEventItemClick: handleEventItemClick,
     interestMatchedRoomIds,
     interestMatchedEventIds,
+    savedEventIds,
   };
 
   const mapLibreProps = {
     ...mapSharedProps,
     onLandmarkClick: handleSelectLandmark,
+    savedPlaceIds,
   };
 
   return (
@@ -547,6 +573,7 @@ function SeoulMapClient({
               }
             : null
         }
+        showSavedLegend={showSavedLegend}
       />
 
       {createOpen ? (

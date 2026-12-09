@@ -706,6 +706,35 @@ button {
   box-shadow: 7px 6px 0 -1px #b8a0d8;
 }
 
+.map-legend__swatch--saved {
+  background: #fff8ea;
+  box-shadow:
+    0 0 0 1.5px #e88ca8,
+    0 0 6px rgba(232, 140, 168, 0.35);
+  position: relative;
+}
+
+.map-legend__swatch--saved::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  width: 7px;
+  height: 6px;
+  background: #e88ca8;
+  /* Tiny heart silhouette for legend */
+  clip-path: polygon(
+    15% 20%,
+    35% 5%,
+    50% 18%,
+    65% 5%,
+    85% 20%,
+    90% 45%,
+    50% 95%,
+    10% 45%
+  );
+}
+
 /* —— Markers —— */
 .ieum-marker {
   /* Phase 3.2 cozy chat-room houses — warm brown roofs (Stardew-like ORIGINAL) */
@@ -2410,8 +2439,8 @@ button {
  *   mint  = active chat-room houses (unchanged)
  *   gold  = ongoing event (.is-ongoing)
  *   violet= interest match (.is-interest) — Phase 6.2 purple stars + soft lavender
- *   pink  = future saved     (--ieum-event-glow-saved)
- * Combinations keep BOTH (gold+purple). Never overwrite status with purple.
+ *   pink  = saved heart (.is-saved) — Phase 7.3 top-right pixel heart (no object recolor)
+ * Combinations keep gold+purple+pink. Never overwrite status with purple/pink.
  */
 .ieum-event-marker {
   --ieum-event-ink: #5a3420;
@@ -2813,9 +2842,79 @@ button {
     drop-shadow(0 0 4px var(--ieum-event-glow-interest));
 }
 
-/* Future saved hook — reserved; never collide with gold/mint/interest */
-.ieum-event-marker.is-saved .ieum-event-sprite {
-  filter: drop-shadow(0 0 3px var(--ieum-event-glow-saved));
+/*
+ * Phase 7.3 — saved = pink pixel heart only (top-right).
+ * Do NOT apply a pink filter on the sprite: that would recolor / override gold+purple.
+ * .is-saved remains a layout hook for heart visibility + zoom hide.
+ */
+
+/* —— Phase 7.3 pink pixel save hearts (events + places) —— */
+.ieum-save-heart {
+  position: absolute;
+  top: -1px;
+  right: -5px;
+  z-index: 6;
+  display: block;
+  width: 12px;
+  height: 11px;
+  pointer-events: none;
+  background: transparent;
+  line-height: 0;
+}
+
+.ieum-save-heart__art {
+  display: block;
+  width: 12px;
+  height: 11px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  /* Soft cozy presence — not a heavy glow / neon pulse */
+  filter: drop-shadow(0 0 1px rgba(232, 140, 168, 0.55));
+}
+
+/* Keep heart clear of status badge (top-center above) + stack (right-bottom) + stars (left) */
+.ieum-event-sprite .ieum-save-heart {
+  top: 0;
+  right: -6px;
+}
+
+/* Place overlay: heart sits top-right of POI foot without changing symbol anchors */
+.ieum-place-save-heart {
+  position: relative;
+  width: 28px;
+  height: 40px;
+  pointer-events: none;
+  background: transparent;
+}
+
+.ieum-place-save-heart .ieum-save-heart {
+  top: 0;
+  right: 0;
+}
+
+/* Low / mid zoom: hide excess hearts (same spirit as purple stars) */
+.ieum-map-canvas.ieum-map--z-far .ieum-save-heart {
+  display: none;
+}
+
+/* Place hearts: only near zoom — POIs are dense at mid/far */
+.ieum-map-canvas:not(.ieum-map--z-near) .ieum-place-save-heart .ieum-save-heart {
+  display: none;
+}
+
+.ieum-event-marker:not(.is-zoom-mid):not(.is-zoom-high) .ieum-save-heart {
+  display: none;
+}
+
+.ieum-event-marker.is-zoom-mid:not(.is-zoom-high) .ieum-save-heart {
+  opacity: 0.9;
+  transform: scale(0.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ieum-save-heart__art {
+    filter: none;
+  }
 }
 
 /* —— Phase 6.2 purple pixel stars (rooms + events) —— */

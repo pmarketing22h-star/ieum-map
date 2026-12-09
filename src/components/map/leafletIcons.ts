@@ -133,6 +133,7 @@ export function createEventDivIcon(
     stackCount?: number;
     zoom?: number;
     interestMatch?: boolean;
+    saved?: boolean;
   },
 ): L.DivIcon {
   const stackCount = options?.stackCount ?? 1;
@@ -143,12 +144,17 @@ export function createEventDivIcon(
       stackCount,
       zoom: options?.zoom,
       interestMatch: options?.interestMatch,
+      saved: options?.saved,
     }),
     html: buildEventMarkerInnerHtml(
       escapeHtml(view.title),
       escapeHtml(eventSubLabel(view)),
       view,
-      { stackCount, interestMatch: options?.interestMatch },
+      {
+        stackCount,
+        interestMatch: options?.interestMatch,
+        saved: options?.saved,
+      },
     ),
     iconSize: EVENT_MARKER_ICON_SIZE,
     iconAnchor: EVENT_MARKER_ICON_ANCHOR,

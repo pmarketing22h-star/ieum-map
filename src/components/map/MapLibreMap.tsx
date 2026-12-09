@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import maplibregl, { type Map as MapLibreMapInstance } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { IEUM_MAPLIBRE_STYLE } from "@/lib/map/basemap";
@@ -9,6 +9,7 @@ import {
   IEUM_PIXEL_IMAGE_IDS,
   registerIeumPixelImages,
 } from "@/lib/map/pixel-sprites";
+import { loadKoreaPoiCoordIndex, type PoiCoord } from "@/lib/map/poi-coords";
 import { registerIeumPoiSprites } from "@/lib/map/poi-sprites";
 import type { EventMapItem } from "@/lib/events/collision";
 import { validateKoreaCoords } from "@/lib/events/coords";
@@ -31,6 +32,10 @@ import {
   USER_LOCATION_ICON_ANCHOR,
   roomMarkerClassName,
 } from "./markerMarkup";
+import { buildSaveHeartHtml } from "./saveHeartMarkup";
+
+/** Place-heart wrapper 28×40 — foot at POI coords; heart top-right. POI anchors untouched. */
+const PLACE_SAVE_HEART_ANCHOR: [number, number] = [14, 40];
 
 function addTreeLayer(
   map: MapLibreMapInstance,
@@ -698,6 +703,10 @@ interface MapLibreMapProps {
   /** Phase 6.2 — room/event ids with interest match (toggle ON). */
   interestMatchedRoomIds?: ReadonlySet<string>;
   interestMatchedEventIds?: ReadonlySet<string>;
+  /** Phase 7.3 — event canonical ids (tourapi:/seoul:) from ownSavedKeys. */
+  savedEventIds?: ReadonlySet<string>;
+  /** Phase 7.3 — GeoJSON place ids (lm-… / station-…) from place: keys. */
+  savedPlaceIds?: ReadonlySet<string>;
 }
 
 const LANDMARK_CLICK_LAYERS = [
@@ -705,7 +714,14 @@ const LANDMARK_CLICK_LAYERS = [
   "ieum-poi-landmarks-shared",
 ] as const;
 
-type OverlayKind = "room" | "draft" | "user" | "search" | "event" | "cluster";
+type OverlayKind =
+  | "room"
+  | "draft"
+  | "user"
+  | "search"
+  | "event"
+  | "cluster"
+  | "place-heart";
 
 interface OverlayHandle {
   kind: OverlayKind;
@@ -789,11 +805,16 @@ export function MapLibreMap({
   onEngineFailure,
   interestMatchedRoomIds,
   interestMatchedEventIds,
+  savedEventIds,
+  savedPlaceIds,
 }: MapLibreMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMapInstance | null>(null);
   const overlaysRef = useRef<Map<string, OverlayHandle>>(new Map());
   const failedRef = useRef(false);
+  const [poiCoords, setPoiCoords] = useState<ReadonlyMap<string, PoiCoord> | null>(
+    null,
+  );
   const pickModeRef = useRef(pickMode);
   const onPickRef = useRef(onPick);
   const onSelectRef = useRef(onSelect);
@@ -1000,7 +1021,18 @@ export function MapLibreMap({
     };
   }, [pickMode]);
 
-  // Sync overlays (rooms / draft / GPS / search).
+  // Phase 7.3 — one-shot POI id→coords for place hearts (no saves DB).
+  useEffect(() => {
+    let cancelled = false;
+    void loadKoreaPoiCoordIndex().then((index) => {
+      if (!cancelled) setPoiCoords(index);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Sync overlays (rooms / draft / GPS / search / events / place hearts).
   useEffect(() => {
     const map = mapRef.current;
     if (!map || failedRef.current) return;
@@ -1111,6 +1143,10 @@ export function MapLibreMap({
       const selected = selectedEventId === item.event.id;
       const interestMatch =
         interestMatchedEventIds?.has(item.event.id) ?? false;
+      // Canonical event.id only — never layout `event:` / cluster keys.
+      const saved =
+        item.stack.some((ev) => savedEventIds?.has(ev.id) ?? false) ||
+        (savedEventIds?.has(item.event.id) ?? false);
       upsert(
         item.id,
         "event",
@@ -1122,12 +1158,13 @@ export function MapLibreMap({
           stackCount: item.stack.length,
           zoom: map.getZoom(),
           interestMatch,
+          saved,
         }),
         buildEventMarkerInnerHtml(
           escapeHtml(item.event.title),
           escapeHtml(eventSubLabel(item.event)),
           item.event,
-          { stackCount: item.stack.length, interestMatch },
+          { stackCount: item.stack.length, interestMatch, saved },
         ),
         () => {
           if (pickModeRef.current) {
@@ -1142,6 +1179,32 @@ export function MapLibreMap({
       if (handle) {
         // Rooms/events above soft basemap; presence rooms stay higher via room z-index.
         handle.element.style.zIndex = selected ? "180" : "55";
+      }
+    }
+
+    // Place save hearts — HTML overlay only; POI symbol size/coords/anchors unchanged.
+    // pointer-events none so landmark clicks keep working. Never treat clusters as places.
+    if (savedPlaceIds && savedPlaceIds.size > 0 && poiCoords) {
+      for (const placeId of savedPlaceIds) {
+        const coord = poiCoords.get(placeId);
+        if (!coord) continue;
+        const key = `place-heart:${placeId}`;
+        upsert(
+          key,
+          "place-heart",
+          coord.lat,
+          coord.lng,
+          "ieum-place-save-heart",
+          buildSaveHeartHtml(),
+          undefined,
+          PLACE_SAVE_HEART_ANCHOR,
+        );
+        const handle = overlaysRef.current.get(key);
+        if (handle) {
+          handle.inner.style.pointerEvents = "none";
+          handle.element.style.pointerEvents = "none";
+          handle.element.style.zIndex = "56";
+        }
       }
     }
 
@@ -1229,6 +1292,9 @@ export function MapLibreMap({
     selectedEventId,
     interestMatchedRoomIds,
     interestMatchedEventIds,
+    savedEventIds,
+    savedPlaceIds,
+    poiCoords,
   ]);
 
   // Pan to newly selected room (skip first paint — restore camera).

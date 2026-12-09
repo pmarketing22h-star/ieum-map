@@ -1,5 +1,5 @@
 -- =============================================================================
--- IEUM MAP — Phase 6.1 room interest_slugs (DRAFT 012) — HARDENED
+-- IEUM MAP — Phase 6.1 room interest_slugs (DRAFT 012) — HARDENED R1
 -- =============================================================================
 -- DO NOT AUTO-RUN. Preview (ieum-preview / ifdrqrznkrlgkguobjjj) only after
 -- explicit user approval. Never Production. ₩0. No new env.
@@ -9,11 +9,14 @@
 -- Does NOT apply SQL 011. Does NOT wire B3-0 / IEUM_JOIN_SECRET.
 -- Back-compat: existing rooms keep default '{}' (untagged).
 --
--- Security (keep 008/009/010):
+-- Security (keep 007/008/009/010):
 --   • Additive column only — no table-wide GRANT; no host_token_hash SELECT
---   • GRANT SELECT (interest_slugs) only; REVOKE INSERT/UPDATE for clients
+--   • GRANT SELECT (interest_slugs) only to anon/authenticated; REVOKE client writes
 --   • Never re-open anon/authenticated INSERT/UPDATE on rooms
 --   • Create path stays service_role (app); RESTRICTIVE insert-deny from 009 untouched
+--   • R1: service_role needs SELECT (slug, active) on interest_tags — INVOKER trigger
+--     runs as service_role; 007 granted catalog SELECT only to anon/authenticated
+--   • R1: explicit service_role SELECT/INSERT (interest_slugs) for create/read path
 -- Atomic: single BEGIN…COMMIT; failure rolls back column/constraint/trigger/grants.
 -- =============================================================================
 
@@ -120,10 +123,28 @@ revoke all on function public.rooms_interest_slugs_validate() from authenticated
 grant execute on function public.rooms_interest_slugs_validate() to service_role;
 
 -- -----------------------------------------------------------------------------
--- 2) Column grants — align with 009 (SELECT public fields only)
+-- 2) Privilege gap fix (R1) — INVOKER trigger + create path as service_role
+-- -----------------------------------------------------------------------------
+-- Live Preview pre-check (2026-12-09): service_tags_select=false while
+-- service_rooms_insert=true. SECURITY INVOKER validate() SELECTs interest_tags
+-- as the inserting role (service_role). 007 granted SELECT only to
+-- anon/authenticated — non-empty tags would fail without this grant.
+-- Minimal columns only (slug + active). Do NOT grant to anon/authenticated here
+-- (they already have table SELECT from 007; do not expand).
+grant select (slug, active) on table public.interest_tags to service_role;
+
+-- Create/read path: ensure service_role can INSERT + SELECT the new column.
+-- Live check already had rooms INSERT; explicit column grants survive ADD COLUMN
+-- + any future column-level revoke drift (009 pattern).
+grant select (interest_slugs) on table public.rooms to service_role;
+grant insert (interest_slugs) on table public.rooms to service_role;
+
+-- -----------------------------------------------------------------------------
+-- 3) Client column grants — align with 009 (SELECT public fields only)
 -- -----------------------------------------------------------------------------
 -- Clients may read tags for map matching. Writes stay service_role INSERT only.
 -- Do NOT grant SELECT (host_token_hash). Do NOT table-wide GRANT INSERT/UPDATE.
+-- Do NOT expand anon/authenticated beyond SELECT (interest_slugs).
 grant select (interest_slugs) on table public.rooms to anon, authenticated;
 revoke insert (interest_slugs) on table public.rooms from public, anon, authenticated;
 revoke update (interest_slugs) on table public.rooms from public, anon, authenticated;
@@ -139,12 +160,17 @@ commit;
 -- 1) Run pre-check SQL (see Phase 6.1.1 review doc) on ieum-preview.
 -- 2) Open Supabase SQL editor for ieum-preview (ifdrqrznkrlgkguobjjj).
 -- 3) Paste this file; run once (single transaction).
--- 4) Run post-verify SQL from the review doc.
+-- 4) Run post-verify SQL from the review doc (incl. R1 privilege + tagged create).
 -- 5) Redeploy / refresh Preview — create with tags should persist.
--- 6) Rollback A (data-preserving): drop trigger + function; keep column.
+-- 6) Rollback A (data-preserving): drop trigger + function; revoke 012 grants only.
 --      drop trigger if exists rooms_interest_slugs_validate_trg on public.rooms;
 --      drop function if exists public.rooms_interest_slugs_validate();
 --      revoke select (interest_slugs) on table public.rooms from anon, authenticated;
+--      revoke select (interest_slugs), insert (interest_slugs)
+--        on table public.rooms from service_role;
+--      revoke select (slug, active) on table public.interest_tags from service_role;
+--      -- FORBIDDEN on rollback: grant client INSERT/UPDATE; grant hash SELECT;
+--      -- drop 007/008/009/010 controls; truncate/delete rooms or interest_tags.
 -- 7) Rollback B (destructive, approval only): also
 --      alter table public.rooms drop constraint if exists rooms_interest_slugs_max_3;
 --      alter table public.rooms drop column if exists interest_slugs;

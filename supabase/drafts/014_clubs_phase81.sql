@@ -1,5 +1,5 @@
 -- =============================================================================
--- IEUM MAP — Phase 8.1 / 8.1.1 I:EUM CLUB schema (DRAFT 014-R1)
+-- IEUM MAP — Phase 8.1 / 8.1.1 / 8.1.2 I:EUM CLUB schema (DRAFT 014-R2)
 -- =============================================================================
 -- DO NOT AUTO-RUN. Preview (ieum-preview / ifdrqrznkrlgkguobjjj) only after
 -- explicit user SQL-apply approval (D13). Never Production. ₩0. No new env.
@@ -9,7 +9,9 @@
 -- Reports:
 --   /cursor/stores/bc-fa7ed586-b54e-4865-aedd-7506cfa9fccd/docs/ieum-map-phase81-club-sql-draft.md
 --   /cursor/stores/bc-fa7ed586-b54e-4865-aedd-7506cfa9fccd/docs/ieum-map-phase811-club-sql-r1.md
--- Tip base: ed5f594 → c004351 (8.1) → this R1 harden (PR #11 · cursor/pixel-maplibre-phase21-af12)
+--   /cursor/stores/bc-fa7ed586-b54e-4865-aedd-7506cfa9fccd/docs/ieum-map-phase812-club-sql-r2.md
+-- Tip base: ed5f594 → c004351 (8.1) → 7883199 (R1) → this R2 harden
+--   (PR #11 · cursor/pixel-maplibre-phase21-af12)
 --
 -- Depends on: public.profiles (006), public.interest_tags (007).
 -- Does NOT touch rooms / messages / Presence / member_saves / host_token_hash.
@@ -17,28 +19,41 @@
 -- Does NOT create club_notices table here (D7: separate; shape documented in 8.1).
 -- Does NOT auto-purge chat (retention design only; purge needs later approval).
 -- Does NOT ship edit_club RPC (M4: edit is a separate later RPC).
+-- Does NOT auto-delete join-request rows (M3: caps + cooldown only; no paid jobs).
 --
 -- Locked decisions (Phase 8.0 OK · D1–D14):
 --   D1 capacity ∈ {10,20,30,50}
 --   D2 join_mode ∈ {open, approval} (creator chooses)
 --   D3 guest: public intro/interests/region/member_count only; no roster/requests/chat
 --   D4 host-only end; soft status=ended before hard delete
---   D5 host + ≤2 admins; host leave requires delegate or end
+--   D5 host + ≤2 admins; active host leave requires delegate or end;
+--      ended host MAY leave (clears host_user_id + host membership; count frozen)
 --   D8 create ≤3 active / join ≤10 active (host membership counts); race-safe
 --   D9 nationwide sido + optional sigungu + online; no paid geo API
 --   D12 cover = interest pixel slug only (no Storage upload column)
 --
--- 8.1.1 R1 harden (H1–H4 / M1–M4):
+-- 8.1.1 R1 harden (H1–H4 / M1–M4) — preserved:
 --   H1 delegate: target active-host count ≤3 under user advisory (same as create_club)
 --   H2 member_count SoT = club_members AFTER INSERT/DELETE trigger (active only; ended frozen)
 --   H3 host_user_id nullable + ON DELETE SET NULL; active requires non-null host;
---      ended retains host_user_id + host member row until account wipe; no profiles clash
+--      ended retains host_user_id + host member row until wipe OR ended-host leave
 --   H4 resolve/cancel: unlocked fetch club_id → club lock → re-read+revalidate; authz after lock
 --   M1 DEFINER helpers + FORCE RLS recursion proof; search_path=''; revoke manage EXECUTE
 --   M2 COMMIT assertions: DML/TRUNCATE/cols/PUBLIC/anon/RPC allowlist; rooms residual
---   M3 pending/resubmit caps = PROPOSALS only (numbers need user OK; no paid)
 --   M4 reject NULL booleans; already-member before capacity; approvee revalidate;
 --      join_mode change + kick-rejoin = PROPOSALS; edit RPC not in 014
+--
+-- 8.1.2 R2 harden (user-approved):
+--   M3 ENFORCED in request_club_join under club→user advisories:
+--     pending ≤10 / member; pending ≤50 / club; creates ≤20 / member / 24h
+--     (count creates even if later cancelled/rejected); reject cooldown 24h same club+user
+--   Ended host leave: allow; atomically NULL host_user_id + delete host membership;
+--     member_count stays frozen snapshot (H2)
+--   Privilege: assert ALL columns of 4 club tables deny INSERT/UPDATE for clients;
+--     DEFINER owner must be superuser OR BYPASSRLS
+--   delegate_club_host: sort user advisories by actual hashtext key values
+--   resolve approve: re-check applicant onboarding_completed_at
+--   Rollback comments: tables before funcs; destructive wipe needs SEPARATE user approval
 --
 -- Identity: Auth UUID only via auth.uid() / verified server path.
 -- Never store email / phone / real name. Never client-trust member_count.
@@ -50,7 +65,7 @@
 --   1) club advisory  pg_advisory_xact_lock(8140002, hashtext(club_id::text))
 --   2) user advisory  pg_advisory_xact_lock(8140001, hashtext(user_id::text))
 -- Create (no club yet): user lock only, then INSERT club + host member.
--- Delegate: club lock → two user locks in UUID text sort order (includes target host-cap).
+-- Delegate: club lock → two user locks sorted by hashtext(uid) key values (not UUID text).
 -- Resolve/cancel by request_id: unlocked club_id fetch → club lock → row locks (never
 --   lock request before club — that deadlocks with end_club updating pendings).
 -- Deadlock SQLSTATE 40P01: client should retry the RPC (xact advisory locks release on abort).
@@ -319,6 +334,15 @@ create index club_join_requests_club_status_idx
 
 create index club_join_requests_user_idx
   on public.club_join_requests (user_id, created_at desc);
+
+-- M3 R2: pending-per-user + reject-cooldown lookups (₩0; no paid jobs)
+create index club_join_requests_user_pending_idx
+  on public.club_join_requests (user_id)
+  where status = 'pending';
+
+create index club_join_requests_reject_lookup_idx
+  on public.club_join_requests (club_id, user_id, resolved_at desc)
+  where status = 'rejected';
 
 -- -----------------------------------------------------------------------------
 -- 5) Helpers (SECURITY DEFINER) — membership / role probes for RLS
@@ -916,12 +940,16 @@ declare
   uid uuid;
   c record;
   joined_n int;
+  pending_user_n int;
+  pending_club_n int;
+  recent_n int;
   req_id uuid;
   msg text;
 begin
   uid := public.club_require_completed_member();
   msg := nullif(btrim(coalesce(p_message, '')), '');
 
+  -- Lock order: club → user (caps counted under both advisories)
   perform pg_advisory_xact_lock(8140002, hashtext(p_club_id::text));
   perform pg_advisory_xact_lock(8140001, hashtext(uid::text));
 
@@ -950,8 +978,44 @@ begin
     raise exception 'club_join_cap_10' using errcode = '54000';
   end if;
 
-  -- M3 PROPOSAL (not enforced; numbers need user OK):
-  --   per-user pending ≤5; per-club pending ≤50; resubmit after reject ≥24h.
+  -- M3 R2 (user-approved): spam limits under existing advisories. No auto-delete jobs.
+  -- After reject: same user+club blocked 24h (cancel does NOT start cooldown).
+  if exists (
+    select 1
+    from public.club_join_requests r
+    where r.club_id = p_club_id
+      and r.user_id = uid
+      and r.status = 'rejected'
+      and r.resolved_at >= now() - interval '24 hours'
+  ) then
+    raise exception 'club_join_request_reject_cooldown_24h' using errcode = '54000';
+  end if;
+
+  select count(*)::int into pending_user_n
+  from public.club_join_requests r
+  where r.user_id = uid
+    and r.status = 'pending';
+  if pending_user_n >= 10 then
+    raise exception 'club_join_request_user_pending_cap_10' using errcode = '54000';
+  end if;
+
+  select count(*)::int into pending_club_n
+  from public.club_join_requests r
+  where r.club_id = p_club_id
+    and r.status = 'pending';
+  if pending_club_n >= 50 then
+    raise exception 'club_join_request_club_pending_cap_50' using errcode = '54000';
+  end if;
+
+  -- Count creates in last 24h even if later cancelled/rejected/approved.
+  select count(*)::int into recent_n
+  from public.club_join_requests r
+  where r.user_id = uid
+    and r.created_at >= now() - interval '24 hours';
+  if recent_n >= 20 then
+    raise exception 'club_join_request_rate_20_per_24h' using errcode = '54000';
+  end if;
+
   insert into public.club_join_requests (
     club_id, user_id, message, status, created_at
   ) values (
@@ -1038,11 +1102,19 @@ begin
     return jsonb_build_object('request_id', p_request_id, 'status', 'rejected');
   end if;
 
-  -- M4: already-member before capacity; revalidate approvee still a profile
+  -- M4 / R2: already-member before capacity; revalidate approvee profile + onboarding
   if not exists (
     select 1 from public.profiles p where p.user_id = req.user_id
   ) then
     raise exception 'club_approvee_gone' using errcode = 'P0002';
+  end if;
+  if not exists (
+    select 1
+    from public.profiles p
+    where p.user_id = req.user_id
+      and p.onboarding_completed_at is not null
+  ) then
+    raise exception 'club_approvee_onboarding_required' using errcode = '42501';
   end if;
 
   if exists (
@@ -1105,6 +1177,7 @@ declare
   uid uuid;
   c record;
   my_role text;
+  frozen_count int;
 begin
   uid := public.club_require_completed_member();
 
@@ -1122,8 +1195,28 @@ begin
   if my_role is null then
     raise exception 'club_not_member' using errcode = 'P0002';
   end if;
+
+  -- Active host: still must delegate or end. Ended host MAY leave.
   if my_role = 'host' then
-    raise exception 'club_host_must_delegate_or_end' using errcode = '42501';
+    if c.status = 'active' then
+      raise exception 'club_host_must_delegate_or_end' using errcode = '42501';
+    end if;
+    -- R2: ended host leave — atomically clear host_user_id + host membership.
+    -- member_count stays frozen snapshot (H2 trigger no-ops when status=ended).
+    frozen_count := c.member_count;
+    update public.clubs
+    set host_user_id = null,
+        updated_at = now()
+    where id = p_club_id
+      and status = 'ended';
+    delete from public.club_members
+    where club_id = p_club_id and user_id = uid;
+    return jsonb_build_object(
+      'id', p_club_id,
+      'left', true,
+      'ended_host_cleared', true,
+      'member_count', frozen_count
+    );
   end if;
 
   delete from public.club_members
@@ -1203,6 +1296,8 @@ declare
   uid uuid;
   c record;
   created_n int;
+  k_actor int;
+  k_target int;
 begin
   uid := public.club_require_completed_member();
   if p_new_host_user_id is null then
@@ -1210,13 +1305,19 @@ begin
   end if;
 
   perform pg_advisory_xact_lock(8140002, hashtext(p_club_id::text));
-  -- Lock both users in UUID order (same namespaces as create) — H1 race-safe vs create
-  if uid::text < p_new_host_user_id::text then
-    perform pg_advisory_xact_lock(8140001, hashtext(uid::text));
-    perform pg_advisory_xact_lock(8140001, hashtext(p_new_host_user_id::text));
+  -- R2: sort by actual advisory key values (hashtext), not UUID text — deterministic
+  -- lock order matching the keys that create_club / join use.
+  k_actor := hashtext(uid::text);
+  k_target := hashtext(p_new_host_user_id::text);
+  if k_actor < k_target then
+    perform pg_advisory_xact_lock(8140001, k_actor);
+    perform pg_advisory_xact_lock(8140001, k_target);
+  elsif k_target < k_actor then
+    perform pg_advisory_xact_lock(8140001, k_target);
+    perform pg_advisory_xact_lock(8140001, k_actor);
   else
-    perform pg_advisory_xact_lock(8140001, hashtext(p_new_host_user_id::text));
-    perform pg_advisory_xact_lock(8140001, hashtext(uid::text));
+    -- identical hashtext keys: one lock covers both
+    perform pg_advisory_xact_lock(8140001, k_actor);
   end if;
 
   select * into c from public.clubs where id = p_club_id for update;
@@ -1466,15 +1567,19 @@ comment on function public.create_club is
   'D8 race-safe create: user lock → create≤3 + join≤10 → club + host member + 1–3 tags. host_user_id := auth.uid().';
 comment on function public.join_club_open is
   'Open join: club→user locks, FOR UPDATE, already-member before capacity, join≤10; H2 trigger count.';
+comment on function public.request_club_join is
+  'M3 R2: under club→user locks — pending≤10/user, ≤50/club, creates≤20/user/24h, reject cooldown 24h. No auto-delete.';
+comment on function public.leave_club is
+  'Active host blocked (delegate/end). Ended host may leave: NULL host_user_id + delete host row; count frozen.';
 comment on function public.delegate_club_host is
-  'H1: club lock → sorted user locks → target active-host ≤3 (club_create_cap_3). Old host becomes member.';
+  'H1/R2: club lock → user locks sorted by hashtext key values → target active-host ≤3. Old host → member.';
 comment on function public.end_club is
   'D4/H3 host-only soft end. Retains host_user_id + host row. Freezes member_count. Cancels pendings under club lock.';
 comment on function public.resolve_club_join_request is
-  'H4 lock order: unlocked club_id → club→user locks → re-read. M4 NULL approve reject; already-member before capacity.';
+  'H4 lock order; M4 NULL approve reject; R2 approvee onboarding re-check; already-member before capacity.';
 
 -- -----------------------------------------------------------------------------
--- 10) COMMIT-time assertions (M2)
+-- 10) COMMIT-time assertions (M2 + R2 privilege polish)
 -- -----------------------------------------------------------------------------
 do $$
 declare
@@ -1482,6 +1587,7 @@ declare
   public_priv boolean;
   public_col_priv boolean;
   t text;
+  col_name text;
   tables text[] := array[
     'clubs',
     'club_members',
@@ -1504,7 +1610,24 @@ declare
   helper text;
   foid oid;
   prosecdef boolean;
-  bypass boolean;
+  owner_ok boolean;
+  definer_funcs text[] := array[
+    'is_club_member(uuid)',
+    'is_club_host_or_admin(uuid)',
+    'is_club_host(uuid)',
+    'club_require_completed_member()',
+    'club_members_sync_member_count()',
+    'create_club(text,text,text,text,text,integer,text[],text)',
+    'join_club_open(uuid)',
+    'request_club_join(uuid,text)',
+    'resolve_club_join_request(uuid,boolean)',
+    'leave_club(uuid)',
+    'kick_club_member(uuid,uuid)',
+    'delegate_club_host(uuid,uuid)',
+    'set_club_admin(uuid,uuid,boolean)',
+    'end_club(uuid)',
+    'cancel_club_join_request(uuid)'
+  ];
 begin
   foreach t in array tables loop
     select c.relrowsecurity, c.relforcerowsecurity
@@ -1528,6 +1651,24 @@ begin
       raise exception 'clubs_014_assert_no_client_dml_failed: %', t
         using errcode = '42501';
     end if;
+
+    -- R2: EVERY column denies INSERT/UPDATE for client roles
+    for col_name in
+      select a.attname
+      from pg_attribute a
+      where a.attrelid = ('public.' || t)::regclass
+        and a.attnum > 0
+        and not a.attisdropped
+    loop
+      if has_column_privilege('anon', 'public.' || t, col_name, 'INSERT')
+        or has_column_privilege('anon', 'public.' || t, col_name, 'UPDATE')
+        or has_column_privilege('authenticated', 'public.' || t, col_name, 'INSERT')
+        or has_column_privilege('authenticated', 'public.' || t, col_name, 'UPDATE')
+      then
+        raise exception 'clubs_014_assert_col_no_client_write_failed: %.%', t, col_name
+          using errcode = '42501';
+      end if;
+    end loop;
 
     select exists (
       select 1
@@ -1590,24 +1731,11 @@ begin
       using errcode = '42501';
   end if;
 
-  -- Public allowlist: anon SELECT on card cols; deny INSERT/UPDATE on sensitive cols
+  -- Public allowlist: anon SELECT on card cols
   if not has_column_privilege('anon', 'public.clubs', 'member_count', 'SELECT')
     or not has_column_privilege('anon', 'public.clubs', 'name', 'SELECT')
   then
     raise exception 'clubs_014_assert_public_allowlist_failed'
-      using errcode = '42501';
-  end if;
-
-  if has_column_privilege('anon', 'public.clubs', 'member_count', 'UPDATE')
-    or has_column_privilege('authenticated', 'public.clubs', 'member_count', 'UPDATE')
-    or has_column_privilege('anon', 'public.clubs', 'member_count', 'INSERT')
-    or has_column_privilege('authenticated', 'public.clubs', 'member_count', 'INSERT')
-    or has_column_privilege('anon', 'public.clubs', 'host_user_id', 'UPDATE')
-    or has_column_privilege('authenticated', 'public.clubs', 'host_user_id', 'UPDATE')
-    or has_column_privilege('anon', 'public.clubs', 'host_user_id', 'INSERT')
-    or has_column_privilege('authenticated', 'public.clubs', 'host_user_id', 'INSERT')
-  then
-    raise exception 'clubs_014_assert_sensitive_cols_immutable_failed'
       using errcode = '42501';
   end if;
 
@@ -1633,13 +1761,8 @@ begin
       using errcode = '42501';
   end if;
 
-  -- M1: RLS helpers are SECURITY DEFINER; owner preferably BYPASSRLS under FORCE RLS
-  foreach helper in array array[
-    'is_club_member(uuid)',
-    'is_club_host_or_admin(uuid)',
-    'is_club_host(uuid)',
-    'club_members_sync_member_count()'
-  ] loop
+  -- R2: every SECURITY DEFINER club func owner is superuser OR BYPASSRLS
+  foreach helper in array definer_funcs loop
     select p.oid, p.prosecdef into foid, prosecdef
     from pg_proc p
     where p.oid = ('public.' || helper)::regprocedure;
@@ -1647,13 +1770,13 @@ begin
       raise exception 'clubs_014_assert_definer_failed: %', helper
         using errcode = '42501';
     end if;
-    select rol.rolbypassrls into bypass
+    select (rol.rolbypassrls or rol.rolsuper) into owner_ok
     from pg_proc p
     join pg_roles rol on rol.oid = p.proowner
     where p.oid = foid;
-    if bypass is not true then
+    if owner_ok is not true then
       raise exception
-        'clubs_014_assert_owner_bypassrls_failed: % — FORCE RLS + DEFINER needs owner BYPASSRLS (Supabase postgres)',
+        'clubs_014_assert_owner_bypassrls_or_superuser_failed: % — FORCE RLS + DEFINER needs owner BYPASSRLS or superuser',
         helper
         using errcode = '42501';
     end if;
@@ -1671,12 +1794,12 @@ end $$;
 commit;
 
 -- =============================================================================
--- M3 / M4 PROPOSALS (not applied — numbers / product OK needed; ₩0; no paid)
+-- M3 APPLIED (R2) · M4 remaining PROPOSALS (product OK still needed; ₩0; no paid)
 -- =============================================================================
--- M3 pending request caps (PROPOSAL):
---   • per-user pending join requests ≤ 5 across all clubs
---   • per-club pending queue ≤ 50
---   • after reject/cancel: resubmit cooldown ≥ 24h for same (club,user)
+-- M3 (ENFORCED in request_club_join under advisories):
+--   • pending ≤10 / member · pending ≤50 / club · creates ≤20 / member / 24h
+--   • reject → same club+user cooldown 24h (cancel does not start cooldown)
+--   • no auto-delete jobs / no paid services
 -- M4 join_mode change pending policy (PROPOSAL; edit_club RPC separate later):
 --   • approval → open: cancel all pending with status=cancelled, resolved_by=host
 --   • open → approval: no pending to migrate; new joins use request path
@@ -1717,17 +1840,32 @@ commit;
 --   has_column_privilege('anon','public.clubs','member_count','SELECT') as anon_count, -- true
 --   has_table_privilege('authenticated','public.clubs','INSERT') as auth_clubs_ins,    -- false
 --   has_table_privilege('authenticated','public.clubs','TRUNCATE') as auth_clubs_trunc, -- false
+--   has_column_privilege('authenticated','public.clubs','host_user_id','INSERT') as auth_host_ins, -- false
+--   has_column_privilege('authenticated','public.club_members','role','UPDATE') as auth_role_upd, -- false
 --   has_function_privilege('authenticated','public.create_club(text,text,text,text,text,int,text[],text)','EXECUTE') as auth_create_rpc,
 --   has_function_privilege('anon','public.create_club(text,text,text,text,text,int,text[],text)','EXECUTE') as anon_create_rpc; -- false
 -- -- residual:
 -- select has_column_privilege('anon','public.rooms','host_token_hash','SELECT') as rooms_hash; -- false
 -- -- H3: ended club host may delete profile (SET NULL); active host delete fails CHECK
 -- -- H2: delete non-host profile member → active member_count decrements once
+-- -- R2: ended host leave_club clears host_user_id; member_count unchanged
+-- -- R2: 11th pending / user → club_join_request_user_pending_cap_10
+-- -- R2: reject then re-request <24h → club_join_request_reject_cooldown_24h
 
 -- =============================================================================
--- ROLLBACK (Preview only · explicit approval · DESTROYS club data)
+-- ROLLBACK (Preview only)
+-- *** DESTRUCTIVE DATA WIPE — REQUIRES SEPARATE EXPLICIT USER APPROVAL ***
+-- *** DO NOT AUTO-RUN. Do not paste unless user separately OK'd rollback. ***
+-- Dependency order: DROP TABLES first (cascades policies + triggers), THEN
+-- functions (avoids "cannot drop function … because other objects depend on it").
 -- =============================================================================
 -- begin;
+-- -- 1) Tables first — destroys all club rows / policies / triggers
+-- drop table if exists public.club_join_requests;
+-- drop table if exists public.club_interest_tags;
+-- drop table if exists public.club_members;
+-- drop table if exists public.clubs;
+-- -- 2) Then RPCs + helpers + trigger functions
 -- drop function if exists public.cancel_club_join_request(uuid);
 -- drop function if exists public.end_club(uuid);
 -- drop function if exists public.set_club_admin(uuid, uuid, boolean);
@@ -1745,8 +1883,4 @@ commit;
 -- drop function if exists public.is_club_host(uuid);
 -- drop function if exists public.is_club_host_or_admin(uuid);
 -- drop function if exists public.is_club_member(uuid);
--- drop table if exists public.club_join_requests;
--- drop table if exists public.club_interest_tags;
--- drop table if exists public.club_members;
--- drop table if exists public.clubs;
 -- commit;

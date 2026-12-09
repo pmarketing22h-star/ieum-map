@@ -28,7 +28,7 @@ const STEP_TITLE: Record<OnboardingStep, string> = {
 };
 
 /**
- * Phase 5.3 — nickname → avatar → interests → map.
+ * Phase 5.3 / 7.7 — nickname → avatar → interests → HOME.
  * Interests complete only via complete_member_onboarding RPC (DB).
  * Existing DB nick+avatar → start at interests (no forced nick reset).
  */
@@ -51,7 +51,7 @@ export default function OnboardingPage() {
 
         const effective = remote ?? profile;
         if (effective?.onboardingCompleted) {
-          router.replace("/map");
+          router.replace("/home");
           return;
         }
         setStep(resolveOnboardingStep(effective, userId));
@@ -165,7 +165,7 @@ export default function OnboardingPage() {
               );
               return;
             }
-            router.replace("/map");
+            router.replace("/home");
           }}
         />
       ) : null}

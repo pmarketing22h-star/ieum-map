@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" role="img" aria-label="픽셀 나의 방">
+  <title>I:EUM pixel my room</title>
+  <rect width="320" height="180" fill="#f3ecda"/>
+  <!-- walls -->
+  <rect x="0" y="0" width="320" height="108" fill="#e8dcc4"/>
+  <rect x="0" y="108" width="320" height="72" fill="#d9c7a0"/>
+  <!-- window -->
+  <rect x="210" y="28" width="72" height="52" fill="#cfe8f4"/>
+  <rect x="210" y="28" width="72" height="52" fill="none" stroke="#5a3420" stroke-width="4"/>
+  <rect x="244" y="28" width="4" height="52" fill="#5a3420"/>
+  <rect x="210" y="52" width="72" height="4" fill="#5a3420"/>
+  <!-- rug -->
+  <rect x="56" y="126" width="120" height="40" fill="#7a9e7e"/>
+  <rect x="64" y="134" width="104" height="24" fill="#4f7354"/>
+  <!-- bed -->
+  <rect x="28" y="88" width="88" height="36" fill="#fff8ea"/>
+  <rect x="28" y="78" width="88" height="14" fill="#1f5c3a"/>
+  <rect x="36" y="96" width="28" height="16" fill="#c4b0e0"/>
+  <!-- desk -->
+  <rect x="150" y="96" width="56" height="28" fill="#5a3420"/>
+  <rect x="156" y="84" width="20" height="16" fill="#e8b84a"/>
+  <rect x="180" y="88" width="16" height="12" fill="#7a9e7e"/>
+  <!-- chest -->
+  <rect x="250" y="118" width="40" height="28" fill="#c4a878"/>
+  <rect x="250" y="112" width="40" height="10" fill="#5a3420"/>
+  <rect x="266" y="122" width="8" height="8" fill="#e8b84a"/>
+  <!-- plant -->
+  <rect x="12" y="128" width="10" height="20" fill="#5a3420"/>
+  <rect x="4" y="112" width="26" height="18" fill="#1f5c3a"/>
+</svg>

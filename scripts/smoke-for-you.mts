@@ -187,19 +187,21 @@ const tie = rankRoomsForYou(["music"], tieRooms, { b: 4, a: 1 });
 assert.equal(tie[0]!.room.id, "b");
 assert.equal(tie[1]!.room.id, "a");
 
-// Route + chrome + CSS contract
+// Route + chrome + CSS contract (Phase 7.7: FOR YOU lives in shared IeumAppNav)
 const page = readFileSync(join(root, "src/app/for-you/page.tsx"), "utf8");
 assert.ok(page.includes("ForYouPage"));
 const chrome = readFileSync(join(root, "src/components/map/MapChrome.tsx"), "utf8");
-assert.ok(chrome.includes('href="/for-you"'));
-assert.ok(chrome.includes("FOR YOU"));
+assert.ok(chrome.includes("IeumAppNav"));
+const nav = readFileSync(join(root, "src/components/nav/IeumAppNav.tsx"), "utf8");
+assert.ok(nav.includes("FOR YOU"));
+assert.ok(nav.includes("APP_PATHS.forYou") || nav.includes('"/for-you"'));
 const seoul = readFileSync(join(root, "src/components/map/SeoulMap.tsx"), "utf8");
 assert.ok(seoul.includes('searchParams.get("room")'));
 assert.ok(seoul.includes('searchParams.get("event")'));
 const css = readFileSync(join(root, "src/app/globals.css"), "utf8");
 assert.ok(css.includes(".for-you"));
 assert.ok(css.includes("--ieum-lavender"));
-assert.ok(css.includes(".map-chrome__for-you"));
+assert.ok(css.includes(".ieum-nav"));
 
 // Privacy: FOR YOU room card must not mention peer profile interests
 const roomCard = readFileSync(

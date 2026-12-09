@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import type { EventFilterChip } from "@/lib/events/types";
 import type { GeoStatus, PlaceSearchResult } from "@/lib/map/types";
-import { AuthChrome } from "@/components/auth/AuthChrome";
+import { IeumAppNav } from "@/components/nav/IeumAppNav";
 import { PlaceSearch } from "./PlaceSearch";
 
 export type { EventFilterChip };
@@ -76,17 +75,9 @@ export function MapChrome({
 
   return (
     <>
-      <header className="map-chrome">
-        <div className="map-chrome__brand">
-          <span className="map-chrome__mark" aria-hidden>
-            ▣
-          </span>
-          <div>
-            <p className="map-chrome__title">IEUM MAP</p>
-            <p className="map-chrome__tag">Seoul · PIXEL / WAVE</p>
-          </div>
-        </div>
-
+      {/* Compact shared nav — floating; does not own map canvas height. */}
+      <IeumAppNav active="map" variant="overlay" />
+      <header className="map-chrome map-chrome--with-nav">
         <div className="map-chrome__actions">
           <span className="map-chrome__stat">
             {roomCount}개 방
@@ -94,17 +85,6 @@ export function MapChrome({
             {" · "}
             {providerLabel}
           </span>
-          <AuthChrome />
-          <Link
-            href="/for-you"
-            className="map-chrome__for-you"
-            title="FOR YOU 개인 추천"
-          >
-            <span className="map-chrome__for-you-star" aria-hidden>
-              ✦
-            </span>
-            FOR YOU
-          </Link>
           {interestToggle ? (
             <button
               type="button"

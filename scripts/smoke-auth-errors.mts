@@ -157,7 +157,7 @@ assert.equal(resolvePostAuthPath(localOnly, "u1"), "/onboarding");
 assert.equal(resolvePostAuthPath(dbReady, "u1"), "/onboarding");
 markOnboardingSoftComplete("u1");
 assert.equal(resolvePostAuthPath(dbReady, "u1"), "/onboarding");
-assert.equal(resolvePostAuthPath(complete, "u1"), "/map");
+assert.equal(resolvePostAuthPath(complete, "u1"), "/home");
 assert.equal(resolvePostAuthPath(localOnly, "u1"), "/onboarding");
 
 {

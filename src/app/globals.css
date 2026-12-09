@@ -211,12 +211,39 @@ button {
   text-transform: uppercase;
 }
 
+/* Phase 8.6.3 — top row wraps: culture filters + right rail (locate/create + search) */
+.map-chrome__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.55rem 1rem;
+  width: 100%;
+}
+
+.map-chrome__top-spacer {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.map-chrome__rail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin-left: auto;
+  flex: 0 1 28rem;
+  max-width: min(100%, 28rem);
+  pointer-events: auto;
+}
+
 .map-chrome__actions {
   display: flex;
   align-items: center;
   gap: 0.65rem;
   flex-wrap: wrap;
   justify-content: flex-end;
+  width: 100%;
   animation: brand-rise 700ms 80ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
@@ -373,12 +400,9 @@ button {
 }
 
 .map-chrome__search {
-  position: absolute;
-  top: 5.35rem;
-  left: 50%;
+  position: relative;
   z-index: 22;
-  width: min(420px, calc(100vw - 2rem));
-  transform: translateX(-50%);
+  width: min(320px, 100%);
   pointer-events: none;
   animation: brand-rise 700ms 120ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
@@ -409,6 +433,7 @@ button {
 /* —— Place search —— */
 .place-search {
   position: relative;
+  width: 100%;
 }
 
 .place-search__row {
@@ -468,7 +493,12 @@ button {
 }
 
 .place-search__panel {
-  margin-top: 0.35rem;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 0.35rem);
+  z-index: 30;
+  margin-top: 0;
   max-height: min(42dvh, 280px);
   overflow: auto;
   background: color-mix(in srgb, #fff8ea 96%, white);
@@ -2380,20 +2410,23 @@ button {
 }
 
 /* —— Phase 4.2 compact event filters / smaller markers / preview —— */
+/* Phase 8.6.3 — in-flow under chrome top; wraps clear of search rail */
 .map-event-filters {
-  position: absolute;
-  top: 5.35rem;
-  left: 50%;
-  z-index: 22;
-  transform: translateX(-50%);
+  position: relative;
+  top: auto;
+  left: auto;
+  z-index: 21;
+  transform: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 0.22rem;
-  max-width: min(92vw, 34rem);
+  flex: 1 1 14rem;
+  max-width: min(100%, 34rem);
   padding: 0.2rem 0.3rem;
   pointer-events: auto;
+  animation: brand-rise 700ms 100ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 .map-event-filters__chip {
@@ -3659,6 +3692,12 @@ button {
     align-items: stretch;
   }
 
+  .map-chrome__rail {
+    align-items: stretch;
+    max-width: none;
+    width: 100%;
+  }
+
   .map-chrome__actions {
     justify-content: flex-start;
     gap: 0.45rem;
@@ -3675,13 +3714,22 @@ button {
     justify-content: center;
   }
 
+  .map-chrome__top {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .map-chrome__rail {
+    margin-left: 0;
+    max-width: none;
+    flex: 1 1 auto;
+    width: 100%;
+    align-items: stretch;
+  }
+
+  /* Phase 8.6.3 — keep search under actions (wrap); dropdown opens below */
   .map-chrome__search {
-    top: auto;
-    left: 0.75rem;
-    right: 0.75rem;
-    width: auto;
-    transform: none;
-    bottom: 1rem;
+    width: 100%;
     z-index: 28;
   }
 
@@ -3689,7 +3737,8 @@ button {
     position: absolute;
     left: 0;
     right: 0;
-    bottom: calc(100% + 0.35rem);
+    top: calc(100% + 0.35rem);
+    bottom: auto;
     margin-top: 0;
     max-height: min(38dvh, 240px);
   }
@@ -3698,15 +3747,13 @@ button {
     right: 0.75rem;
     left: 0.75rem;
     width: auto;
-    bottom: 4.5rem;
+    bottom: 1.25rem;
   }
 
   .map-event-filters {
-    top: 8.6rem;
-    left: 0.75rem;
-    right: 0.75rem;
-    width: auto;
-    transform: none;
+    max-width: none;
+    width: 100%;
+    flex: 1 1 auto;
     justify-content: flex-start;
   }
 
@@ -3715,12 +3762,12 @@ button {
     right: 0.75rem;
     left: 0.75rem;
     width: auto;
-    bottom: 4.5rem;
+    bottom: 1.25rem;
   }
 
   .map-legend {
     left: 0.75rem;
-    bottom: 4.6rem;
+    bottom: 1.35rem;
   }
 
   .create-panel {
@@ -6444,10 +6491,7 @@ a.auth-chrome__trigger {
   padding-top: 3.55rem;
 }
 
-.seoul-map:has(.ieum-nav--overlay) .map-chrome__search,
-.seoul-map:has(.ieum-nav--overlay) .map-event-filters {
-  top: 6.55rem;
-}
+/* Phase 8.6.3 — search/filters live in .map-chrome__top flow; no absolute top offset */
 
 .my-room-header--nav,
 .for-you-header--nav {
@@ -6853,10 +6897,6 @@ a.auth-chrome__trigger {
 
   .map-chrome--with-nav {
     padding-top: 3.9rem;
-  }
-
-  .seoul-map:has(.ieum-nav--overlay) .map-event-filters {
-    top: 7.2rem;
   }
 
   .ieum-home__grid {

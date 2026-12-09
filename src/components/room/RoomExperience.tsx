@@ -341,6 +341,10 @@ export function RoomExperience({ room }: RoomExperienceProps) {
     [actor, peerAvatarBySession, profileTick],
   );
 
+  // Stable channel wrapper — do NOT depend on profileTick (that remounted
+  // PhaserHost + cleared ChatDock on every peer chat/profile enrich).
+  // withTrustedDisplay peeks live cache at event time; resolveChatAvatar
+  // still reacts to profileTick for already-rendered bubbles.
   const liveChannel = useMemo(() => {
     if (!channel || !actor) return null;
     const selfSessionId = actor.sessionId;
@@ -354,7 +358,14 @@ export function RoomExperience({ room }: RoomExperienceProps) {
         );
       },
     } satisfies RoomSyncChannel;
-  }, [channel, actor, attestedSelfUserId, profileTick]);
+  }, [channel, actor, attestedSelfUserId]);
+
+  // Memoize so PhaserHost / ChatDock do not see a fresh object every render
+  // (occupancy / peerAvatar / profileTick re-renders used to remount Phaser).
+  const identity = useMemo(
+    () => (actor ? toGuestIdentity(actor) : null),
+    [actor],
+  );
 
   if (closedNotice) {
     return (
@@ -422,7 +433,7 @@ export function RoomExperience({ room }: RoomExperienceProps) {
     );
   }
 
-  if (!actor) {
+  if (!actor || !identity) {
     return (
       <div className="room-experience room-experience--gate">
         <JoinGate roomName={room.name} onJoin={handleGuestJoin} />
@@ -430,7 +441,6 @@ export function RoomExperience({ room }: RoomExperienceProps) {
     );
   }
 
-  const identity = toGuestIdentity(actor);
   // Self header: Auth path only (attested member → profiles_public / own profile).
   const headerNick =
     (attestedSelfUserId && peekCachedPublicNickname(attestedSelfUserId)) ||

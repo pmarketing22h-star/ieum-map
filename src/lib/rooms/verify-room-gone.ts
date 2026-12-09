@@ -47,24 +47,29 @@ export function verifyRoomGone(
   const id = roomId.trim();
   if (!id) return Promise.resolve("uncertain");
 
-  const existing = inflight.get(id);
-  if (existing) return existing;
+  // force: skip throttle + do not join a pre-delete inflight "exists" verdict
+  // (host delete confirm must re-GET after DELETE returns).
+  if (!opts?.force) {
+    const existing = inflight.get(id);
+    if (existing) return existing;
 
-  const now = Date.now();
-  const prevAt = lastStartedAt.get(id) ?? 0;
-  if (!opts?.force && now - prevAt < THROTTLE_MS) {
-    const cached = lastVerdict.get(id);
-    if (cached) return Promise.resolve(cached);
+    const now = Date.now();
+    const prevAt = lastStartedAt.get(id) ?? 0;
+    if (now - prevAt < THROTTLE_MS) {
+      const cached = lastVerdict.get(id);
+      if (cached) return Promise.resolve(cached);
+    }
   }
 
-  lastStartedAt.set(id, now);
+  lastStartedAt.set(id, Date.now());
   const pending = fetchRoomGoneOnce(id, opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS)
     .then((verdict) => {
       lastVerdict.set(id, verdict);
       return verdict;
     })
     .finally(() => {
-      inflight.delete(id);
+      // Only clear if we are still the active inflight for this id.
+      if (inflight.get(id) === pending) inflight.delete(id);
     });
   inflight.set(id, pending);
   return pending;

@@ -37,15 +37,18 @@ import type {
 import { useMapActiveRooms } from "@/lib/map/use-map-active-rooms";
 import {
   DEFAULT_MAP_VIEW,
+  markRoomDeleted,
   mergeRoomLists,
   readMapViewSession,
   writeMapViewSession,
   type MapView,
 } from "@/lib/map/view-session";
 import { matchInterests } from "@/lib/matching";
+import { fetchRooms } from "@/lib/rooms/client";
 import {
   hasHostToken,
   listHostRoomHints,
+  setHostTokenOwner,
   subscribeHostTokenOwner,
 } from "@/lib/rooms/host-token";
 import type { Room } from "@/lib/rooms/types";
@@ -109,8 +112,14 @@ function SeoulMapClient({
   persistenceLabel,
 }: SeoulMapProps) {
   // Phase 6.1/6.2/7.3 — own interests + saves from Auth cache (not per pan). Guests → null.
-  const { userId, ownInterestSlugs, interestsReady, ownSavedKeys, savesReady } =
-    useAuth();
+  const {
+    ready: authReady,
+    userId,
+    ownInterestSlugs,
+    interestsReady,
+    ownSavedKeys,
+    savesReady,
+  } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
   /** Phase 6.2 — "내 취향" toggle (logged-in only). Default ON. */
@@ -145,10 +154,45 @@ function SeoulMapClient({
 
   // Phase 5.5.1 — refresh host chrome when Auth switches member↔guest.
   useEffect(() => {
+    // Wait for Auth ready so we do not briefly force guest and hide member delete.
+    if (authReady) {
+      setHostTokenOwner(
+        userId ? { kind: "member", userId } : { kind: "guest" },
+      );
+    }
+    setCreatedHostIds(restoreCreatedHostIds());
     return subscribeHostTokenOwner(() => {
       setCreatedHostIds(restoreCreatedHostIds());
     });
+  }, [authReady, userId]);
+
+  // Reconcile room pins with live GET — drops tombstoned + stale SSR leftovers.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const latest = await fetchRooms();
+        if (cancelled) return;
+        setRooms((prev) => {
+          const next = mergeRoomLists(latest, prev);
+          writeMapViewSession({
+            view,
+            rooms: next,
+            selectedId: null,
+          });
+          return next;
+        });
+      } catch {
+        // Keep session merge; soft-nav tombstones still apply.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Mount-only reconcile (view captured for session write).
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional boot refetch
   }, []);
+
   const [draftPick, setDraftPick] = useState<MapPick | null>(null);
   const [userLocation, setUserLocation] = useState<MapPick | null>(null);
   const [searchHighlight, setSearchHighlight] = useState<
@@ -568,6 +612,7 @@ function SeoulMapClient({
   }
 
   function handleDeleted(roomId: string) {
+    markRoomDeleted(roomId);
     setRooms((prev) => {
       const next = prev.filter((room) => room.id !== roomId);
       writeMapViewSession({

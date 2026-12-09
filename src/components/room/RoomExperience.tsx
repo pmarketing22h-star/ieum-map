@@ -23,11 +23,7 @@ import { isDbMemberChatTrustEnabled } from "@/lib/chat/db-trust";
 import { useAuth } from "@/lib/auth/use-auth";
 import type { PixelAvatarConfig } from "@/lib/avatar/types";
 import { saveGuestIdentity, type GuestIdentity } from "@/lib/guest/identity";
-import {
-  mergeRoomLists,
-  readMapViewSession,
-  writeMapViewSession,
-} from "@/lib/map/view-session";
+import { removeRoomFromMapSession } from "@/lib/map/view-session";
 import { connectRoomChannel } from "@/lib/realtime/channel";
 import { publishMapPresence } from "@/lib/realtime/map-active-channel";
 import { createSpawnPose } from "@/lib/realtime/spawn";
@@ -278,18 +274,7 @@ export function RoomExperience({ room }: RoomExperienceProps) {
           }
           clearHostToken(room.id);
           mapPresence.disconnect();
-          const session = readMapViewSession();
-          if (session) {
-            const rooms = mergeRoomLists(
-              session.rooms.filter((item) => item.id !== room.id),
-              undefined,
-            );
-            writeMapViewSession({
-              ...session,
-              rooms,
-              selectedId: null,
-            });
-          }
+          removeRoomFromMapSession(room.id);
           setClosedNotice(true);
           router.push("/map", { scroll: false });
         })();

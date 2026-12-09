@@ -6,12 +6,6 @@ import { PixelAvatar } from "@/components/avatar/PixelAvatar";
 import { CreatorByline } from "@/components/map/CreatorByline";
 import type { PixelAvatarConfig } from "@/lib/avatar/types";
 import {
-  mergeRoomLists,
-  readMapViewSession,
-  writeMapViewSession,
-} from "@/lib/map/view-session";
-import {
-  clearHostToken,
   deleteRoomRequest,
   getHostToken,
 } from "@/lib/rooms/client";
@@ -56,20 +50,11 @@ export function RoomHeader({
     setDeleting(true);
     setError(null);
     try {
+      // deleteRoomRequest confirms GET 404, clears hostToken, tombstones map session.
+      // On failure it keeps hostToken and throws (KO error below).
       await deleteRoomRequest(room.id, token);
-      clearHostToken(room.id);
-      const session = readMapViewSession();
-      if (session) {
-        writeMapViewSession({
-          ...session,
-          rooms: mergeRoomLists(
-            session.rooms.filter((item) => item.id !== room.id),
-            undefined,
-          ),
-          selectedId: null,
-        });
-      }
       router.push("/map", { scroll: false });
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "방 삭제에 실패했습니다.");
       setDeleting(false);

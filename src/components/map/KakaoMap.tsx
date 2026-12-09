@@ -93,6 +93,8 @@ interface KakaoMapProps {
   /** Phase 6.2 — room/event ids with interest match (toggle ON). */
   interestMatchedRoomIds?: ReadonlySet<string>;
   interestMatchedEventIds?: ReadonlySet<string>;
+  /** Phase 7.3 — event canonical ids that are saved (tourapi:/seoul:). */
+  savedEventIds?: ReadonlySet<string>;
 }
 
 function loadKakaoSdk(appKey: string): Promise<void> {
@@ -143,6 +145,7 @@ export function KakaoMap({
   onEventItemClick,
   interestMatchedRoomIds,
   interestMatchedEventIds,
+  savedEventIds,
 }: KakaoMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<KakaoMapInstance | null>(null);
@@ -317,6 +320,9 @@ export function KakaoMap({
       const selected = selectedEventId === item.event.id;
       const interestMatch =
         interestMatchedEventIds?.has(item.event.id) ?? false;
+      const saved =
+        item.stack.some((ev) => savedEventIds?.has(ev.id) ?? false) ||
+        (savedEventIds?.has(item.event.id) ?? false);
       content.className = eventMarkerClassName({
         kakao: true,
         selected,
@@ -326,10 +332,12 @@ export function KakaoMap({
           ? kakaoLevelToZoom(mapRef.current.getLevel())
           : initialView.zoom,
         interestMatch,
+        saved,
       });
       content.innerHTML = buildEventMarkerInnerHtml("", "", item.event, {
         stackCount: item.stack.length,
         interestMatch,
+        saved,
       });
       content.querySelector("strong")!.textContent = item.event.title;
       content.querySelector(".ieum-event-marker__label span")!.textContent =
@@ -353,7 +361,13 @@ export function KakaoMap({
       overlay.setMap(map);
       eventOverlaysRef.current.push(overlay);
     }
-  }, [eventItems, selectedEventId, interestMatchedEventIds, initialView.zoom]);
+  }, [
+    eventItems,
+    selectedEventId,
+    interestMatchedEventIds,
+    savedEventIds,
+    initialView.zoom,
+  ]);
 
   useEffect(() => {
     if (!mapRef.current || !window.kakao) return;

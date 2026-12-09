@@ -31,6 +31,8 @@ interface MapChromeProps {
    * Default ON when provided. OFF hides purple stars only (rooms/events stay).
    */
   interestToggle?: { on: boolean; onChange: (next: boolean) => void } | null;
+  /** Phase 7.3 — pink heart = saved (member session only). */
+  showSavedLegend?: boolean;
 }
 
 const FILTERS: { id: EventFilterChip; label: string }[] = [
@@ -62,6 +64,7 @@ export function MapChrome({
   eventsStale = false,
   eventsConfigured = false,
   interestToggle = null,
+  showSavedLegend = false,
 }: MapChromeProps) {
   const [legendOpen, setLegendOpen] = useState(false);
   const locating = geoStatus === "locating";
@@ -240,6 +243,15 @@ export function MapChrome({
                   aria-hidden
                 />
                 내 취향 일치
+              </li>
+            ) : null}
+            {showSavedLegend ? (
+              <li>
+                <span
+                  className="map-legend__swatch map-legend__swatch--saved"
+                  aria-hidden
+                />
+                저장한 장소·행사
               </li>
             ) : null}
             <li>

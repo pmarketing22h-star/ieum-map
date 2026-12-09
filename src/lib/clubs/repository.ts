@@ -7,9 +7,11 @@ import type { PixelAvatarConfig } from "@/lib/avatar/types";
 import { createClubAnonClient, createClubUserClient } from "./client";
 import { mapClubError } from "./errors";
 import type {
+  ClubChatMessage,
   ClubDetail,
   ClubJoinRequestState,
   ClubListQuery,
+  ClubMemberRole,
   ClubMemberView,
   ClubMembershipState,
   ClubPublicCard,
@@ -537,6 +539,156 @@ export async function fetchClubJoinMode(
       join_mode: String((data as { join_mode: string }).join_mode),
       status: String((data as { status: string }).status),
     };
+  } catch (e) {
+    return { ok: false, error: mapClubError(e) };
+  }
+}
+
+type ClubMessageRpcRow = {
+  id?: unknown;
+  club_id?: unknown;
+  sender_user_id?: unknown;
+  body?: unknown;
+  created_at?: unknown;
+};
+
+function parseRpcMessageRows(raw: unknown): ClubMessageRpcRow[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw as ClubMessageRpcRow[];
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed) ? (parsed as ClubMessageRpcRow[]) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+async function loadMemberRoles(
+  sb: SupabaseClient,
+  clubId: string,
+  userIds: string[],
+): Promise<Map<string, ClubMemberRole | string>> {
+  const out = new Map<string, ClubMemberRole | string>();
+  const unique = [...new Set(userIds.map((id) => id.trim()).filter(Boolean))];
+  if (unique.length === 0) return out;
+
+  const { data, error } = await sb
+    .from("club_members")
+    .select("user_id, role")
+    .eq("club_id", clubId)
+    .in("user_id", unique);
+  if (error || !data) return out;
+
+  for (const row of data as Array<{ user_id?: unknown; role?: unknown }>) {
+    const userId = String(row.user_id ?? "").trim();
+    const role = String(row.role ?? "").trim();
+    if (!userId || !role) continue;
+    out.set(userId, role);
+  }
+  return out;
+}
+
+async function enrichClubMessages(
+  sb: SupabaseClient,
+  clubId: string,
+  rows: ClubMessageRpcRow[],
+): Promise<ClubChatMessage[]> {
+  const senderIds = rows
+    .map((r) =>
+      r.sender_user_id == null ? "" : String(r.sender_user_id).trim(),
+    )
+    .filter(Boolean);
+  const [profiles, roles] = await Promise.all([
+    loadPublicProfiles(sb, senderIds),
+    loadMemberRoles(sb, clubId, senderIds),
+  ]);
+
+  return rows.map((row) => {
+    const id = String(row.id ?? "").trim();
+    const sender =
+      row.sender_user_id == null
+        ? null
+        : String(row.sender_user_id).trim() || null;
+    const profile = sender ? profiles.get(sender) : undefined;
+    return {
+      id,
+      club_id: String(row.club_id ?? clubId),
+      sender_user_id: sender,
+      body: String(row.body ?? ""),
+      created_at: String(row.created_at ?? ""),
+      nickname: profile?.nickname?.trim() || (sender ? "탈퇴한 회원" : "알 수 없음"),
+      avatar: profile?.avatar ?? null,
+      role: sender ? (roles.get(sender) ?? null) : null,
+    };
+  });
+}
+
+export async function rpcListClubMessages(
+  accessToken: string,
+  clubId: string,
+  opts?: {
+    beforeCreatedAt?: string | null;
+    beforeId?: string | null;
+    limit?: number;
+  },
+): Promise<
+  | { ok: true; messages: ClubChatMessage[]; limit: number }
+  | { ok: false; error: ReturnType<typeof mapClubError> }
+> {
+  try {
+    const sb = createClubUserClient(accessToken);
+    const limit = Math.min(50, Math.max(1, opts?.limit ?? 40));
+    const result = await callRpc<{
+      club_id?: string;
+      messages?: unknown;
+      limit?: number;
+    }>(sb, "list_club_messages", {
+      p_club_id: clubId,
+      p_before_created_at: opts?.beforeCreatedAt ?? null,
+      p_before_id: opts?.beforeId ?? null,
+      p_limit: limit,
+    });
+    if (!result.ok) return result;
+
+    const rows = parseRpcMessageRows(result.data?.messages);
+    const messages = await enrichClubMessages(sb, clubId, rows);
+    return {
+      ok: true,
+      messages,
+      limit: Number(result.data?.limit) || limit,
+    };
+  } catch (e) {
+    return { ok: false, error: mapClubError(e) };
+  }
+}
+
+export async function rpcSendClubMessage(
+  accessToken: string,
+  clubId: string,
+  body: string,
+): Promise<
+  | { ok: true; message: ClubChatMessage }
+  | { ok: false; error: ReturnType<typeof mapClubError> }
+> {
+  try {
+    const sb = createClubUserClient(accessToken);
+    const result = await callRpc<ClubMessageRpcRow>(sb, "send_club_message", {
+      p_club_id: clubId,
+      p_body: body,
+    });
+    if (!result.ok) return result;
+
+    const [enriched] = await enrichClubMessages(sb, clubId, [result.data]);
+    if (!enriched?.id) {
+      return {
+        ok: false,
+        error: mapClubError({ message: "club_unknown" }),
+      };
+    }
+    return { ok: true, message: enriched };
   } catch (e) {
     return { ok: false, error: mapClubError(e) };
   }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PixelAvatar } from "@/components/avatar/PixelAvatar";
+import { ClubChatPanel } from "@/components/clubs/ClubChatPanel";
 import { ClubConfirmModal } from "@/components/clubs/ClubConfirmModal";
 import { ClubCoverArt } from "@/components/clubs/ClubCoverArt";
 import { ClubLoginGuidance } from "@/components/clubs/ClubLoginGuidance";
@@ -51,7 +52,7 @@ interface ClubDetailScreenProps {
 }
 
 /**
- * Phase 8.4 — club hideout detail + join/manage. Chat deferred (준비 중).
+ * Phase 8.4/8.5.2 — club hideout detail + join/manage + poll-first chat.
  * Permissions enforced server-side; UI only gates menus.
  */
 export function ClubDetailScreen({ clubId }: ClubDetailScreenProps) {
@@ -527,10 +528,14 @@ export function ClubDetailScreen({ clubId }: ClubDetailScreenProps) {
               aria-label="클럽 채팅"
             >
               <h2 className="ieum-club-detail__section-title">클럽 채팅</h2>
-              <p className="ieum-club-detail__coming">준비 중</p>
-              <p className="ieum-club-detail__hint">
-                멤버 전용 채팅은 곧 열려요. 지금은 가입과 멤버 관리를 이용하세요.
-              </p>
+              <ClubChatPanel
+                key={`${club.id}:${userId ?? "guest"}:${isClubMember ? "1" : "0"}`}
+                clubId={club.id}
+                viewerUserId={userId}
+                isClubMember={isClubMember}
+                clubActive={clubActive}
+                onAccessLost={refresh}
+              />
             </section>
 
             {(isHost || isAdmin) && pendingRequests.length > 0 ? (

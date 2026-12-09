@@ -6,6 +6,7 @@ import { getSupabaseAuthClient } from "@/lib/supabase/auth-client";
 import { hasSupabaseEnv } from "@/lib/supabase/client";
 import type { ClubJoinMode, ClubRegionSido } from "./regions";
 import type {
+  ClubChatMessage,
   ClubDetail,
   ClubJoinRequestState,
   ClubMemberView,
@@ -345,6 +346,119 @@ export async function cancelClubJoinRequest(
   return memberPost(
     `/api/clubs/${encodeURIComponent(clubId)}/requests/${encodeURIComponent(requestId)}/cancel`,
   );
+}
+
+/** GET /api/clubs/[id]/messages — member JWT; no-store. */
+export async function fetchClubMessages(
+  clubId: string,
+  opts?: {
+    beforeCreatedAt?: string | null;
+    beforeId?: string | null;
+    limit?: number;
+  },
+): Promise<
+  ClubFetchResult<{ messages: ClubChatMessage[]; limit: number }>
+> {
+  const accessToken = await readAccessToken(true);
+  if (!accessToken) {
+    return {
+      ok: false,
+      error: "로그인이 필요해요.",
+      code: "club_not_authenticated",
+      status: 401,
+    };
+  }
+
+  const q = new URLSearchParams();
+  if (opts?.beforeCreatedAt) q.set("before_created_at", opts.beforeCreatedAt);
+  if (opts?.beforeId) q.set("before_id", opts.beforeId);
+  if (opts?.limit) q.set("limit", String(opts.limit));
+  const qs = q.toString();
+  const path = `/api/clubs/${encodeURIComponent(clubId)}/messages${
+    qs ? `?${qs}` : ""
+  }`;
+
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+    });
+  } catch {
+    return {
+      ok: false,
+      error: "네트워크 오류로 채팅을 불러오지 못했어요.",
+      status: 0,
+    };
+  }
+
+  if (!res.ok) {
+    const err = await parseError(res);
+    return { ok: false, error: err.error, code: err.code, status: res.status };
+  }
+
+  const body = (await res.json()) as {
+    messages?: ClubChatMessage[];
+    limit?: number;
+  };
+  return {
+    ok: true,
+    data: {
+      messages: Array.isArray(body.messages) ? body.messages : [],
+      limit: Number(body.limit) || 40,
+    },
+  };
+}
+
+/** POST /api/clubs/[id]/chat — member JWT; body 1–160. */
+export async function sendClubChatMessage(
+  clubId: string,
+  body: string,
+): Promise<ClubFetchResult<{ message: ClubChatMessage }>> {
+  const accessToken = await readAccessToken(true);
+  if (!accessToken) {
+    return {
+      ok: false,
+      error: "로그인이 필요해요.",
+      code: "club_not_authenticated",
+      status: 401,
+    };
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(`/api/clubs/${encodeURIComponent(clubId)}/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ body }),
+      cache: "no-store",
+    });
+  } catch {
+    return {
+      ok: false,
+      error: "네트워크 오류로 메시지를 보내지 못했어요.",
+      status: 0,
+    };
+  }
+
+  if (!res.ok) {
+    const err = await parseError(res);
+    return { ok: false, error: err.error, code: err.code, status: res.status };
+  }
+
+  const payload = (await res.json()) as { message?: ClubChatMessage };
+  if (!payload.message?.id) {
+    return {
+      ok: false,
+      error: "메시지를 보냈는지 확인할 수 없어요.",
+      status: res.status,
+    };
+  }
+  return { ok: true, data: { message: payload.message } };
 }
 
 export type ClubCreateDraft = {

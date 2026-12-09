@@ -317,3 +317,48 @@ export function parseClubListQuery(url: URL): ClubListQuery {
 
   return { page, limit, region_sido, join_mode, tag, q, mine };
 }
+
+/** Allowlisted chat send body — ignore client sender / id / created_at. */
+export function parseClubChatBody(
+  body: unknown,
+): { body: string } | { error: string; code: string } {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { error: "잘못된 요청입니다.", code: "club_bad_request" };
+  }
+  const record = body as Record<string, unknown>;
+  const raw = typeof record.body === "string" ? record.body : "";
+  const cleaned = raw.replace(/\s+/g, " ").trim();
+  if (!cleaned) {
+    return { error: "메시지를 입력해 주세요.", code: "club_chat_blank" };
+  }
+  if (cleaned.length > 160) {
+    return {
+      error: "메시지는 160자까지 보낼 수 있어요.",
+      code: "club_chat_too_long",
+    };
+  }
+  return { body: cleaned };
+}
+
+export type ClubMessagesQuery = {
+  beforeCreatedAt: string | null;
+  beforeId: string | null;
+  limit: number;
+};
+
+/** Cursor page for list_club_messages — soft default 40, clamp 1–50. */
+export function parseClubMessagesQuery(url: URL): ClubMessagesQuery {
+  const limitRaw = Number(url.searchParams.get("limit") ?? "40");
+  const limit =
+    Number.isFinite(limitRaw) && limitRaw >= 1
+      ? Math.min(50, Math.floor(limitRaw))
+      : 40;
+
+  const beforeCreatedAt =
+    (url.searchParams.get("before_created_at") ?? "").trim() || null;
+  const beforeIdRaw = (url.searchParams.get("before_id") ?? "").trim();
+  const beforeId =
+    beforeIdRaw && isClubUuid(beforeIdRaw) ? beforeIdRaw : null;
+
+  return { beforeCreatedAt, beforeId, limit };
+}

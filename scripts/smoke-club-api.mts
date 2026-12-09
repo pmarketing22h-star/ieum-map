@@ -9,7 +9,9 @@ import {
 } from "../src/lib/clubs/errors.ts";
 import {
   parseAdminBody,
+  parseClubChatBody,
   parseClubListQuery,
+  parseClubMessagesQuery,
   parseClubUuid,
   parseCreateClubBody,
   parseJoinBody,
@@ -37,7 +39,14 @@ const mustMap: Array<[string, number, RegExp]> = [
   ["club_already_member", 409, /이미/],
   ["club_join_request_pending", 409, /대기/],
   ["club_approvee_onboarding_required", 409, /온보딩/],
-  ["club_schema_missing", 503, /014/],
+  ["club_schema_missing", 503, /014|015/],
+  ["club_chat_blank", 400, /입력/],
+  ["club_chat_too_long", 400, /160/],
+  ["club_chat_read_only", 403, /종료|읽기|기록/],
+  ["club_chat_rate_burst", 429, /빨라요|기다려/],
+  ["club_chat_rate_user_burst", 429, /빨라요|기다려/],
+  ["club_chat_rate_dup", 429, /같은 메시지/],
+  ["club_chat_rate_repeat", 429, /같은 말/],
 ];
 
 for (const [code, status, re] of mustMap) {
@@ -218,6 +227,34 @@ assert.equal(listQ.limit, 20); // capped
 assert.equal(listQ.region_sido, "seoul");
 assert.equal(listQ.mine, true);
 assert.equal(listQ.q, "cafe");
+
+// --- Club chat body / cursor (Phase 8.5.2) ---
+assert.equal(
+  (parseClubChatBody({ body: "  " }) as { code?: string }).code,
+  "club_chat_blank",
+);
+assert.equal(
+  (parseClubChatBody({ body: "x".repeat(161) }) as { code?: string }).code,
+  "club_chat_too_long",
+);
+const chatOk = parseClubChatBody({
+  body: "  안녕  ",
+  sender_user_id: "spoof",
+  id: "client-id",
+});
+assert.ok(!("error" in chatOk));
+if (!("error" in chatOk)) {
+  assert.equal(chatOk.body, "안녕");
+}
+
+const msgQ = parseClubMessagesQuery(
+  new URL(
+    "http://localhost/api/clubs/x/messages?limit=99&before_created_at=2026-01-01T00:00:00Z&before_id=11111111-1111-4111-8111-111111111111",
+  ),
+);
+assert.equal(msgQ.limit, 50); // clamped
+assert.equal(msgQ.beforeCreatedAt, "2026-01-01T00:00:00Z");
+assert.equal(msgQ.beforeId, "11111111-1111-4111-8111-111111111111");
 
 // --- Auth guards: guest vs bad Bearer (same contract as rooms create) ---
 {

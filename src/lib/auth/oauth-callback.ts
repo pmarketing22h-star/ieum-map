@@ -214,7 +214,8 @@ export function navigateAfterOAuthSuccess(nextPath: string): boolean {
   if (postAuthNavigateStarted) return false;
   postAuthNavigateStarted = true;
   // Allowlist only — never open-redirect off-site or to unknown paths.
-  const target = safeAppPath(nextPath, APP_PATHS.map);
+  // Default post-auth landing is HOME; map deep-links still pass via allowlist.
+  const target = safeAppPath(nextPath, APP_PATHS.home);
   window.location.replace(target);
   return true;
 }

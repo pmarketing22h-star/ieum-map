@@ -1,6 +1,6 @@
 /**
- * Phase 7.6 — canonical app routes + open-redirect-safe path sanitizer.
- * HOME (`/home`) and CLUB (`/club`) reserved; map lives at `/map`.
+ * Phase 7.6/7.7 — canonical app routes + open-redirect-safe path sanitizer.
+ * HOME at `/home`; CLUB reserved (coming soon UI only); map at `/map`.
  */
 
 export const APP_PATHS = {

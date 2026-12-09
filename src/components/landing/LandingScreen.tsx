@@ -101,7 +101,7 @@ export function LandingScreen() {
                 {legacyPending
                   ? "지도로 연결 중…"
                   : showSignedInRedirect
-                    ? "이음으로 이동 중…"
+                    ? "HOME으로 이동 중…"
                     : "로그인 상태를 확인하고 있어요…"}
               </p>
               <div className="auth-loading" aria-hidden>

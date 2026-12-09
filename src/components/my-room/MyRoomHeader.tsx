@@ -1,26 +1,14 @@
 "use client";
 
-import Link from "next/link";
+import { IeumAppNav } from "@/components/nav/IeumAppNav";
 
-interface MyRoomHeaderProps {
-  mapHref?: string;
-}
-
-export function MyRoomHeader({ mapHref = "/map" }: MyRoomHeaderProps) {
+/**
+ * Phase 7.7 — MY ROOM uses shared I:EUM nav (HOME return via logo / HOME).
+ */
+export function MyRoomHeader(_props?: { mapHref?: string }) {
   return (
-    <header className="my-room-header">
-      <Link href={mapHref} className="my-room-header__back">
-        ← 지도로
-      </Link>
-      <div className="my-room-header__brand">
-        <span className="my-room-header__mark" aria-hidden>
-          ▣
-        </span>
-        <div>
-          <p className="my-room-header__logo">IEUM MAP</p>
-          <p className="my-room-header__tag">PIXEL ROOM · cream &amp; sage</p>
-        </div>
-      </div>
+    <header className="my-room-header my-room-header--nav">
+      <IeumAppNav active="my" variant="page" />
       <div className="my-room-header__title-wrap">
         <h1 className="my-room-header__title">MY ROOM</h1>
         <p className="my-room-header__tagline">나의 작은 픽셀 방</p>

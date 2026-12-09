@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 220" role="img" aria-label="픽셀 마을 지도">
+  <title>I:EUM pixel village map</title>
+  <defs>
+    <linearGradient id="mapSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d8efc4"/>
+      <stop offset="60%" stop-color="#fff8ea"/>
+      <stop offset="100%" stop-color="#e8dcc4"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="220" fill="url(#mapSky)"/>
+  <rect x="0" y="120" width="480" height="100" fill="#cfe3b8"/>
+  <rect x="20" y="108" width="100" height="28" fill="#a8cb88"/>
+  <rect x="140" y="100" width="140" height="36" fill="#b7d49a"/>
+  <rect x="320" y="112" width="140" height="24" fill="#a8cb88"/>
+  <!-- path -->
+  <rect x="210" y="130" width="40" height="14" fill="#e8d2a8"/>
+  <rect x="190" y="144" width="52" height="14" fill="#e0c894"/>
+  <rect x="164" y="158" width="64" height="14" fill="#e8d2a8"/>
+  <rect x="132" y="172" width="80" height="16" fill="#d9bf86"/>
+  <rect x="256" y="158" width="48" height="14" fill="#e8d2a8"/>
+  <rect x="288" y="172" width="64" height="16" fill="#d9bf86"/>
+  <!-- houses -->
+  <rect x="56" y="140" width="44" height="32" fill="#fff8ea"/>
+  <rect x="48" y="126" width="60" height="18" fill="#5a3420"/>
+  <rect x="72" y="152" width="10" height="20" fill="#1f5c3a"/>
+  <rect x="62" y="146" width="8" height="8" fill="#7a9e7e"/>
+  <rect x="360" y="136" width="52" height="36" fill="#fffdf6"/>
+  <rect x="350" y="120" width="72" height="18" fill="#3d5c4a"/>
+  <rect x="380" y="152" width="12" height="20" fill="#5a3420"/>
+  <rect x="368" y="144" width="8" height="8" fill="#e8b84a"/>
+  <!-- trees -->
+  <rect x="28" y="168" width="10" height="22" fill="#5a3420"/>
+  <rect x="14" y="148" width="38" height="24" fill="#1f5c3a"/>
+  <rect x="120" y="156" width="8" height="18" fill="#5a3420"/>
+  <rect x="108" y="138" width="32" height="22" fill="#4f7354"/>
+  <rect x="430" y="160" width="10" height="22" fill="#5a3420"/>
+  <rect x="416" y="140" width="38" height="24" fill="#1f5c3a"/>
+  <!-- markers -->
+  <rect x="228" y="118" width="12" height="12" fill="#ff5a45"/>
+  <rect x="232" y="110" width="4" height="8" fill="#ff5a45"/>
+  <rect x="300" y="126" width="10" height="10" fill="#1fbf9a"/>
+</svg>

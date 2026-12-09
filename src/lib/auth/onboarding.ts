@@ -1,7 +1,7 @@
 /**
- * Post-login routing: first members → onboarding; complete → map.
+ * Post-login routing: first members → onboarding; complete → HOME.
  * Phase 5.3: nick+avatar without onboarding_completed_at → interests step.
- * Phase 7.6: completed members temp → `/map` (HOME `/home` deferred to 7.7).
+ * Phase 7.7: completed members → `/home` (map remains `/map`).
  * Prefer DB `profiles` row (Auth UUID) over localStorage for branching.
  */
 
@@ -92,17 +92,19 @@ export function hasProfileBasics(
 
 /**
  * Post-login path (wait for Auth + profiles first).
- * - complete → `/map` (temp until Phase 7.7 HOME)
+ * - complete → `/home`
  * - interest_incomplete → /onboarding (interests)
  * - no_profile → /onboarding
  * Soft-complete localStorage must NOT skip DB completion.
+ * Callers with a safe deep-link (e.g. `/map?event=`) should prefer that
+ * after `safeAppPath` instead of this default.
  */
 export function resolvePostAuthPath(
   profile: MemberProfileStub | null,
   _userId: string,
 ): string {
   const kind = classifyMemberOnboarding(profile);
-  if (kind === "complete") return APP_PATHS.map;
+  if (kind === "complete") return APP_PATHS.home;
   return APP_PATHS.onboarding;
 }
 

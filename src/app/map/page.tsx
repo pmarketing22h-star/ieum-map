@@ -24,7 +24,7 @@ async function MapHome() {
   );
 }
 
-/** Phase 7.6 — map moved from `/` to `/map` (HOME stays `/home` later). */
+/** Phase 7.6/7.7 — map at `/map`; HOME hub at `/home`. */
 export default function MapPage() {
   return (
     <main>

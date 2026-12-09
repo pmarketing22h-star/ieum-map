@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/lib/auth/use-auth";
 import { fetchEventsList } from "@/lib/events/client";
@@ -101,8 +102,12 @@ function SeoulMapClient({
 }: SeoulMapProps) {
   // Phase 6.1/6.2 — own interests from Auth cache (not per pan). Guests → null.
   const { userId, ownInterestSlugs, interestsReady } = useAuth();
+  const router = useRouter();
+  const searchParams = useSearchParams();
   /** Phase 6.2 — "내 취향" toggle (logged-in only). Default ON. */
   const [interestStarsOn, setInterestStarsOn] = useState(true);
+  /** Phase 6.3 — deep-link from FOR YOU (?event= / ?room=). */
+  const deepLinkApplied = useRef<string | null>(null);
 
   // Logout / account switch → clear purple surface; next login starts ON.
   useEffect(() => {
@@ -187,6 +192,70 @@ function SeoulMapClient({
       if (bannerTimer.current) window.clearTimeout(bannerTimer.current);
     };
   }, []);
+
+  // Phase 6.3 — FOR YOU card → fly to coords + open detail; keep pins.
+  useEffect(() => {
+    const roomId = searchParams.get("room");
+    const eventId = searchParams.get("event");
+    if (!roomId && !eventId) return;
+
+    const key = roomId ? `room:${roomId}` : `event:${eventId}`;
+    if (deepLinkApplied.current === key) return;
+
+    if (roomId) {
+      const room = rooms.find((r) => r.id === roomId);
+      if (!room) return;
+      deepLinkApplied.current = key;
+      setSelectedEventId(null);
+      setEventStack(null);
+      setSelectedLandmark(null);
+      setSelectedId(room.id);
+      focusSeq.current += 1;
+      setFocusRequest({
+        id: focusSeq.current,
+        target: { lat: room.lat, lng: room.lng },
+        zoom: Math.max(view.zoom, 15),
+      });
+      router.replace("/", { scroll: false });
+      return;
+    }
+
+    if (eventId) {
+      // Wait until events feed has loaded (empty list on first paint is OK to skip).
+      if (events.length === 0) return;
+      const event = events.find((e) => e.id === eventId);
+      if (!event) {
+        deepLinkApplied.current = key;
+        router.replace("/", { scroll: false });
+        return;
+      }
+      if (
+        !event.coordsValidated ||
+        typeof event.lat !== "number" ||
+        typeof event.lng !== "number"
+      ) {
+        deepLinkApplied.current = key;
+        setSelectedId(null);
+        setEventStack(null);
+        setSelectedLandmark(null);
+        setSelectedEventId(event.id);
+        router.replace("/", { scroll: false });
+        return;
+      }
+      deepLinkApplied.current = key;
+      setSelectedId(null);
+      setEventStack(null);
+      setSelectedLandmark(null);
+      setSelectedEventId(event.id);
+      focusSeq.current += 1;
+      setFocusRequest({
+        id: focusSeq.current,
+        target: { lat: event.lat, lng: event.lng },
+        zoom: Math.max(view.zoom, 15),
+      });
+      router.replace("/", { scroll: false });
+    }
+  }, [searchParams, rooms, events, view.zoom, router]);
 
   const selected = useMemo(
     () => rooms.find((room) => room.id === selectedId) ?? null,

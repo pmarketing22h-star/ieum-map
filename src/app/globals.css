@@ -18,6 +18,10 @@
   --ieum-pixel: #1e3a2f;
   --ieum-glow: rgba(31, 191, 154, 0.2);
   --ieum-forest: #1f5c3a;
+  /* Phase 6.2/6.3 — personalization lavender (not purple-on-white theme) */
+  --ieum-lavender: #9b7ec8;
+  --ieum-lavender-soft: #c4b0e0;
+  --ieum-lavender-mist: #e8dff5;
   --background: var(--ieum-foam);
   --foreground: var(--ieum-ink);
   --font-display: var(--font-syne);
@@ -290,6 +294,41 @@ button {
 
 .map-chrome__gps[aria-busy="true"] .map-chrome__gps-dot {
   animation-duration: 0.7s;
+}
+
+/* Phase 6.3 — MAP ↔ FOR YOU nav */
+.map-chrome__for-you {
+  appearance: none;
+  border: 2px solid color-mix(in srgb, var(--ieum-lavender) 42%, #c4a878);
+  border-radius: 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.65rem 0.85rem;
+  background: color-mix(in srgb, var(--ieum-lavender-mist) 55%, #fff8ea);
+  color: #4a3568;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 700;
+  font-size: 0.85rem;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.map-chrome__for-you:hover {
+  background: white;
+  transform: translateY(-1px);
+}
+
+.map-chrome__for-you-star {
+  color: var(--ieum-lavender);
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.map-chrome__for-you:focus-visible {
+  outline: 2px solid var(--ieum-lavender);
+  outline-offset: 2px;
 }
 
 /* Phase 6.2 — 내 취향 purple-star toggle (logged-in only) */
@@ -4498,5 +4537,464 @@ a.auth-chrome__trigger {
 @media (min-width: 900px) {
   .my-room-actions {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ==========================================================================
+   Phase 6.3 — FOR YOU personal recommendations
+   Cozy cream/sage pixel RPG + lavender personalization accents.
+   ========================================================================== */
+
+.for-you {
+  min-height: 100dvh;
+  height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(900px 420px at 10% -10%, rgba(155, 126, 200, 0.18), transparent 55%),
+    radial-gradient(700px 360px at 94% 4%, rgba(122, 158, 126, 0.22), transparent 52%),
+    radial-gradient(640px 300px at 50% 100%, rgba(201, 166, 107, 0.2), transparent 55%),
+    linear-gradient(180deg, #fff8ea 0%, #f3ecda 52%, #e8dcc4 100%);
+  color: var(--ieum-ink);
+}
+
+.for-you--loading,
+.for-you--guest {
+  align-items: stretch;
+}
+
+.for-you--loading {
+  place-content: center;
+  text-align: center;
+  font-family: var(--font-pixel), monospace;
+  letter-spacing: 0.06em;
+}
+
+.for-you-header {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.9rem 1.1rem 0.65rem;
+  border-bottom: 2px solid color-mix(in srgb, var(--ieum-lavender) 28%, #c4a878);
+  background: color-mix(in srgb, var(--ieum-cream) 86%, var(--ieum-lavender-mist));
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.for-you-header__map {
+  font-weight: 800;
+  font-size: 0.82rem;
+  color: var(--ieum-forest);
+  text-decoration: none;
+}
+
+.for-you-header__map:hover {
+  color: var(--ieum-lavender);
+}
+
+.for-you-header__brand {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.for-you-header__mark {
+  width: 1.7rem;
+  height: 1.7rem;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ieum-lavender-mist) 70%, #fff);
+  border: 2px solid color-mix(in srgb, var(--ieum-lavender) 45%, #c4a878);
+  color: var(--ieum-lavender);
+  font-size: 0.95rem;
+}
+
+.for-you-header__logo {
+  margin: 0;
+  font-family: var(--font-pixel), monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  color: var(--ieum-brown);
+}
+
+.for-you-header__tag {
+  margin: 0.1rem 0 0;
+  font-size: 0.68rem;
+  color: var(--ieum-slate);
+}
+
+.for-you-header__title-wrap {
+  text-align: right;
+}
+
+.for-you-header__title {
+  margin: 0;
+  font-family: var(--font-pixel), monospace;
+  font-size: clamp(1.05rem, 3.5vw, 1.35rem);
+  letter-spacing: 0.08em;
+  color: #4a3568;
+}
+
+.for-you-header__tagline {
+  margin: 0.15rem 0 0;
+  font-size: 0.72rem;
+  color: var(--ieum-slate);
+}
+
+.for-you__main {
+  flex: 1;
+  width: min(44rem, 100%);
+  margin: 0 auto;
+  padding: 1rem 1rem 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.for-you-welcome {
+  padding: 1rem 1.05rem;
+  border: 2px solid color-mix(in srgb, var(--ieum-sage) 45%, #c4a878);
+  border-radius: 14px;
+  background:
+    linear-gradient(135deg, rgba(232, 223, 245, 0.45), transparent 55%),
+    color-mix(in srgb, var(--ieum-cream) 92%, white);
+  box-shadow: 3px 4px 0 rgba(90, 52, 32, 0.08);
+  animation: for-you-fade-up 0.55s ease-out both;
+}
+
+.for-you-welcome__hello {
+  margin: 0;
+  font-family: var(--font-display), sans-serif;
+  font-size: 1.15rem;
+  color: var(--ieum-ink);
+}
+
+.for-you-welcome__hello strong {
+  color: #4a3568;
+}
+
+.for-you-welcome__sub {
+  margin: 0.35rem 0 0.75rem;
+  font-size: 0.9rem;
+  color: var(--ieum-slate);
+}
+
+.for-you-welcome__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.for-you-welcome__tag {
+  display: inline-flex;
+  padding: 0.28rem 0.55rem;
+  border-radius: 8px;
+  border: 1.5px solid color-mix(in srgb, var(--ieum-lavender) 40%, #c4a878);
+  background: color-mix(in srgb, var(--ieum-lavender-mist) 65%, #fff);
+  color: #4a3568;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.for-you-welcome__tag-empty {
+  font-size: 0.82rem;
+  color: var(--ieum-slate);
+}
+
+.for-you-welcome__edit {
+  display: inline-block;
+  margin-top: 0.85rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ieum-forest);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.for-you-welcome__edit:hover {
+  color: var(--ieum-lavender);
+}
+
+.for-you-section {
+  animation: for-you-fade-up 0.65s ease-out both;
+  animation-delay: 0.08s;
+}
+
+.for-you-section:nth-of-type(2) {
+  animation-delay: 0.16s;
+}
+
+.for-you-section__head {
+  margin-bottom: 0.7rem;
+}
+
+.for-you-section__head h2 {
+  margin: 0;
+  font-family: var(--font-display), sans-serif;
+  font-size: 1.05rem;
+  color: var(--ieum-brown);
+}
+
+.for-you-section__head p {
+  margin: 0.25rem 0 0;
+  font-size: 0.78rem;
+  color: var(--ieum-slate);
+}
+
+.for-you-section__loading,
+.for-you-section__empty {
+  margin: 0;
+  padding: 0.85rem 0.95rem;
+  border: 1.5px dashed color-mix(in srgb, var(--ieum-sage) 45%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ieum-cream) 80%, transparent);
+  font-size: 0.88rem;
+  color: var(--ieum-slate);
+}
+
+.for-you-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.for-you-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.75rem;
+  padding: 0.85rem 0.9rem;
+  border: 2px solid color-mix(in srgb, var(--ieum-sage) 40%, #c4a878);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ieum-cream) 94%, white);
+  box-shadow: 2px 3px 0 rgba(90, 52, 32, 0.07);
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+.for-you-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--ieum-lavender) 45%, #c4a878);
+}
+
+.for-you-card.is-ongoing {
+  border-color: color-mix(in srgb, var(--ieum-gold) 55%, #c4a878);
+}
+
+.for-you-card.is-active {
+  border-color: color-mix(in srgb, var(--ieum-mint) 50%, #c4a878);
+}
+
+.for-you-card__sprite-wrap,
+.for-you-card__house-wrap {
+  width: 4.5rem;
+  display: grid;
+  place-items: center;
+  align-self: start;
+}
+
+.for-you-card__sprite {
+  transform: scale(0.72);
+  transform-origin: center bottom;
+}
+
+.for-you-card__sprite.is-ongoing-sprite .ieum-event-sprite__art {
+  filter: drop-shadow(0 0 6px rgba(232, 184, 74, 0.55));
+}
+
+.for-you-card__house {
+  transform: scale(0.85);
+  transform-origin: center bottom;
+  position: relative;
+}
+
+.for-you-card__eyebrow {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #5a4570;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.for-you-card__match-star {
+  color: var(--ieum-lavender);
+}
+
+.for-you-card__title {
+  margin: 0.3rem 0 0;
+  font-family: var(--font-display), sans-serif;
+  font-size: 1rem;
+  color: var(--ieum-ink);
+  line-height: 1.3;
+}
+
+.for-you-card__meta,
+.for-you-card__place {
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+  color: var(--ieum-slate);
+}
+
+.for-you-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.55rem;
+}
+
+.for-you-card__tag {
+  display: inline-flex;
+  padding: 0.2rem 0.45rem;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--ieum-sage) 40%, transparent);
+  background: color-mix(in srgb, var(--ieum-mist) 70%, white);
+  color: var(--ieum-slate);
+  font-size: 0.72rem;
+}
+
+.for-you-card__tag--match {
+  border-color: color-mix(in srgb, var(--ieum-lavender) 50%, transparent);
+  background: color-mix(in srgb, var(--ieum-lavender-mist) 70%, #fff);
+  color: #4a3568;
+  font-weight: 700;
+}
+
+.for-you-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.7rem;
+}
+
+.for-you-card__btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.45rem 0.75rem;
+  border-radius: 9px;
+  border: 2px solid color-mix(in srgb, var(--ieum-forest) 35%, #c4a878);
+  background: var(--ieum-cream);
+  color: var(--ieum-forest);
+  font-family: var(--font-display), sans-serif;
+  font-weight: 700;
+  font-size: 0.78rem;
+  text-decoration: none;
+  cursor: pointer;
+  line-height: 1.1;
+}
+
+.for-you-card__btn--map {
+  border-color: color-mix(in srgb, var(--ieum-lavender) 45%, #c4a878);
+  background: color-mix(in srgb, var(--ieum-lavender-mist) 60%, #fff8ea);
+  color: #4a3568;
+}
+
+.for-you-card__btn--join {
+  border-color: color-mix(in srgb, var(--ieum-mint) 45%, #c4a878);
+  background: color-mix(in srgb, var(--ieum-mint) 18%, #fff8ea);
+  color: var(--ieum-forest);
+}
+
+.for-you-card__btn--disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.for-you-card__btn:hover:not(:disabled):not(.for-you-card__btn--disabled) {
+  transform: translateY(-1px);
+}
+
+.for-you-card__btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.for-you-guest,
+.for-you-empty {
+  margin: 1.5rem auto;
+  width: min(28rem, 100%);
+  padding: 1.25rem 1.1rem;
+  text-align: center;
+  border: 2px solid color-mix(in srgb, var(--ieum-lavender) 35%, #c4a878);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ieum-cream) 90%, white);
+}
+
+.for-you-guest h2,
+.for-you-empty h2 {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-display), sans-serif;
+  color: #4a3568;
+}
+
+.for-you-guest p,
+.for-you-empty p {
+  margin: 0 0 1rem;
+  font-size: 0.9rem;
+  color: var(--ieum-slate);
+  line-height: 1.45;
+}
+
+.for-you-guest__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  justify-content: center;
+}
+
+.for-you-empty--soft {
+  border-style: dashed;
+  animation: for-you-fade-up 0.5s ease-out both;
+}
+
+@keyframes for-you-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .for-you-welcome,
+  .for-you-section,
+  .for-you-empty--soft,
+  .for-you-card {
+    animation: none;
+    transition: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .for-you-header {
+    grid-template-columns: 1fr;
+    gap: 0.45rem;
+  }
+
+  .for-you-header__title-wrap {
+    text-align: left;
+  }
+
+  .for-you-card {
+    grid-template-columns: 1fr;
+  }
+
+  .for-you-card__sprite-wrap,
+  .for-you-card__house-wrap {
+    width: 100%;
+    justify-items: start;
   }
 }

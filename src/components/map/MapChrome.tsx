@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import type { EventFilterChip } from "@/lib/events/types";
 import type { GeoStatus, PlaceSearchResult } from "@/lib/map/types";
@@ -91,6 +92,16 @@ export function MapChrome({
             {providerLabel}
           </span>
           <AuthChrome />
+          <Link
+            href="/for-you"
+            className="map-chrome__for-you"
+            title="FOR YOU 개인 추천"
+          >
+            <span className="map-chrome__for-you-star" aria-hidden>
+              ✦
+            </span>
+            FOR YOU
+          </Link>
           {interestToggle ? (
             <button
               type="button"

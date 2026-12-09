@@ -25,6 +25,11 @@ interface MapChromeProps {
   eventsLastUpdatedLabel?: string | null;
   eventsStale?: boolean;
   eventsConfigured?: boolean;
+  /**
+   * Phase 6.2 — "내 취향" purple-star toggle. Logged-in only; null for guests.
+   * Default ON when provided. OFF hides purple stars only (rooms/events stay).
+   */
+  interestToggle?: { on: boolean; onChange: (next: boolean) => void } | null;
 }
 
 const FILTERS: { id: EventFilterChip; label: string }[] = [
@@ -55,6 +60,7 @@ export function MapChrome({
   eventsLastUpdatedLabel = null,
   eventsStale = false,
   eventsConfigured = false,
+  interestToggle = null,
 }: MapChromeProps) {
   const [legendOpen, setLegendOpen] = useState(false);
   const locating = geoStatus === "locating";
@@ -85,6 +91,28 @@ export function MapChrome({
             {providerLabel}
           </span>
           <AuthChrome />
+          {interestToggle ? (
+            <button
+              type="button"
+              className={
+                interestToggle.on
+                  ? "map-chrome__interest is-on"
+                  : "map-chrome__interest"
+              }
+              aria-pressed={interestToggle.on}
+              title={
+                interestToggle.on
+                  ? "내 취향 별빛 끄기"
+                  : "내 취향 별빛 켜기"
+              }
+              onClick={() => interestToggle.onChange(!interestToggle.on)}
+            >
+              <span className="map-chrome__interest-star" aria-hidden>
+                ✦
+              </span>
+              내 취향
+            </button>
+          ) : null}
           <button
             type="button"
             className="map-chrome__gps"
@@ -194,6 +222,15 @@ export function MapChrome({
               <span className="map-legend__swatch map-legend__swatch--event-live" aria-hidden />
               진행중 행사
             </li>
+            {interestToggle ? (
+              <li>
+                <span
+                  className="map-legend__swatch map-legend__swatch--interest"
+                  aria-hidden
+                />
+                내 취향 일치
+              </li>
+            ) : null}
             <li>
               <span className="map-legend__swatch map-legend__swatch--landmark" aria-hidden />
               랜드마크

@@ -3,13 +3,16 @@
  * and MapLibre HTML Marker.
  *
  * Mint “active” glow: add `is-active` when real presence ≥ 1.
- * Do NOT drive from mock `occupantCount`.
+ * Purple interest: add `is-interest` when member ∩ room tags (Phase 6.2).
+ * Combinations keep BOTH (mint + purple). Do NOT drive from mock occupantCount.
  */
+
+import { buildInterestStarsHtml } from "./interestStarMarkup";
 
 export function buildRoomMarkerInnerHtml(
   nameHtml: string,
   topicHtml: string,
-  options?: { occupantBadge?: number },
+  options?: { occupantBadge?: number; interestMatch?: boolean },
 ): string {
   const badge =
     typeof options?.occupantBadge === "number" && options.occupantBadge >= 1
@@ -19,6 +22,7 @@ export function buildRoomMarkerInnerHtml(
           return `<span class="ieum-marker__badge" aria-label="${n}명 접속 중">${label}</span>`;
         })()
       : "";
+  const stars = options?.interestMatch ? buildInterestStarsHtml() : "";
   return `
       <div class="ieum-marker__building">
         <div class="ieum-marker__house" aria-hidden="true">
@@ -29,6 +33,7 @@ export function buildRoomMarkerInnerHtml(
             <span class="ieum-marker__door"></span>
           </span>
           ${badge}
+          ${stars}
         </div>
         <div class="ieum-marker__label">
           <strong>${nameHtml}</strong>
@@ -43,11 +48,14 @@ export function roomMarkerClassName(options?: {
   kakao?: boolean;
   /** Real presence ≥ 1 only — never mock occupantCount. */
   active?: boolean;
+  /** Phase 6.2 — member interest match (additive to mint). */
+  interestMatch?: boolean;
 }): string {
   const parts = ["ieum-marker"];
   if (options?.kakao) parts.push("ieum-marker--kakao");
   if (options?.selected) parts.push("is-selected");
   if (options?.active) parts.push("is-active");
+  if (options?.interestMatch) parts.push("is-interest");
   return parts.join(" ");
 }
 

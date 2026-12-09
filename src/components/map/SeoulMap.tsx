@@ -99,8 +99,15 @@ function SeoulMapClient({
   kakaoAppKey,
   persistenceLabel,
 }: SeoulMapProps) {
-  // Phase 6.1 — own interests from Auth cache (not per pan). Guests → null.
-  const { ownInterestSlugs } = useAuth();
+  // Phase 6.1/6.2 — own interests from Auth cache (not per pan). Guests → null.
+  const { userId, ownInterestSlugs, interestsReady } = useAuth();
+  /** Phase 6.2 — "내 취향" toggle (logged-in only). Default ON. */
+  const [interestStarsOn, setInterestStarsOn] = useState(true);
+
+  // Logout / account switch → clear purple surface; next login starts ON.
+  useEffect(() => {
+    if (!userId) setInterestStarsOn(true);
+  }, [userId]);
 
   // Lazy init runs on client mount only (parent gates on isClient).
   const [boot] = useState(() => readMapViewSession());
@@ -201,21 +208,41 @@ function SeoulMapClient({
     [events, selectedEventId],
   );
 
-  const selectedRoomMatch = useMemo(
-    () =>
-      selected
-        ? matchInterests(ownInterestSlugs, selected.interestSlugs)
-        : null,
-    [selected, ownInterestSlugs],
+  const showInterestStars = Boolean(
+    userId && interestStarsOn && ownInterestSlugs && ownInterestSlugs.length > 0,
   );
 
-  const selectedEventMatch = useMemo(
-    () =>
-      selectedEvent
-        ? matchInterests(ownInterestSlugs, selectedEvent.interestTags)
-        : null,
-    [selectedEvent, ownInterestSlugs],
-  );
+  const interestMatchedRoomIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (!showInterestStars || !ownInterestSlugs) return ids;
+    for (const room of rooms) {
+      if (matchInterests(ownInterestSlugs, room.interestSlugs).matched) {
+        ids.add(room.id);
+      }
+    }
+    return ids;
+  }, [rooms, ownInterestSlugs, showInterestStars]);
+
+  const interestMatchedEventIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (!showInterestStars || !ownInterestSlugs) return ids;
+    for (const event of events) {
+      if (matchInterests(ownInterestSlugs, event.interestTags).matched) {
+        ids.add(event.id);
+      }
+    }
+    return ids;
+  }, [events, ownInterestSlugs, showInterestStars]);
+
+  const selectedRoomMatch = useMemo(() => {
+    if (!selected || !showInterestStars) return null;
+    return matchInterests(ownInterestSlugs, selected.interestSlugs);
+  }, [selected, ownInterestSlugs, showInterestStars]);
+
+  const selectedEventMatch = useMemo(() => {
+    if (!selectedEvent || !showInterestStars) return null;
+    return matchInterests(ownInterestSlugs, selectedEvent.interestTags);
+  }, [selectedEvent, ownInterestSlugs, showInterestStars]);
 
   const eventsLastUpdatedLabel = formatSeoulTimestamp(
     eventsMeta?.lastUpdatedAt ?? null,
@@ -414,6 +441,8 @@ function SeoulMapClient({
     eventItems,
     selectedEventId,
     onEventItemClick: handleEventItemClick,
+    interestMatchedRoomIds,
+    interestMatchedEventIds,
   };
 
   const mapLibreProps = {
@@ -441,6 +470,14 @@ function SeoulMapClient({
         eventsLastUpdatedLabel={eventsLastUpdatedLabel}
         eventsStale={Boolean(eventsMeta?.stale)}
         eventsConfigured={Boolean(eventsMeta?.configured)}
+        interestToggle={
+          userId && interestsReady
+            ? {
+                on: interestStarsOn,
+                onChange: setInterestStarsOn,
+              }
+            : null
+        }
       />
 
       {createOpen ? (

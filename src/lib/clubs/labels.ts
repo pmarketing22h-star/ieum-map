@@ -28,6 +28,19 @@ export const CLUB_JOIN_MODE_LABELS: Record<ClubJoinMode, string> = {
   approval: "승인 가입",
 };
 
+export const CLUB_ROLE_LABELS: Record<"host" | "admin" | "member", string> = {
+  host: "호스트",
+  admin: "관리자",
+  member: "멤버",
+};
+
+export function clubRoleLabel(role: string | null | undefined): string {
+  if (role === "host" || role === "admin" || role === "member") {
+    return CLUB_ROLE_LABELS[role];
+  }
+  return "멤버";
+}
+
 export function clubRegionLabel(sido: string | null | undefined): string {
   if (!sido) return "지역 미정";
   const key = sido.trim().toLowerCase() as ClubRegionSido;

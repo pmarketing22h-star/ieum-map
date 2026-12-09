@@ -1,11 +1,18 @@
 /**
- * Phase 8.3 — browser helpers for Club list/create APIs (JWT Bearer when member).
+ * Phase 8.3/8.4 — browser helpers for Club list/create/detail/manage APIs.
  */
 
 import { getSupabaseAuthClient } from "@/lib/supabase/auth-client";
 import { hasSupabaseEnv } from "@/lib/supabase/client";
 import type { ClubJoinMode, ClubRegionSido } from "./regions";
-import type { ClubPublicCard, CreateClubInput } from "./types";
+import type {
+  ClubDetail,
+  ClubJoinRequestState,
+  ClubMemberView,
+  ClubMembershipState,
+  ClubPublicCard,
+  CreateClubInput,
+} from "./types";
 
 export type ClubListTab = "all" | "taste" | "nearby" | "mine";
 
@@ -24,6 +31,14 @@ export interface ClubListParams {
 export type ClubFetchResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string; code?: string; status: number };
+
+export type ClubDetailPayload = {
+  club: ClubDetail;
+  membership: ClubMembershipState | null;
+  join_request: ClubJoinRequestState | null;
+  pending_requests: ClubJoinRequestState[];
+  members: ClubMemberView[];
+};
 
 async function readAccessToken(wantMember: boolean): Promise<string | null> {
   if (!wantMember || !hasSupabaseEnv()) return null;
@@ -44,6 +59,52 @@ async function parseError(res: Response): Promise<{ error: string; code?: string
     };
   } catch {
     return { error: "요청을 처리하지 못했어요." };
+  }
+}
+
+async function memberPost(
+  path: string,
+  body?: unknown,
+): Promise<ClubFetchResult<Record<string, unknown>>> {
+  const accessToken = await readAccessToken(true);
+  if (!accessToken) {
+    return {
+      ok: false,
+      error: "로그인이 필요해요.",
+      code: "club_not_authenticated",
+      status: 401,
+    };
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+    });
+  } catch {
+    return {
+      ok: false,
+      error: "네트워크 오류로 요청을 보내지 못했어요.",
+      status: 0,
+    };
+  }
+
+  if (!res.ok) {
+    const err = await parseError(res);
+    return { ok: false, error: err.error, code: err.code, status: res.status };
+  }
+
+  try {
+    const data = (await res.json()) as Record<string, unknown>;
+    return { ok: true, data };
+  } catch {
+    return { ok: true, data: {} };
   }
 }
 
@@ -103,6 +164,60 @@ export async function fetchClubsList(
   };
 }
 
+/** GET /api/clubs/[id] — guests get public card; members get roster when joined. */
+export async function fetchClubDetail(
+  clubId: string,
+  opts?: { asMember?: boolean },
+): Promise<ClubFetchResult<ClubDetailPayload>> {
+  const asMember = opts?.asMember !== false;
+  const accessToken = await readAccessToken(asMember);
+  const headers: Record<string, string> = {};
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+
+  let res: Response;
+  try {
+    res = await fetch(`/api/clubs/${encodeURIComponent(clubId)}`, {
+      method: "GET",
+      headers,
+      cache: "no-store",
+    });
+  } catch {
+    return {
+      ok: false,
+      error: "네트워크 오류로 클럽을 불러오지 못했어요.",
+      status: 0,
+    };
+  }
+
+  if (!res.ok) {
+    const err = await parseError(res);
+    return { ok: false, error: err.error, code: err.code, status: res.status };
+  }
+
+  const body = (await res.json()) as Partial<ClubDetailPayload>;
+  if (!body.club?.id) {
+    return {
+      ok: false,
+      error: "클럽을 찾을 수 없어요.",
+      code: "club_not_found",
+      status: 404,
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      club: body.club,
+      membership: body.membership ?? null,
+      join_request: body.join_request ?? null,
+      pending_requests: Array.isArray(body.pending_requests)
+        ? body.pending_requests
+        : [],
+      members: Array.isArray(body.members) ? body.members : [],
+    },
+  };
+}
+
 /** POST /api/clubs — member JWT required. */
 export async function createClub(
   input: CreateClubInput,
@@ -158,6 +273,78 @@ export async function createClub(
     };
   }
   return { ok: true, data: { club: body.club } };
+}
+
+export async function joinClub(
+  clubId: string,
+  message?: string | null,
+): Promise<ClubFetchResult<Record<string, unknown>>> {
+  const body =
+    message && message.trim()
+      ? { message: message.trim().slice(0, 120) }
+      : {};
+  return memberPost(`/api/clubs/${encodeURIComponent(clubId)}/join`, body);
+}
+
+export async function leaveClub(
+  clubId: string,
+): Promise<ClubFetchResult<Record<string, unknown>>> {
+  return memberPost(`/api/clubs/${encodeURIComponent(clubId)}/leave`);
+}
+
+export async function kickClubMember(
+  clubId: string,
+  userId: string,
+): Promise<ClubFetchResult<Record<string, unknown>>> {
+  return memberPost(`/api/clubs/${encodeURIComponent(clubId)}/kick`, {
+    userId,
+  });
+}
+
+export async function setClubAdmin(
+  clubId: string,
+  userId: string,
+  makeAdmin: boolean,
+): Promise<ClubFetchResult<Record<string, unknown>>> {
+  return memberPost(`/api/clubs/${encodeURIComponent(clubId)}/admin`, {
+    userId,
+    makeAdmin,
+  });
+}
+
+export async function delegateClubHost(
+  clubId: string,
+  newHostUserId: string,
+): Promise<ClubFetchResult<Record<string, unknown>>> {
+  return memberPost(`/api/clubs/${encodeURIComponent(clubId)}/delegate`, {
+    newHostUserId,
+  });
+}
+
+export async function endClub(
+  clubId: string,
+): Promise<ClubFetchResult<Record<string, unknown>>> {
+  return memberPost(`/api/clubs/${encodeURIComponent(clubId)}/end`);
+}
+
+export async function resolveClubJoinRequest(
+  clubId: string,
+  requestId: string,
+  approve: boolean,
+): Promise<ClubFetchResult<Record<string, unknown>>> {
+  return memberPost(
+    `/api/clubs/${encodeURIComponent(clubId)}/requests/${encodeURIComponent(requestId)}/resolve`,
+    { approve },
+  );
+}
+
+export async function cancelClubJoinRequest(
+  clubId: string,
+  requestId: string,
+): Promise<ClubFetchResult<Record<string, unknown>>> {
+  return memberPost(
+    `/api/clubs/${encodeURIComponent(clubId)}/requests/${encodeURIComponent(requestId)}/cancel`,
+  );
 }
 
 export type ClubCreateDraft = {

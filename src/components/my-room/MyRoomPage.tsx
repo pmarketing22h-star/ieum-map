@@ -12,6 +12,7 @@ import { MyRoomHeader } from "@/components/my-room/MyRoomHeader";
 import { MyRoomScene } from "@/components/my-room/MyRoomScene";
 import { ProfileBasicsEditPanel } from "@/components/my-room/ProfileBasicsEditPanel";
 import { WardrobeEditPanel } from "@/components/my-room/WardrobeEditPanel";
+import { TreasureChestPanel } from "@/components/my-room/TreasureChestPanel";
 import {
   INTEREST_CATALOG,
   fetchOwnInterestSlugs,
@@ -24,11 +25,12 @@ import {
 } from "@/lib/auth/profile";
 import { useAuth } from "@/lib/auth/use-auth";
 
-type Panel = "wardrobe" | "profile" | "interests" | null;
+type Panel = "wardrobe" | "profile" | "interests" | "chest" | null;
 
 /**
- * Phase 5.4.1 — full-page MY ROOM (not a map overlay).
+ * Phase 5.4.1 / 7.4 — full-page MY ROOM (not a map overlay).
  * Edits stay on /my. Map center/zoom restored via existing view-session on return.
+ * Phase 7.4: 보물 상자 (member_saves) panel.
  */
 export function MyRoomPage() {
   const router = useRouter();
@@ -42,6 +44,8 @@ export function MyRoomPage() {
     refresh,
     refreshInterests,
     signOut,
+    ownSavedKeys,
+    savesReady,
   } = useAuth();
 
   const [panel, setPanel] = useState<Panel>(null);
@@ -157,6 +161,7 @@ export function MyRoomPage() {
     if (id === "wardrobe") setPanel("wardrobe");
     else if (id === "profile") setPanel("profile");
     else if (id === "interests") setPanel("interests");
+    else if (id === "saved_places") setPanel("chest");
     else if (id === "logout") {
       void (async () => {
         setPanel(null);
@@ -166,12 +171,20 @@ export function MyRoomPage() {
     }
   }
 
+  const saveCount = ownSavedKeys?.size ?? 0;
+
   return (
     <div className="my-room">
       <MyRoomHeader />
 
       <main className="my-room__main">
-        <MyRoomScene avatar={profile.avatar} nickname={label} />
+        <MyRoomScene
+          avatar={profile.avatar}
+          nickname={label}
+          saveCount={savesReady ? saveCount : 0}
+          onOpenChest={() => setPanel("chest")}
+          chestDisabled={panel !== null}
+        />
 
         <section className="my-room-identity" aria-label="회원 소개">
           <h2 className="my-room-identity__title">{label}의 방</h2>
@@ -238,6 +251,13 @@ export function MyRoomPage() {
             />
           </div>
         </div>
+      ) : null}
+
+      {panel === "chest" ? (
+        <TreasureChestPanel
+          key={`chest-${userId}`}
+          onClose={() => setPanel(null)}
+        />
       ) : null}
     </div>
   );

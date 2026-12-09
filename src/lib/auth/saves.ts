@@ -28,6 +28,103 @@ export interface MemberSaveInsert {
   venue_label: string | null;
 }
 
+/** Own-row SELECT shape for MY ROOM 보물 상자 (JWT+RLS). */
+export interface MemberSaveRow extends MemberSaveInsert {
+  id: string;
+  created_at: string;
+}
+
+/** Live vs snapshot badges — never invent live official fields from snapshot. */
+export type SaveOriginStatus =
+  | "live"
+  | "ended"
+  | "missing"
+  | "ended_missing";
+
+export function memberSaveInsertFromRow(row: MemberSaveRow): MemberSaveInsert {
+  return {
+    item_kind: row.item_kind,
+    source: row.source,
+    external_id: row.external_id,
+    canonical_key: row.canonical_key,
+    title: row.title,
+    lat: row.lat,
+    lng: row.lng,
+    event_type: row.event_type,
+    place_kind: row.place_kind,
+    start_at: row.start_at,
+    end_at: row.end_at,
+    image_url: row.image_url,
+    venue_label: row.venue_label,
+  };
+}
+
+export function hasSaveSnapshotCoords(
+  row: Pick<MemberSaveInsert, "lat" | "lng">,
+): boolean {
+  return (
+    typeof row.lat === "number" &&
+    typeof row.lng === "number" &&
+    Number.isFinite(row.lat) &&
+    Number.isFinite(row.lng) &&
+    row.lat >= -90 &&
+    row.lat <= 90 &&
+    row.lng >= -180 &&
+    row.lng <= 180
+  );
+}
+
+/**
+ * Classify treasure-chest row against live feed / POI index + calendar.
+ * Ended keeps the row; missing keeps snapshot; both can apply.
+ */
+export function classifySaveOrigin(
+  row: MemberSaveRow,
+  opts: {
+    liveEventIds: ReadonlySet<string>;
+    livePlaceIds: ReadonlySet<string>;
+    todayYmd?: string;
+  },
+): SaveOriginStatus {
+  const ended =
+    row.item_kind === "event" &&
+    Boolean(row.start_at) &&
+    deriveEndedFromSnapshot(row.start_at!, row.end_at, opts.todayYmd);
+
+  let present = false;
+  if (row.item_kind === "event") {
+    present = opts.liveEventIds.has(row.canonical_key);
+  } else {
+    present = opts.livePlaceIds.has(row.external_id);
+  }
+
+  if (ended && !present) return "ended_missing";
+  if (ended) return "ended";
+  if (!present) return "missing";
+  return "live";
+}
+
+function deriveEndedFromSnapshot(
+  startAt: string,
+  endAt: string | null,
+  todayYmd?: string,
+): boolean {
+  // Inline Asia/Seoul calendar compare — avoid importing status into every bundle path.
+  const today =
+    todayYmd ??
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Seoul",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+  const start = startAt.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return false;
+  const endRaw = (endAt ?? start).trim();
+  const end = /^\d{4}-\d{2}-\d{2}$/.test(endRaw) ? endRaw : start;
+  return end < today;
+}
+
 export type SaveToggleResult =
   | { ok: true; saved: boolean; already?: boolean }
   | {
@@ -237,29 +334,113 @@ export function snapshotFromLandmark(landmark: {
   };
 }
 
-/** One load per member session — canonical_key[] only. */
-export async function fetchOwnSavedKeys(
+const MEMBER_SAVE_SELECT =
+  "id, item_kind, source, external_id, canonical_key, title, lat, lng, event_type, place_kind, start_at, end_at, image_url, venue_label, created_at";
+
+function parseMemberSaveRow(raw: Record<string, unknown>): MemberSaveRow | null {
+  const canonical =
+    typeof raw.canonical_key === "string" ? raw.canonical_key.trim() : "";
+  const parsed = parseCanonicalKey(canonical);
+  if (!parsed || isMapLayoutKey(canonical)) return null;
+  const id = typeof raw.id === "string" ? raw.id.trim() : "";
+  const title = typeof raw.title === "string" ? raw.title.trim() : "";
+  const created_at =
+    typeof raw.created_at === "string" ? raw.created_at.trim() : "";
+  if (!id || !title || !created_at) return null;
+  if (raw.item_kind !== parsed.item_kind || raw.source !== parsed.source) {
+    return null;
+  }
+  const lat =
+    typeof raw.lat === "number" && Number.isFinite(raw.lat) ? raw.lat : null;
+  const lng =
+    typeof raw.lng === "number" && Number.isFinite(raw.lng) ? raw.lng : null;
+  return {
+    id,
+    item_kind: parsed.item_kind,
+    source: parsed.source,
+    external_id: parsed.external_id,
+    canonical_key: parsed.canonical_key,
+    title: title.slice(0, 200),
+    lat,
+    lng,
+    event_type:
+      typeof raw.event_type === "string" ? raw.event_type.slice(0, 40) : null,
+    place_kind:
+      typeof raw.place_kind === "string" ? raw.place_kind.slice(0, 40) : null,
+    start_at: typeof raw.start_at === "string" ? raw.start_at : null,
+    end_at: typeof raw.end_at === "string" ? raw.end_at : null,
+    image_url: sanitizeSaveImageUrl(
+      typeof raw.image_url === "string" ? raw.image_url : null,
+    ),
+    venue_label:
+      typeof raw.venue_label === "string"
+        ? raw.venue_label.trim().slice(0, 200) || null
+        : null,
+    created_at,
+  };
+}
+
+/**
+ * One shared load per member session — full snapshot rows (≤500) newest-first.
+ * Keys Set is derived client-side — no second SELECT for the heart Set.
+ */
+export async function fetchOwnMemberSaves(
   userId: string,
-): Promise<Set<string> | null> {
+): Promise<MemberSaveRow[] | null> {
   try {
     const sb = getSupabaseAuthClient();
     const { data, error } = await sb
       .from("member_saves")
-      .select("canonical_key")
+      .select(MEMBER_SAVE_SELECT)
       .eq("user_id", userId)
+      .order("created_at", { ascending: false })
       .limit(500);
     if (error) return null;
-    const keys = new Set<string>();
-    for (const row of data ?? []) {
-      const k = typeof row.canonical_key === "string" ? row.canonical_key.trim() : "";
-      if (!k || isMapLayoutKey(k)) continue;
-      if (!parseCanonicalKey(k)) continue;
-      keys.add(k);
+    const rows: MemberSaveRow[] = [];
+    const seen = new Set<string>();
+    for (const raw of data ?? []) {
+      const row = parseMemberSaveRow(raw as Record<string, unknown>);
+      if (!row || seen.has(row.canonical_key)) continue;
+      seen.add(row.canonical_key);
+      rows.push(row);
     }
-    return keys;
+    return rows;
   } catch {
     return null;
   }
+}
+
+/** Derive O(1) heart Set from the shared row load. */
+export function savedKeysFromRows(
+  rows: readonly MemberSaveRow[] | null | undefined,
+): Set<string> {
+  const keys = new Set<string>();
+  for (const row of rows ?? []) {
+    keys.add(row.canonical_key);
+  }
+  return keys;
+}
+
+/** @deprecated Prefer fetchOwnMemberSaves + savedKeysFromRows (one shared load). */
+export async function fetchOwnSavedKeys(
+  userId: string,
+): Promise<Set<string> | null> {
+  const rows = await fetchOwnMemberSaves(userId);
+  if (!rows) return null;
+  return savedKeysFromRows(rows);
+}
+
+/** Optimistic local row after successful INSERT (chest list sync). */
+export function memberSaveRowFromInsert(
+  snapshot: MemberSaveInsert,
+  opts?: { id?: string; created_at?: string },
+): MemberSaveRow {
+  return {
+    ...snapshot,
+    image_url: sanitizeSaveImageUrl(snapshot.image_url),
+    id: opts?.id ?? `local:${snapshot.canonical_key}`,
+    created_at: opts?.created_at ?? new Date().toISOString(),
+  };
 }
 
 async function rowExistsForKey(

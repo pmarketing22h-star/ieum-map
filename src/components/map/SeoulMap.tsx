@@ -3,6 +3,12 @@
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  clearChestFly,
+  readChestFly,
+  type ChestFlyPayload,
+} from "@/lib/auth/chest-fly";
+import { hasSaveSnapshotCoords, placeCanonicalKey } from "@/lib/auth/saves";
 import { useAuth } from "@/lib/auth/use-auth";
 import { fetchEventsList } from "@/lib/events/client";
 import {
@@ -21,6 +27,7 @@ import {
   getCurrentUserPosition,
   isGeolocationAvailable,
 } from "@/lib/map/geolocation";
+import { lookupKoreaPoi } from "@/lib/map/poi-coords";
 import type {
   GeoStatus,
   MapFocusRequest,
@@ -51,6 +58,7 @@ import {
 } from "./LandmarkPreview";
 import { MapChrome } from "./MapChrome";
 import { RoomPreview } from "./RoomPreview";
+import { SaveSnapshotNotice } from "./SaveSnapshotNotice";
 
 function restoreCreatedHostIds(): Record<string, true> {
   const out: Record<string, true> = {};
@@ -107,8 +115,12 @@ function SeoulMapClient({
   const searchParams = useSearchParams();
   /** Phase 6.2 — "내 취향" toggle (logged-in only). Default ON. */
   const [interestStarsOn, setInterestStarsOn] = useState(true);
-  /** Phase 6.3 — deep-link from FOR YOU (?event= / ?room=). */
+  /** Phase 6.3/7.4 — deep-link from FOR YOU / 보물 상자 (?event= / ?place= / ?room=). */
   const deepLinkApplied = useRef<string | null>(null);
+  const [snapshotNotice, setSnapshotNotice] = useState<ChestFlyPayload | null>(
+    null,
+  );
+  const [eventsLoaded, setEventsLoaded] = useState(false);
 
   // Logout / account switch → clear purple surface; next login starts ON.
   useEffect(() => {
@@ -182,6 +194,7 @@ function SeoulMapClient({
       if (cancelled) return;
       setEvents(payload.events);
       setEventsMeta(payload.meta);
+      setEventsLoaded(true);
     })();
     return () => {
       cancelled = true;
@@ -194,19 +207,42 @@ function SeoulMapClient({
     };
   }, []);
 
-  // Phase 6.3 — FOR YOU card → fly to coords + open detail; keep pins.
+  function applyChestSnapshotFly(payload: ChestFlyPayload) {
+    setSelectedId(null);
+    setSelectedEventId(null);
+    setEventStack(null);
+    setSelectedLandmark(null);
+    if (hasSaveSnapshotCoords(payload) && payload.lat != null && payload.lng != null) {
+      focusSeq.current += 1;
+      setFocusRequest({
+        id: focusSeq.current,
+        target: { lat: payload.lat, lng: payload.lng },
+        zoom: Math.max(view.zoom, 15),
+      });
+    }
+    setSnapshotNotice(payload);
+    clearChestFly();
+  }
+
+  // Phase 6.3 / 7.4 — FOR YOU + 보물 상자 deep-links; preserve camera via view-session.
   useEffect(() => {
     const roomId = searchParams.get("room");
     const eventId = searchParams.get("event");
-    if (!roomId && !eventId) return;
+    const placeRaw = searchParams.get("place");
+    if (!roomId && !eventId && !placeRaw) return;
 
-    const key = roomId ? `room:${roomId}` : `event:${eventId}`;
+    const key = roomId
+      ? `room:${roomId}`
+      : eventId
+        ? `event:${eventId}`
+        : `place:${placeRaw}`;
     if (deepLinkApplied.current === key) return;
 
     if (roomId) {
       const room = rooms.find((r) => r.id === roomId);
       if (!room) return;
       deepLinkApplied.current = key;
+      setSnapshotNotice(null);
       setSelectedEventId(null);
       setEventStack(null);
       setSelectedLandmark(null);
@@ -222,41 +258,105 @@ function SeoulMapClient({
     }
 
     if (eventId) {
-      // Wait until events feed has loaded (empty list on first paint is OK to skip).
-      if (events.length === 0) return;
+      // Wait until events feed finished (may be empty).
+      if (!eventsLoaded) return;
       const event = events.find((e) => e.id === eventId);
       if (!event) {
         deepLinkApplied.current = key;
-        router.replace("/", { scroll: false });
-        return;
-      }
-      if (
-        !event.coordsValidated ||
-        typeof event.lat !== "number" ||
-        typeof event.lng !== "number"
-      ) {
-        deepLinkApplied.current = key;
-        setSelectedId(null);
-        setEventStack(null);
-        setSelectedLandmark(null);
-        setSelectedEventId(event.id);
+        const handoff = readChestFly();
+        if (
+          handoff &&
+          handoff.item_kind === "event" &&
+          handoff.canonical_key === eventId
+        ) {
+          applyChestSnapshotFly(handoff);
+        } else {
+          clearChestFly();
+          showBanner("저장한 행사의 원본을 찾지 못했어요.", 4500);
+        }
         router.replace("/", { scroll: false });
         return;
       }
       deepLinkApplied.current = key;
+      clearChestFly();
+      setSnapshotNotice(null);
       setSelectedId(null);
       setEventStack(null);
       setSelectedLandmark(null);
       setSelectedEventId(event.id);
-      focusSeq.current += 1;
-      setFocusRequest({
-        id: focusSeq.current,
-        target: { lat: event.lat, lng: event.lng },
-        zoom: Math.max(view.zoom, 15),
-      });
+      if (
+        event.coordsValidated &&
+        typeof event.lat === "number" &&
+        typeof event.lng === "number"
+      ) {
+        focusSeq.current += 1;
+        setFocusRequest({
+          id: focusSeq.current,
+          target: { lat: event.lat, lng: event.lng },
+          zoom: Math.max(view.zoom, 15),
+        });
+      }
       router.replace("/", { scroll: false });
+      return;
     }
-  }, [searchParams, rooms, events, view.zoom, router]);
+
+    if (placeRaw) {
+      const canonical = placeCanonicalKey(placeRaw);
+      if (!canonical) {
+        deepLinkApplied.current = key;
+        clearChestFly();
+        router.replace("/", { scroll: false });
+        return;
+      }
+      const geoId = canonical.slice("place:".length);
+      let cancelled = false;
+      void (async () => {
+        const poi = await lookupKoreaPoi(geoId);
+        if (cancelled) return;
+        if (deepLinkApplied.current === key) return;
+        deepLinkApplied.current = key;
+
+        if (poi) {
+          clearChestFly();
+          setSnapshotNotice(null);
+          setSelectedId(null);
+          setSelectedEventId(null);
+          setEventStack(null);
+          setSelectedLandmark({
+            id: geoId,
+            name: poi.name,
+            lat: poi.lat,
+            lng: poi.lng,
+            kind: poi.kind,
+          });
+          focusSeq.current += 1;
+          setFocusRequest({
+            id: focusSeq.current,
+            target: { lat: poi.lat, lng: poi.lng },
+            zoom: Math.max(view.zoom, 15),
+          });
+          router.replace("/", { scroll: false });
+          return;
+        }
+
+        const handoff = readChestFly();
+        if (
+          handoff &&
+          handoff.item_kind === "place" &&
+          handoff.canonical_key === canonical
+        ) {
+          applyChestSnapshotFly(handoff);
+        } else {
+          clearChestFly();
+          showBanner("저장한 장소의 원본을 찾지 못했어요.", 4500);
+        }
+        router.replace("/", { scroll: false });
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [searchParams, rooms, events, eventsLoaded, view.zoom, router]);
 
   const selected = useMemo(
     () => rooms.find((room) => room.id === selectedId) ?? null,
@@ -372,6 +472,7 @@ function SeoulMapClient({
     setSelectedEventId(null);
     setEventStack(null);
     setSelectedLandmark(null);
+    setSnapshotNotice(null);
     setDraftPick(null);
     setCreateOpen(true);
   }
@@ -380,6 +481,7 @@ function SeoulMapClient({
     setSelectedEventId(null);
     setEventStack(null);
     setSelectedLandmark(null);
+    setSnapshotNotice(null);
     setSelectedId(room.id);
   }
 
@@ -387,6 +489,7 @@ function SeoulMapClient({
     setSelectedId(null);
     setEventStack(null);
     setSelectedLandmark(null);
+    setSnapshotNotice(null);
     setSelectedEventId(event.id);
   }
 
@@ -394,6 +497,7 @@ function SeoulMapClient({
     setSelectedId(null);
     setSelectedEventId(null);
     setEventStack(null);
+    setSnapshotNotice(null);
     setSelectedLandmark(landmark);
   }
 
@@ -402,12 +506,14 @@ function SeoulMapClient({
     if (item.kind === "cluster") {
       if (view.zoom + 0.35 < item.expandZoom) {
         setEventStack(null);
+        setSnapshotNotice(null);
         requestFocus({ lat: item.lat, lng: item.lng }, item.expandZoom);
         return;
       }
       setSelectedId(null);
       setSelectedEventId(null);
       setSelectedLandmark(null);
+      setSnapshotNotice(null);
       setEventStack({
         title: `이 일대 행사 ${item.count}건`,
         events: item.events,
@@ -419,6 +525,7 @@ function SeoulMapClient({
       setSelectedId(null);
       setSelectedEventId(null);
       setSelectedLandmark(null);
+      setSnapshotNotice(null);
       setEventStack({
         title: `같은 장소 행사 ${item.stack.length}건`,
         events: item.stack,
@@ -630,7 +737,7 @@ function SeoulMapClient({
         />
       ) : null}
 
-      {!createOpen && !selected && !eventStack && selectedEvent ? (
+      {!createOpen && !selected && !eventStack && !snapshotNotice && selectedEvent ? (
         <EventPreview
           key={selectedEvent.id}
           event={selectedEvent}
@@ -644,11 +751,25 @@ function SeoulMapClient({
       !selected &&
       !eventStack &&
       !selectedEvent &&
+      !snapshotNotice &&
       selectedLandmark ? (
         <LandmarkPreview
           key={selectedLandmark.id}
           landmark={selectedLandmark}
           onClose={() => setSelectedLandmark(null)}
+        />
+      ) : null}
+
+      {!createOpen &&
+      !selected &&
+      !eventStack &&
+      !selectedEvent &&
+      !selectedLandmark &&
+      snapshotNotice ? (
+        <SaveSnapshotNotice
+          key={`snap-${snapshotNotice.canonical_key}`}
+          payload={snapshotNotice}
+          onClose={() => setSnapshotNotice(null)}
         />
       ) : null}
 

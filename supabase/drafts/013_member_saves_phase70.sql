@@ -1,5 +1,5 @@
 -- =============================================================================
--- IEUM MAP — Phase 7.1-R1 member saves (DRAFT 013 · SECURITY HARDEN)
+-- IEUM MAP — Phase 7.1-R2 member saves (DRAFT 013 · ASSERTION FIX)
 -- =============================================================================
 -- DO NOT AUTO-RUN. Preview (ieum-preview / ifdrqrznkrlgkguobjjj) only after
 -- explicit user SQL-apply approval. Never Production. ₩0. No new env.
@@ -10,6 +10,8 @@
 --   /cursor/stores/bc-fa7ed586-b54e-4865-aedd-7506cfa9fccd/docs/ieum-map-phase71-sql013-review.md
 -- R1 harden doc:
 --   /cursor/stores/bc-fa7ed586-b54e-4865-aedd-7506cfa9fccd/docs/ieum-map-phase71-r1-sql013-harden.md
+-- R2 assertion fix doc:
+--   /cursor/stores/bc-fa7ed586-b54e-4865-aedd-7506cfa9fccd/docs/ieum-map-phase71-r2-sql013-assertions.md
 -- Depends on: public.profiles (006) → auth.users ON DELETE CASCADE.
 -- Does NOT touch rooms / messages / Presence / SQL 011 / SQL 012 grants.
 -- Does NOT weaken host_token_hash denies. Does NOT alter profiles_public.
@@ -22,11 +24,17 @@
 -- Dedup: UNIQUE (user_id, canonical_key)
 --        + UNIQUE (user_id, item_kind, source, external_id)
 -- Cap: 500 rows / member — serialized per user via pg_advisory_xact_lock
---      (lock → then count). Other users are not blocked.
+--      under READ COMMITTED (lock → then count). Same-user writers serialize;
+--      other users normally do not block, but hashtext(user_id) collisions may
+--      briefly wait another member (not absolute non-block).
 -- Snapshots: short display fields only — NEVER full provider JSON blobs.
 -- RLS: authenticated own-row SELECT/INSERT/DELETE only — NO UPDATE grant/policy.
 -- Duplicate save: INSERT conflict keeps existing row (no upsert-on-UPDATE).
+--   App contract: concurrent duplicate-at-cap may surface member_saves_cap_500
+--   instead of 23505 — treat either as "already saved / cannot add".
 -- Ownership: BEFORE INSERT forces user_id := auth.uid(); timestamps := now().
+-- Image host allowlist: SQL keeps HTTPS belt only; official host allowlist MUST
+--   be enforced in the app phase (7.2+) before rendering <img>.
 -- Migration: ABORT if public.member_saves already exists (do not trust unknown
 --            RLS/grants). COMMIT-time privilege/RLS assertions.
 -- Atomic: single BEGIN…COMMIT.
@@ -146,12 +154,15 @@ comment on column public.member_saves.updated_at is
 --   • Without a lock, two concurrent INSERTs at count=499 can both pass COUNT
 --     and land 501 rows (classic TOCTOU under RC).
 --   • pg_advisory_xact_lock(namespace, hashtext(user_id)) serializes writers
---     for the SAME user only; held until COMMIT/ROLLBACK. Other users use a
---     different lock key and are not blocked.
+--     for the SAME user; held until COMMIT/ROLLBACK. Different users normally
+--     use different lock keys and do not block each other — but hashtext is
+--     32-bit, so a rare collision may briefly wait another member (not absolute
+--     non-block).
 --   • FOR EACH ROW: multi-row INSERT sees prior rows of the same statement in
 --     COUNT (row N+1 includes rows 1..N already inserted in this txn).
 --   • Duplicate key: UNIQUE raises 23505 — existing row kept (no ON CONFLICT
---     UPDATE / no upsert path).
+--     UPDATE / no upsert path). App contract: a concurrent duplicate insert
+--     that loses the race near cap 500 may instead see member_saves_cap_500.
 -- -----------------------------------------------------------------------------
 create or replace function public.member_saves_before_write()
 returns trigger
@@ -234,8 +245,10 @@ begin
       using errcode = '22023';
   end if;
 
-  -- Per-user cap serialize: lock FIRST, then count (no cross-user blocking).
+  -- Per-user cap serialize: lock FIRST, then count (READ COMMITTED TOCTOU fix).
   -- Namespace 7130013 = IEUM member_saves cap (avoids colliding with other app locks).
+  -- Same user always serializes; other users usually free — hashtext collisions
+  -- may briefly wait (not absolute non-block).
   perform pg_advisory_xact_lock(7130013, hashtext(new.user_id::text));
 
   select count(*)::int into n
@@ -317,12 +330,33 @@ revoke all on function public.member_saves_before_write() from public, anon, aut
 
 -- -----------------------------------------------------------------------------
 -- 5) COMMIT-time privilege / RLS assertions (abort txn if wrong)
+--    R2: PUBLIC via relacl/acldefault/aclexplode (grantee=0) — NOT
+--        has_table_privilege('public', …). Column-level INSERT only —
+--        table-level INSERT is FALSE; has_any_column_privilege + 13 cols.
 -- -----------------------------------------------------------------------------
 do $$
 declare
   r record;
   pol_count int;
   has_update_pol boolean;
+  public_priv boolean;
+  public_col_priv boolean;
+  col text;
+  allowed_insert_cols text[] := array[
+    'item_kind',
+    'source',
+    'external_id',
+    'canonical_key',
+    'title',
+    'lat',
+    'lng',
+    'event_type',
+    'place_kind',
+    'start_at',
+    'end_at',
+    'image_url',
+    'venue_label'
+  ];
 begin
   select c.relrowsecurity, c.relforcerowsecurity
   into r
@@ -355,29 +389,73 @@ begin
       using errcode = '42501';
   end if;
 
+  -- anon: table blocked (SELECT/INSERT/UPDATE/DELETE/TRUNCATE)
   if has_table_privilege('anon', 'public.member_saves', 'SELECT')
     or has_table_privilege('anon', 'public.member_saves', 'INSERT')
     or has_table_privilege('anon', 'public.member_saves', 'UPDATE')
     or has_table_privilege('anon', 'public.member_saves', 'DELETE')
+    or has_table_privilege('anon', 'public.member_saves', 'TRUNCATE')
+    or has_any_column_privilege('anon', 'public.member_saves', 'INSERT')
+    or has_any_column_privilege('anon', 'public.member_saves', 'UPDATE')
   then
     raise exception 'member_saves_assert_anon_revoked_failed'
       using errcode = '42501';
   end if;
 
-  if has_table_privilege('public', 'public.member_saves', 'SELECT')
-    or has_table_privilege('public', 'public.member_saves', 'INSERT')
-    or has_table_privilege('public', 'public.member_saves', 'UPDATE')
-    or has_table_privilege('public', 'public.member_saves', 'DELETE')
-  then
+  -- PUBLIC (grantee=0): inspect relacl / acldefault via aclexplode.
+  -- Do NOT use has_table_privilege('public', …) — that is not the ACL probe.
+  select exists (
+    select 1
+    from pg_class c
+    cross join lateral aclexplode(
+      coalesce(c.relacl, acldefault('r'::"char", c.relowner))
+    ) as a(grantor, grantee, privilege_type, is_grantable)
+    where c.oid = 'public.member_saves'::regclass
+      and a.grantee = 0
+      and a.privilege_type in (
+        'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
+        'REFERENCES', 'TRIGGER'
+      )
+  ) into public_priv;
+
+  if public_priv then
     raise exception 'member_saves_assert_public_revoked_failed'
       using errcode = '42501';
   end if;
 
+  -- Optional: no PUBLIC column ACL leftovers either.
+  select exists (
+    select 1
+    from pg_attribute att
+    cross join lateral aclexplode(
+      coalesce(att.attacl, acldefault('c'::"char", (
+        select c.relowner from pg_class c where c.oid = att.attrelid
+      )))
+    ) as a(grantor, grantee, privilege_type, is_grantable)
+    where att.attrelid = 'public.member_saves'::regclass
+      and att.attnum > 0
+      and not att.attisdropped
+      and att.attacl is not null
+      and a.grantee = 0
+      and a.privilege_type in ('SELECT', 'INSERT', 'UPDATE', 'REFERENCES')
+  ) into public_col_priv;
+
+  if public_col_priv then
+    raise exception 'member_saves_assert_public_col_revoked_failed'
+      using errcode = '42501';
+  end if;
+
+  -- authenticated table-level: SELECT + DELETE true; INSERT/UPDATE/TRUNCATE false.
+  -- Column-level INSERT is the intended grant path (has_any_column_privilege).
   if not has_table_privilege('authenticated', 'public.member_saves', 'SELECT')
     or not has_table_privilege('authenticated', 'public.member_saves', 'DELETE')
-    or not has_table_privilege('authenticated', 'public.member_saves', 'INSERT')
   then
-    raise exception 'member_saves_assert_authenticated_sid_failed'
+    raise exception 'member_saves_assert_authenticated_sd_failed'
+      using errcode = '42501';
+  end if;
+
+  if has_table_privilege('authenticated', 'public.member_saves', 'INSERT') then
+    raise exception 'member_saves_assert_no_table_insert_grant_failed: table INSERT must be false (column-level only)'
       using errcode = '42501';
   end if;
 
@@ -386,7 +464,34 @@ begin
       using errcode = '42501';
   end if;
 
-  -- Column INSERT: system cols must stay un-writable by authenticated.
+  if has_table_privilege('authenticated', 'public.member_saves', 'TRUNCATE') then
+    raise exception 'member_saves_assert_no_truncate_grant_failed'
+      using errcode = '42501';
+  end if;
+
+  if not has_any_column_privilege('authenticated', 'public.member_saves', 'INSERT') then
+    raise exception 'member_saves_assert_any_column_insert_failed'
+      using errcode = '42501';
+  end if;
+
+  if has_any_column_privilege('authenticated', 'public.member_saves', 'UPDATE') then
+    raise exception 'member_saves_assert_any_column_update_denied_failed'
+      using errcode = '42501';
+  end if;
+
+  -- 13 allowed client INSERT columns must be true.
+  foreach col in array allowed_insert_cols loop
+    if not has_column_privilege('authenticated', 'public.member_saves', col, 'INSERT') then
+      raise exception 'member_saves_assert_client_col_insert_failed: %', col
+        using errcode = '42501';
+    end if;
+    if has_column_privilege('authenticated', 'public.member_saves', col, 'UPDATE') then
+      raise exception 'member_saves_assert_client_col_update_denied_failed: %', col
+        using errcode = '42501';
+    end if;
+  end loop;
+
+  -- System cols: INSERT false; UPDATE false.
   if has_column_privilege('authenticated', 'public.member_saves', 'id', 'INSERT')
     or has_column_privilege('authenticated', 'public.member_saves', 'user_id', 'INSERT')
     or has_column_privilege('authenticated', 'public.member_saves', 'created_at', 'INSERT')
@@ -396,10 +501,12 @@ begin
       using errcode = '42501';
   end if;
 
-  if not has_column_privilege('authenticated', 'public.member_saves', 'canonical_key', 'INSERT')
-    or not has_column_privilege('authenticated', 'public.member_saves', 'title', 'INSERT')
+  if has_column_privilege('authenticated', 'public.member_saves', 'id', 'UPDATE')
+    or has_column_privilege('authenticated', 'public.member_saves', 'user_id', 'UPDATE')
+    or has_column_privilege('authenticated', 'public.member_saves', 'created_at', 'UPDATE')
+    or has_column_privilege('authenticated', 'public.member_saves', 'updated_at', 'UPDATE')
   then
-    raise exception 'member_saves_assert_client_col_insert_failed'
+    raise exception 'member_saves_assert_system_col_update_denied_failed'
       using errcode = '42501';
   end if;
 end $$;
@@ -428,7 +535,7 @@ commit;
 --   has_column_privilege('authenticated', 'public.rooms', 'host_token_hash', 'SELECT') as auth_hash_select;
 
 -- =============================================================================
--- POST-VERIFY (after approved apply) — 013 only
+-- POST-VERIFY (after approved apply) — 013 only · R2 privilege expectations
 -- =============================================================================
 -- select to_regclass('public.member_saves') is not null as member_saves_exists;
 -- select column_name, data_type, is_nullable
@@ -449,25 +556,48 @@ commit;
 -- select polname, polcmd
 -- from pg_policy where polrelid = 'public.member_saves'::regclass order by polname;
 -- -- expect: 3 policies — select/insert/delete (NO update)
+--
+-- -- Table privileges (R2): auth table INSERT is FALSE (column-level only).
 -- select
 --   has_table_privilege('anon', 'public.member_saves', 'SELECT') as anon_select,
 --   has_table_privilege('anon', 'public.member_saves', 'INSERT') as anon_insert,
 --   has_table_privilege('anon', 'public.member_saves', 'UPDATE') as anon_update,
 --   has_table_privilege('anon', 'public.member_saves', 'DELETE') as anon_delete,
+--   has_table_privilege('anon', 'public.member_saves', 'TRUNCATE') as anon_truncate,
 --   has_table_privilege('authenticated', 'public.member_saves', 'SELECT') as auth_select,
---   has_table_privilege('authenticated', 'public.member_saves', 'INSERT') as auth_insert,
+--   has_table_privilege('authenticated', 'public.member_saves', 'INSERT') as auth_table_insert,
 --   has_table_privilege('authenticated', 'public.member_saves', 'UPDATE') as auth_update,
---   has_table_privilege('authenticated', 'public.member_saves', 'DELETE') as auth_delete;
--- -- expect: anon all false; auth select/insert/delete true; auth_update FALSE
--- -- Column INSERT privileges (system cols denied):
--- select
---   has_column_privilege('authenticated', 'public.member_saves', 'id', 'INSERT') as id_ins,
---   has_column_privilege('authenticated', 'public.member_saves', 'user_id', 'INSERT') as user_id_ins,
---   has_column_privilege('authenticated', 'public.member_saves', 'created_at', 'INSERT') as created_at_ins,
---   has_column_privilege('authenticated', 'public.member_saves', 'updated_at', 'INSERT') as updated_at_ins,
---   has_column_privilege('authenticated', 'public.member_saves', 'canonical_key', 'INSERT') as canonical_key_ins,
---   has_column_privilege('authenticated', 'public.member_saves', 'title', 'INSERT') as title_ins;
--- -- expect: id/user_id/created_at/updated_at false; canonical_key/title true
+--   has_table_privilege('authenticated', 'public.member_saves', 'DELETE') as auth_delete,
+--   has_table_privilege('authenticated', 'public.member_saves', 'TRUNCATE') as auth_truncate,
+--   has_any_column_privilege('authenticated', 'public.member_saves', 'INSERT') as auth_any_col_insert,
+--   has_any_column_privilege('authenticated', 'public.member_saves', 'UPDATE') as auth_any_col_update;
+-- -- expect: anon all false; auth_select/delete true; auth_table_insert FALSE;
+-- --         auth_update/truncate false; auth_any_col_insert true; auth_any_col_update false
+--
+-- -- PUBLIC ACL via relacl/acldefault/aclexplode (grantee=0) — not has_table_privilege('public'):
+-- select a.privilege_type as public_table_priv
+-- from pg_class c
+-- cross join lateral aclexplode(
+--   coalesce(c.relacl, acldefault('r'::"char", c.relowner))
+-- ) as a(grantor, grantee, privilege_type, is_grantable)
+-- where c.oid = 'public.member_saves'::regclass
+--   and a.grantee = 0;
+-- -- expect: 0 rows
+--
+-- -- Column INSERT/UPDATE matrix (13 allowed INSERT true; system 4 INSERT false; all UPDATE false):
+-- select a.attname,
+--   has_column_privilege('authenticated', 'public.member_saves', a.attname, 'INSERT') as ins,
+--   has_column_privilege('authenticated', 'public.member_saves', a.attname, 'UPDATE') as upd
+-- from pg_attribute a
+-- where a.attrelid = 'public.member_saves'::regclass
+--   and a.attnum > 0 and not a.attisdropped
+-- order by a.attnum;
+-- -- expect INSERT true only for:
+-- --   item_kind, source, external_id, canonical_key, title, lat, lng,
+-- --   event_type, place_kind, start_at, end_at, image_url, venue_label
+-- -- expect INSERT false for: id, user_id, created_at, updated_at
+-- -- expect UPDATE false for all columns
+--
 -- select conname, confdeltype, confrelid::regclass
 -- from pg_constraint
 -- where conrelid = 'public.member_saves'::regclass and contype = 'f';
@@ -499,13 +629,17 @@ commit;
 -- | 12 | A     | seed to 499 rows, then 2 concurrent different keys  | exactly 1 success + 1 cap_500   |
 -- | 13 | A     | at 499, multi-row INSERT of 2 new keys (one stmt)   | statement fails (cap); 0 added  |
 -- | 14 | A     | two concurrent duplicate-key INSERTs                | 1 success or both 23505; 1 row  |
+-- | 14b| A     | duplicate insert while peer holds cap lock near 500 | may return cap_500 (app contract)|
 -- | 15 | A     | DELETE own probes                                   | success                         |
 --
 -- Concurrency notes:
---   • PostgREST = 1 HTTP request → 1 transaction → READ COMMITTED.
---   • Advisory lock key = (7130013, hashtext(user_id)); B's inserts never wait on A.
+--   • PostgREST = 1 HTTP request → 1 transaction → READ COMMITTED (cap needs lock).
+--   • Advisory lock key = (7130013, hashtext(user_id)); same user serializes.
+--   • Other users normally do not wait — hashtext collisions may briefly wait
+--     (not absolute non-block).
 --   • Multi-row: FOR EACH ROW count includes earlier rows of the same statement;
 --     raising on row 2 aborts the whole statement (row 1 rolls back too).
+--   • Image host allowlist is app-phase (7.2+); SQL only enforces HTTPS belt.
 
 -- =============================================================================
 -- SEPARATE residual — SQL 012 client-write + host_token_hash deny (NOT part of 013)

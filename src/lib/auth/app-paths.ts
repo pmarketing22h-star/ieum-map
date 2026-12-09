@@ -31,6 +31,14 @@ function isAllowedPathname(pathname: string): boolean {
   if (pathname === APP_PATHS.login) return true;
   if (pathname.startsWith("/auth/")) return true;
   if (/^\/room\/[A-Za-z0-9_-]+$/.test(pathname)) return true;
+  // Phase 8.4 — club detail (UUID).
+  if (
+    /^\/clubs\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      pathname,
+    )
+  ) {
+    return true;
+  }
   return false;
 }
 

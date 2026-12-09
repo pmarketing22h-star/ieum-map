@@ -1,10 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  isPixelAvatarConfig,
+  normalizePixelAvatar,
+} from "@/lib/avatar/random";
+import type { PixelAvatarConfig } from "@/lib/avatar/types";
 import { createClubAnonClient, createClubUserClient } from "./client";
 import { mapClubError } from "./errors";
 import type {
   ClubDetail,
   ClubJoinRequestState,
   ClubListQuery,
+  ClubMemberView,
   ClubMembershipState,
   ClubPublicCard,
   CreateClubInput,
@@ -58,6 +64,41 @@ function clientFor(
   return accessToken
     ? createClubUserClient(accessToken)
     : createClubAnonClient();
+}
+
+type PublicProfileRow = {
+  user_id: string;
+  nickname: string | null;
+  avatar_json: unknown;
+};
+
+async function loadPublicProfiles(
+  sb: SupabaseClient,
+  userIds: string[],
+): Promise<Map<string, { nickname: string; avatar: PixelAvatarConfig | null }>> {
+  const out = new Map<
+    string,
+    { nickname: string; avatar: PixelAvatarConfig | null }
+  >();
+  const unique = [...new Set(userIds.map((id) => id.trim()).filter(Boolean))];
+  if (unique.length === 0) return out;
+
+  const { data, error } = await sb
+    .from("profiles_public")
+    .select("user_id, nickname, avatar_json")
+    .in("user_id", unique);
+  if (error || !data) return out;
+
+  for (const raw of data as PublicProfileRow[]) {
+    const userId = String(raw.user_id ?? "").trim();
+    const nickname = String(raw.nickname ?? "").trim().slice(0, 16);
+    if (!userId || !nickname) continue;
+    const avatar = isPixelAvatarConfig(raw.avatar_json)
+      ? normalizePixelAvatar(raw.avatar_json)
+      : null;
+    out.set(userId, { nickname, avatar });
+  }
+  return out;
 }
 
 export type ClubRpcResult<T> =
@@ -174,11 +215,13 @@ export async function getClubDetail(opts: {
       membership: ClubMembershipState | null;
       join_request: ClubJoinRequestState | null;
       pending_requests: ClubJoinRequestState[];
+      /** Non-empty only when caller is a club member (RLS roster). */
+      members: ClubMemberView[];
     }
   | { ok: false; error: ReturnType<typeof mapClubError> }
 > {
   try {
-    const isMember = Boolean(opts.accessToken && opts.userId);
+    const isAuthed = Boolean(opts.accessToken && opts.userId);
     const sb = clientFor(opts.accessToken);
 
     // Public card first (anon-safe columns). Member extras fetched separately —
@@ -205,7 +248,7 @@ export async function getClubDetail(opts: {
     const tags = row.club_interest_tags as TagRow[] | null;
     const club: ClubDetail = mapPublicCard(row, tags);
 
-    if (isMember && opts.accessToken) {
+    if (isAuthed && opts.accessToken) {
       const { data: extras, error: extraErr } = await createClubUserClient(
         opts.accessToken,
       )
@@ -229,8 +272,9 @@ export async function getClubDetail(opts: {
     let membership: ClubMembershipState | null = null;
     let join_request: ClubJoinRequestState | null = null;
     let pending_requests: ClubJoinRequestState[] = [];
+    let members: ClubMemberView[] = [];
 
-    if (isMember && opts.userId && opts.accessToken) {
+    if (isAuthed && opts.userId && opts.accessToken) {
       const userSb = createClubUserClient(opts.accessToken);
       const { data: mem } = await userSb
         .from("club_members")
@@ -264,6 +308,46 @@ export async function getClubDetail(opts: {
         };
       }
 
+      // Roster only when caller is a club member — guests/non-members never see UUIDs.
+      if (membership) {
+        const { data: roster, error: rosterErr } = await userSb
+          .from("club_members")
+          .select("user_id, role, joined_at")
+          .eq("club_id", opts.clubId)
+          .order("joined_at", { ascending: true })
+          .limit(100);
+        if (rosterErr) {
+          return { ok: false, error: mapClubError(rosterErr) };
+        }
+        const rosterRows = (roster ?? []) as Array<{
+          user_id: string;
+          role: string;
+          joined_at: string;
+        }>;
+        const profiles = await loadPublicProfiles(
+          userSb,
+          rosterRows.map((r) => r.user_id),
+        );
+        const roleRank = (role: string) =>
+          role === "host" ? 0 : role === "admin" ? 1 : 2;
+        members = rosterRows
+          .map((r) => {
+            const profile = profiles.get(String(r.user_id));
+            return {
+              user_id: String(r.user_id),
+              role: String(r.role),
+              joined_at: String(r.joined_at),
+              nickname: profile?.nickname || "멤버",
+              avatar: profile?.avatar ?? null,
+            } satisfies ClubMemberView;
+          })
+          .sort(
+            (a, b) =>
+              roleRank(String(a.role)) - roleRank(String(b.role)) ||
+              a.joined_at.localeCompare(b.joined_at),
+          );
+      }
+
       if (
         membership &&
         (membership.role === "host" || membership.role === "admin")
@@ -275,7 +359,7 @@ export async function getClubDetail(opts: {
           .eq("status", "pending")
           .order("created_at", { ascending: true })
           .limit(50);
-        pending_requests = (pending ?? []).map((raw) => {
+        const pendingRows = (pending ?? []).map((raw) => {
           const r = raw as Record<string, unknown>;
           return {
             id: String(r.id),
@@ -284,9 +368,21 @@ export async function getClubDetail(opts: {
             created_at: String(r.created_at),
             resolved_at:
               r.resolved_at == null ? null : String(r.resolved_at),
-            // host/admin may see requester id under RLS (authenticated grant)
             user_id: r.user_id == null ? undefined : String(r.user_id),
-          } as ClubJoinRequestState & { user_id?: string };
+          } as ClubJoinRequestState;
+        });
+        const requesterIds = pendingRows
+          .map((r) => r.user_id)
+          .filter((id): id is string => Boolean(id));
+        const profiles = await loadPublicProfiles(userSb, requesterIds);
+        pending_requests = pendingRows.map((r) => {
+          if (!r.user_id) return r;
+          const profile = profiles.get(r.user_id);
+          return {
+            ...r,
+            nickname: profile?.nickname ?? null,
+            avatar: profile?.avatar ?? null,
+          };
         });
       }
     }
@@ -297,6 +393,7 @@ export async function getClubDetail(opts: {
       membership,
       join_request,
       pending_requests,
+      members,
     };
   } catch (e) {
     return { ok: false, error: mapClubError(e) };

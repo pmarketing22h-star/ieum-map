@@ -1,3 +1,4 @@
+import type { PixelAvatarConfig } from "@/lib/avatar/types";
 import type { ClubCapacity, ClubJoinMode, ClubRegionSido } from "./regions";
 
 export type ClubMemberRole = "host" | "admin" | "member";
@@ -46,6 +47,18 @@ export interface ClubJoinRequestState {
   resolved_at: string | null;
   /** Present for host/admin pending list only (RLS). */
   user_id?: string;
+  /** Public display enrich (host/admin pending list). */
+  nickname?: string | null;
+  avatar?: PixelAvatarConfig | null;
+}
+
+/** Roster row — only returned when caller is a club member (RLS). */
+export interface ClubMemberView {
+  user_id: string;
+  role: ClubMemberRole | string;
+  joined_at: string;
+  nickname: string;
+  avatar: PixelAvatarConfig | null;
 }
 
 export interface CreateClubInput {

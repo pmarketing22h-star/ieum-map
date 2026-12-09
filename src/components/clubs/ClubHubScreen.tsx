@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { IeumAppNav } from "@/components/nav/IeumAppNav";
 import { ClubCard } from "@/components/clubs/ClubCard";
 import { ClubCreateForm } from "@/components/clubs/ClubCreateForm";
@@ -26,10 +27,11 @@ const TABS: { id: ClubListTab; label: string; needsMember?: boolean }[] = [
 const SLUG_LABEL = new Map(INTEREST_CATALOG.map((t) => [t.slug, t.labelKo]));
 
 /**
- * Phase 8.3 — CLUB hub: hero + search/filters + tabs + cards + create.
- * Real Preview DB via 8.2 APIs only — never invent fake clubs.
+ * Phase 8.3/8.4 — CLUB hub: hero + search/filters + tabs + cards + create.
+ * Cards open detail; create navigates to hideout. Never invent fake clubs.
  */
 export function ClubHubScreen() {
+  const router = useRouter();
   const {
     ready,
     configured,
@@ -57,7 +59,6 @@ export function ClubHubScreen() {
   const [loginIntent, setLoginIntent] = useState<
     "create" | "join" | "taste" | "mine"
   >("join");
-  const [joinNotice, setJoinNotice] = useState<string | null>(null);
 
   const sessionResolved =
     ready && (!configured || !user || !userId || profileReady);
@@ -203,14 +204,6 @@ export function ClubHubScreen() {
       return;
     }
     setCreateOpen(true);
-  }
-
-  function onJoinIntent() {
-    if (isGuest || !isMember) {
-      openLogin("join");
-      return;
-    }
-    setJoinNotice("클럽 상세·가입은 곧 열려요. 지금은 목록과 만들기를 이용해 주세요.");
   }
 
   const emptyCopy = useMemo(() => {
@@ -390,26 +383,12 @@ export function ClubHubScreen() {
           })}
         </div>
 
-        {joinNotice ? (
-          <p className="ieum-clubs__notice" role="status">
-            {joinNotice}{" "}
-            <button
-              type="button"
-              className="ieum-clubs__notice-dismiss"
-              onClick={() => setJoinNotice(null)}
-            >
-              닫기
-            </button>
-          </p>
-        ) : null}
-
         {createOpen && isMember ? (
           <section className="ieum-clubs__create-panel" aria-label="클럽 만들기">
             <ClubCreateForm
-              onCreated={() => {
+              onCreated={(club) => {
                 setCreateOpen(false);
-                setTab("mine");
-                refresh();
+                router.push(`/clubs/${club.id}`);
               }}
               onCancel={() => setCreateOpen(false)}
             />
@@ -477,7 +456,6 @@ export function ClubHubScreen() {
                     <ClubCard
                       club={club}
                       matchedTags={match.matchedTags}
-                      onJoinIntent={onJoinIntent}
                     />
                   </li>
                 );

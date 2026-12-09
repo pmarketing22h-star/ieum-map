@@ -36,6 +36,8 @@ export async function GET(request: Request, context: RouteContext) {
       membership: result.membership,
       join_request: result.join_request,
       pending_requests: result.pending_requests,
+      // Empty for guests / non-members — never leak private roster UUIDs.
+      members: result.members,
     });
   } catch (error) {
     console.error(error);

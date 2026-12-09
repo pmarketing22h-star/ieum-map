@@ -3,6 +3,7 @@
  * Never import from client components. Never log the service key.
  */
 
+import { deriveEventInterestTags } from "@/lib/matching";
 import { classifyTourCategories } from "./classify";
 import { validateKoreaCoords } from "./coords";
 import { seoulTodayYmd, ymdCompactToIso } from "./status";
@@ -193,19 +194,27 @@ export function normalizeFestivalItem(
   const fee = stripHtml(item.usetimefestival);
   const homepageUrl =
     firstHttpUrl(item.homepage) ?? firstHttpUrl(item.eventhomepage);
+  const type = classifyTourCategories({
+    cat1: item.cat1,
+    cat2: item.cat2,
+    cat3: item.cat3,
+    lclsSystm1: item.lclsSystm1,
+    lclsSystm2: item.lclsSystm2,
+    lclsSystm3: item.lclsSystm3,
+  });
+  const intro = stripHtml(item.overview);
+  const interestTags = deriveEventInterestTags({
+    type,
+    title,
+    intro,
+    codename: item.cat3 ?? item.cat2 ?? null,
+  });
 
   return {
     id: `tourapi:${sourceId}`,
     title,
-    type: classifyTourCategories({
-      cat1: item.cat1,
-      cat2: item.cat2,
-      cat3: item.cat3,
-      lclsSystm1: item.lclsSystm1,
-      lclsSystm2: item.lclsSystm2,
-      lclsSystm3: item.lclsSystm3,
-    }),
-    intro: stripHtml(item.overview),
+    type,
+    intro,
     venue,
     address,
     roadAddress,
@@ -228,6 +237,7 @@ export function normalizeFestivalItem(
     updatedAt,
     status: "scheduled",
     relatedRoomId: null,
+    interestTags,
   };
 }
 
@@ -364,19 +374,22 @@ export async function fetchTourFestivalDetail(
   const hours = stripHtml(merged.playtime);
   const roadAddress = (merged.addr1 ?? "").trim() || null;
   const jibunAddress = (merged.addr2 ?? "").trim() || null;
+  const title = (merged.title ?? "").trim() || "행사";
+  const type = classifyTourCategories({
+    cat1: merged.cat1,
+    cat2: merged.cat2,
+    cat3: merged.cat3,
+    lclsSystm1: merged.lclsSystm1,
+    lclsSystm2: merged.lclsSystm2,
+    lclsSystm3: merged.lclsSystm3,
+  });
+  const intro = stripHtml(merged.overview);
   return {
     event: {
       id: `tourapi:${id}`,
-      title: (merged.title ?? "").trim() || "행사",
-      type: classifyTourCategories({
-        cat1: merged.cat1,
-        cat2: merged.cat2,
-        cat3: merged.cat3,
-        lclsSystm1: merged.lclsSystm1,
-        lclsSystm2: merged.lclsSystm2,
-        lclsSystm3: merged.lclsSystm3,
-      }),
-      intro: stripHtml(merged.overview),
+      title,
+      type,
+      intro,
       venue: (merged.eventplace ?? "").trim() || null,
       address:
         [roadAddress, jibunAddress].filter(Boolean).join(" ") || null,
@@ -404,6 +417,12 @@ export async function fetchTourFestivalDetail(
       updatedAt,
       status: "scheduled",
       relatedRoomId: null,
+      interestTags: deriveEventInterestTags({
+        type,
+        title,
+        intro,
+        codename: merged.cat3 ?? merged.cat2 ?? null,
+      }),
     },
     callCount: callCounter.n,
   };

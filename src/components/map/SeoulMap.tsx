@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useAuth } from "@/lib/auth/use-auth";
 import { fetchEventsList } from "@/lib/events/client";
 import {
   layoutEventsForZoom,
@@ -33,6 +34,7 @@ import {
   writeMapViewSession,
   type MapView,
 } from "@/lib/map/view-session";
+import { matchInterests } from "@/lib/matching";
 import {
   hasHostToken,
   listHostRoomHints,
@@ -97,6 +99,9 @@ function SeoulMapClient({
   kakaoAppKey,
   persistenceLabel,
 }: SeoulMapProps) {
+  // Phase 6.1 — own interests from Auth cache (not per pan). Guests → null.
+  const { ownInterestSlugs } = useAuth();
+
   // Lazy init runs on client mount only (parent gates on isClient).
   const [boot] = useState(() => readMapViewSession());
   const [rooms, setRooms] = useState(() =>
@@ -194,6 +199,22 @@ function SeoulMapClient({
   const selectedEvent = useMemo(
     () => events.find((event) => event.id === selectedEventId) ?? null,
     [events, selectedEventId],
+  );
+
+  const selectedRoomMatch = useMemo(
+    () =>
+      selected
+        ? matchInterests(ownInterestSlugs, selected.interestSlugs)
+        : null,
+    [selected, ownInterestSlugs],
+  );
+
+  const selectedEventMatch = useMemo(
+    () =>
+      selectedEvent
+        ? matchInterests(ownInterestSlugs, selectedEvent.interestTags)
+        : null,
+    [selectedEvent, ownInterestSlugs],
   );
 
   const eventsLastUpdatedLabel = formatSeoulTimestamp(
@@ -461,6 +482,7 @@ function SeoulMapClient({
           room={selected}
           assumeHost={Boolean(createdHostIds[selected.id])}
           liveCount={activeCounts[selected.id] ?? 0}
+          interestMatch={selectedRoomMatch}
           onClose={() => setSelectedId(null)}
           onDeleted={handleDeleted}
         />
@@ -480,6 +502,7 @@ function SeoulMapClient({
           key={selectedEvent.id}
           event={selectedEvent}
           meta={eventsMeta}
+          interestMatch={selectedEventMatch}
           onClose={() => setSelectedEventId(null)}
         />
       ) : null}

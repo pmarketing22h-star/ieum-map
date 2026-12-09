@@ -1169,6 +1169,20 @@ button {
   border-color: color-mix(in srgb, var(--ieum-brown) 22%, #c4a878);
 }
 
+.room-preview__tag--interest {
+  background: color-mix(in srgb, var(--ieum-sage) 18%, var(--ieum-cream));
+  color: var(--ieum-forest);
+  border-color: color-mix(in srgb, var(--ieum-sage) 40%, #c4a878);
+}
+
+.room-preview__match {
+  margin: 0.45rem 0 0;
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--ieum-forest);
+  line-height: 1.35;
+}
+
 .room-preview__intro {
   margin: 0.55rem 0 0;
   font-size: 0.84rem;
@@ -1474,6 +1488,33 @@ button {
   font-weight: 500;
   color: color-mix(in srgb, var(--ieum-slate) 85%, white);
   line-height: 1.4;
+}
+
+.create-interest-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.create-interest-chip {
+  border: 1.5px solid color-mix(in srgb, var(--ieum-ink) 16%, white);
+  background: color-mix(in srgb, var(--ieum-mist) 70%, white);
+  color: var(--ieum-ink);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.28rem 0.55rem;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.create-interest-chip.is-selected {
+  border-color: color-mix(in srgb, var(--ieum-sage, #7a9e7e) 70%, var(--ieum-ink));
+  background: color-mix(in srgb, var(--ieum-sage, #7a9e7e) 28%, white);
+}
+
+.create-interest-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .create-cover {
@@ -2847,6 +2888,31 @@ button {
 
 .event-preview__body {
   padding: 0.85rem 1rem 1rem;
+}
+
+.event-preview__interest-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.35rem 0 0;
+}
+
+.event-preview__interest-tag {
+  display: inline-block;
+  padding: 0.15rem 0.45rem;
+  border: 1.5px solid color-mix(in srgb, var(--ieum-sage) 45%, #c4a878);
+  background: color-mix(in srgb, var(--ieum-sage) 16%, #fff8ea);
+  font-size: 0.7rem;
+  font-weight: 650;
+  color: var(--ieum-forest);
+}
+
+.event-preview__match {
+  margin: 0.4rem 0 0;
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--ieum-forest);
+  line-height: 1.35;
 }
 
 .event-preview__category {

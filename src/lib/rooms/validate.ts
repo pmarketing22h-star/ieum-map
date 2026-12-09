@@ -1,4 +1,5 @@
 import { validateNickname } from "@/lib/auth/nickname";
+import { validateRoomInterestSelection } from "@/lib/matching";
 import { isAllowedCoverUrl } from "./cover-url";
 import { isRoomCategory, type CreateRoomInput } from "./types";
 
@@ -74,6 +75,26 @@ export function parseCreateRoomBody(
     return { error: "서울·한국 근처 위치를 선택해 주세요." };
   }
 
+  let interestSlugs: string[] = [];
+  if (record.interestSlugs !== undefined && record.interestSlugs !== null) {
+    if (!Array.isArray(record.interestSlugs)) {
+      return { error: "관심사 태그가 올바르지 않습니다." };
+    }
+    const raw = record.interestSlugs.map((v) =>
+      typeof v === "string" ? v : String(v),
+    );
+    const checked = validateRoomInterestSelection(raw);
+    if (!checked.ok) {
+      return {
+        error:
+          checked.reason === "too_many"
+            ? "관심사는 최대 3개까지 고를 수 있어요."
+            : "선택할 수 없는 관심사가 있어요.",
+      };
+    }
+    interestSlugs = checked.slugs;
+  }
+
   // Explicit allowlist return — never spread `record`.
   return {
     name,
@@ -84,5 +105,6 @@ export function parseCreateRoomBody(
     lng,
     createdByNickname,
     coverUrl,
+    interestSlugs,
   };
 }

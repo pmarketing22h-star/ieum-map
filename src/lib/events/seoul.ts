@@ -6,6 +6,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { deriveEventInterestTags } from "@/lib/matching";
 import { classifySeoulCodename } from "./classify";
 import { validateSeoulLotLat } from "./coords";
 import { seoulTodayYmd } from "./status";
@@ -187,12 +188,20 @@ export function normalizeSeoulRow(
     null;
 
   const imageUrl = (row.MAIN_IMG ?? "").trim() || null;
+  const type = classifySeoulCodename(row.CODENAME);
+  const intro = buildIntro(row);
+  const interestTags = deriveEventInterestTags({
+    type,
+    title,
+    intro,
+    codename: row.CODENAME,
+  });
 
   return {
     id: `seoul:${sourceId}`,
     title,
-    type: classifySeoulCodename(row.CODENAME),
-    intro: buildIntro(row),
+    type,
+    intro,
     venue,
     address,
     roadAddress: null,
@@ -215,6 +224,7 @@ export function normalizeSeoulRow(
     updatedAt,
     status: "scheduled",
     relatedRoomId: null,
+    interestTags,
   };
 }
 

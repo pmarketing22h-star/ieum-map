@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CreatorByline } from "@/components/map/CreatorByline";
+import { INTEREST_CATALOG } from "@/lib/auth/interests";
+import type { InterestMatch } from "@/lib/matching";
 import { writeEnterRoom } from "@/lib/rooms/enter-session";
 import {
   deleteRoomRequest,
@@ -19,7 +21,11 @@ interface RoomPreviewProps {
   assumeHost?: boolean;
   /** Real Presence count (≥1 when active). Never mock. */
   liveCount?: number;
+  /** Phase 6.1 — member ∩ room tags (no purple UI this phase). */
+  interestMatch?: InterestMatch | null;
 }
+
+const SLUG_LABEL = new Map(INTEREST_CATALOG.map((t) => [t.slug, t.labelKo]));
 
 function formatPin(lat: number, lng: number): string {
   return `${lat.toFixed(3)}°, ${lng.toFixed(3)}°`;
@@ -35,6 +41,7 @@ export function RoomPreview({
   onDeleted,
   assumeHost = false,
   liveCount = 0,
+  interestMatch = null,
 }: RoomPreviewProps) {
   const router = useRouter();
   const coverUrl = room.coverUrl?.trim() || null;
@@ -134,7 +141,21 @@ export function RoomPreview({
               {room.topic}
             </span>
           ) : null}
+          {(room.interestSlugs ?? []).map((slug) => (
+            <span key={slug} className="room-preview__tag room-preview__tag--interest">
+              {SLUG_LABEL.get(slug) ?? slug}
+            </span>
+          ))}
         </div>
+
+        {interestMatch?.matched ? (
+          <p className="room-preview__match" role="status">
+            내 관심사와 {interestMatch.count}개 겹침 ·{" "}
+            {interestMatch.matchedTags
+              .map((s) => SLUG_LABEL.get(s) ?? s)
+              .join(", ")}
+          </p>
+        ) : null}
 
         {room.intro ? (
           <p className="room-preview__intro">{room.intro}</p>

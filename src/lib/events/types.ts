@@ -71,6 +71,11 @@ export interface IeumEvent {
   updatedAt: string;
   status: EventStatus;
   relatedRoomId: string | null;
+  /**
+   * Phase 6.1 — derived interest_tags slugs (same 24 as profile).
+   * Empty when uncertain; never forced. Multi-tag OK. Not a DB column.
+   */
+  interestTags: string[];
 }
 
 export interface IeumEventView extends IeumEvent {

@@ -12,6 +12,7 @@ import {
 } from "react";
 import type { AuthChangeEvent, Session, User } from "@supabase/supabase-js";
 import { mapAuthErrorMessage } from "@/lib/auth/errors";
+import { fetchOwnInterestSlugs } from "@/lib/auth/interests";
 import {
   ensureMemberProfileStub,
   fetchMemberProfile,
@@ -42,11 +43,20 @@ export interface AuthState {
    * while this is false.
    */
   profileReady: boolean;
+  /**
+   * Phase 6.1 — own interest slugs only (never peers). null = guest / cleared.
+   * Loaded once per session / MY ROOM change — not on every map pan.
+   */
+  ownInterestSlugs: string[] | null;
+  /** True after first own-interests fetch attempt for current uid (or guest). */
+  interestsReady: boolean;
   error: string | null;
 }
 
 type AuthContextValue = AuthState & {
   refresh: () => Promise<void>;
+  /** Re-fetch own profile_interests (MY ROOM edit). No-op for guests. */
+  refreshInterests: () => Promise<void>;
   signOut: () => Promise<void>;
   clearError: () => void;
 };
@@ -59,6 +69,8 @@ const initial: AuthState = {
   userId: null,
   profile: null,
   profileReady: false,
+  ownInterestSlugs: null,
+  interestsReady: false,
   error: null,
 };
 
@@ -92,6 +104,8 @@ async function loadProfile(
 function applySession(
   session: Session | null,
   profile: MemberProfileStub | null,
+  ownInterestSlugs: string[] | null,
+  interestsReady: boolean,
 ): AuthState {
   const user = session?.user ?? null;
   return {
@@ -102,8 +116,19 @@ function applySession(
     userId: user?.id ?? null,
     profile,
     profileReady: true,
+    ownInterestSlugs,
+    interestsReady,
     error: null,
   };
+}
+
+async function loadOwnInterests(
+  userId: string | null,
+  profile: MemberProfileStub | null,
+): Promise<string[] | null> {
+  if (!userId || !profile?.onboardingCompleted) return null;
+  const slugs = await fetchOwnInterestSlugs(userId);
+  return slugs ?? [];
 }
 
 /**
@@ -132,6 +157,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ready: true,
         configured: false,
         profileReady: true,
+        interestsReady: true,
+        ownInterestSlugs: null,
       });
       return;
     }
@@ -147,6 +174,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           ready: true,
           configured: true,
           profileReady: true,
+          interestsReady: true,
+          ownInterestSlugs: null,
           error: mapAuthErrorMessage(error),
         });
         return;
@@ -163,12 +192,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         userId: session?.user?.id ?? null,
         profile: null,
         profileReady: false,
+        ownInterestSlugs: null,
+        interestsReady: false,
         error: null,
       }));
       const profile = await loadProfile(session?.user ?? null);
       if (epoch !== authEpochRef.current) return;
+      const ownInterestSlugs = await loadOwnInterests(
+        session?.user?.id ?? null,
+        profile,
+      );
+      if (epoch !== authEpochRef.current) return;
       setHostTokenOwner(ownerFromUserId(session?.user?.id));
-      setState(applySession(session, profile));
+      setState(applySession(session, profile, ownInterestSlugs, true));
     } catch (error) {
       if (epoch !== authEpochRef.current) return;
       applyGuestHostScope();
@@ -177,6 +213,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ready: true,
         configured: hasSupabaseAuthEnv(),
         profileReady: true,
+        interestsReady: true,
+        ownInterestSlugs: null,
         error: mapAuthErrorMessage(error),
       });
     }
@@ -207,12 +245,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               userId: null,
               profile: null,
               profileReady: true,
+              ownInterestSlugs: null,
+              interestsReady: true,
               error: null,
             });
             return;
           }
 
-          // Account switch / sign-in: clear prior member profile until load.
+          // Account switch / sign-in: clear prior member profile + interests.
           clearPublicProfileCache();
           setState({
             ready: true,
@@ -222,13 +262,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             userId: session.user.id,
             profile: null,
             profileReady: false,
+            ownInterestSlugs: null,
+            interestsReady: false,
             error: null,
           });
 
           const profile = await loadProfile(session.user);
           if (epoch !== authEpochRef.current) return;
+          const ownInterestSlugs = await loadOwnInterests(
+            session.user.id,
+            profile,
+          );
+          if (epoch !== authEpochRef.current) return;
           setHostTokenOwner(ownerFromUserId(session.user.id));
-          setState(applySession(session, profile));
+          setState(applySession(session, profile, ownInterestSlugs, true));
         })();
       },
     );
@@ -236,6 +283,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       data.subscription.unsubscribe();
     };
   }, [refresh, bumpEpoch]);
+
+  const refreshInterests = useCallback(async () => {
+    const userId = state.userId;
+    const profile = state.profile;
+    if (!userId || !profile?.onboardingCompleted) {
+      setState((prev) => ({
+        ...prev,
+        ownInterestSlugs: null,
+        interestsReady: true,
+      }));
+      return;
+    }
+    const epoch = authEpochRef.current;
+    const slugs = await loadOwnInterests(userId, profile);
+    if (epoch !== authEpochRef.current) return;
+    setState((prev) => ({
+      ...prev,
+      ownInterestSlugs: slugs,
+      interestsReady: true,
+    }));
+  }, [state.userId, state.profile]);
 
   const signOut = useCallback(async () => {
     const epoch = bumpEpoch();
@@ -251,6 +319,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         userId: null,
         profile: null,
         profileReady: true,
+        ownInterestSlugs: null,
+        interestsReady: true,
         error: null,
       });
       return;
@@ -269,6 +339,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       userId: null,
       profile: null,
       profileReady: true,
+      ownInterestSlugs: null,
+      interestsReady: true,
       error: null,
     });
     try {
@@ -285,8 +357,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ ...state, refresh, signOut, clearError }),
-    [state, refresh, signOut, clearError],
+    () => ({ ...state, refresh, refreshInterests, signOut, clearError }),
+    [state, refresh, refreshInterests, signOut, clearError],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

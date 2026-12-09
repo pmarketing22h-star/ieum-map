@@ -110,6 +110,7 @@ const base: IeumEvent = {
   updatedAt: new Date().toISOString(),
   status: "ongoing",
   relatedRoomId: null,
+  interestTags: ["festival"],
 };
 
 const seoulDup: IeumEvent = {

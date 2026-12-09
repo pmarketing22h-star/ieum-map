@@ -204,12 +204,27 @@ function migrateLegacyForMember(
   return legacy;
 }
 
-export function saveHostToken(roomId: string, token: string): void {
+/**
+ * Persist plaintext host token for the active owner (or an explicit owner).
+ * Pass `owner` on create so a mid-hydrate guest default cannot mis-scope a
+ * member-created room (delete button would vanish after Auth settles / refresh).
+ */
+export function saveHostToken(
+  roomId: string,
+  token: string,
+  owner: HostTokenOwner = activeOwner,
+): void {
   if (typeof window === "undefined") return;
   if (!roomId || !token.trim()) return;
+  const scope: HostTokenOwner =
+    owner.kind === "member" && owner.userId.trim()
+      ? { kind: "member", userId: owner.userId.trim() }
+      : { kind: "guest" };
+  // Keep active owner in sync when caller scopes explicitly (create path).
+  setHostTokenOwner(scope);
   try {
     window.localStorage.setItem(
-      hostTokenStorageKey(roomId),
+      hostTokenStorageKey(roomId, scope),
       token.trim(),
     );
     // Drop unscoped legacy so logout cannot leak manage to guest.

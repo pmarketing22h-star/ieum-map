@@ -68,11 +68,16 @@ export class HybridRoomRepository implements RoomRepository {
   }
 
   async deleteRoom(id: string, hostToken: string): Promise<DeleteRoomResult> {
-    // Prefer primary. Only fall through to secondary on not_found / primary outage.
+    // Prefer primary. Never treat a secondary (file/memory) delete as success
+    // when primary said not_found / forbidden — that clears hostToken while
+    // the Supabase row (and map list) still exist.
     try {
       const result = await this.primary.deleteRoom(id, hostToken);
       if (result.ok) return result;
-      if (result.reason !== "not_found" && result.reason !== "unavailable") {
+      // already gone on primary — do not invent success via secondary
+      if (result.reason === "not_found") return result;
+      // wrong/missing token — never fall back (spoof / false delete)
+      if (result.reason === "forbidden" || result.reason === "no_host_token") {
         return result;
       }
       if (result.reason === "unavailable") {

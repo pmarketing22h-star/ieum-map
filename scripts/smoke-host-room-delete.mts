@@ -152,6 +152,92 @@ async function main() {
   assert.equal(typeof clearEnterRoom, "function");
   assert.equal(readEnterRoom("no-window"), null);
 
+  // --- Phase 8.6.2 map tombstone: stale SSR cannot revive deleted pin ---
+  const sessionMem = new Map<string, string>();
+  const memoryStorage = (store: Map<string, string>): Storage =>
+    ({
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, String(v));
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+      clear: () => store.clear(),
+      key: () => null,
+      get length() {
+        return store.size;
+      },
+    }) as Storage;
+  (
+    globalThis as unknown as {
+      sessionStorage: Storage;
+      window: { sessionStorage: Storage };
+    }
+  ).sessionStorage = memoryStorage(sessionMem);
+  (globalThis as unknown as { window: { sessionStorage: Storage } }).window = {
+    sessionStorage: (globalThis as unknown as { sessionStorage: Storage })
+      .sessionStorage,
+  };
+
+  const {
+    markRoomDeleted,
+    mergeRoomLists,
+    isRoomDeleted,
+  } = await import("../src/lib/map/view-session");
+  const staleServer = [
+    {
+      id: "gone-room",
+      name: "삭제된방",
+      topic: "t",
+      category: "자유 주제" as const,
+      intro: "i",
+      lat: 37.5,
+      lng: 127,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      createdByNickname: "host",
+      occupantCount: 0,
+    },
+  ];
+  markRoomDeleted("gone-room");
+  assert.ok(isRoomDeleted("gone-room"));
+  const merged = mergeRoomLists(staleServer, []);
+  assert.equal(merged.find((r) => r.id === "gone-room"), undefined);
+
+  // --- Hybrid must not fake-delete via secondary on primary not_found ---
+  const { HybridRoomRepository } = await import(
+    "../src/lib/rooms/hybrid-repository"
+  );
+  let secondaryDeletes = 0;
+  const primaryStub = {
+    listRooms: async () => [],
+    getRoom: async () => null,
+    createRoom: async () => {
+      throw new Error("unused");
+    },
+    deleteRoom: async () => ({ ok: false as const, reason: "not_found" as const }),
+  };
+  const secondaryStub = {
+    listRooms: async () => [],
+    getRoom: async () => null,
+    createRoom: async () => {
+      throw new Error("unused");
+    },
+    deleteRoom: async () => {
+      secondaryDeletes += 1;
+      return {
+        ok: true as const,
+        room: staleServer[0],
+        coverUrl: null,
+      };
+    },
+  };
+  const hybrid = new HybridRoomRepository(primaryStub, secondaryStub);
+  const hybridResult = await hybrid.deleteRoom("gone-room", "any-token");
+  assert.equal(hybridResult.ok, false);
+  if (!hybridResult.ok) assert.equal(hybridResult.reason, "not_found");
+  assert.equal(secondaryDeletes, 0, "must not fall through on not_found");
+
   process.chdir(prevCwd);
   await fs.rm(tmpRoot, { recursive: true, force: true });
   console.log("smoke-host-room-delete: ok");

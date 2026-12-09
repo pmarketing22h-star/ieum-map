@@ -12,7 +12,7 @@ import { useAuth } from "@/lib/auth/use-auth";
 import { MAX_ROOM_INTEREST_TAGS } from "@/lib/matching";
 import type { MapPick } from "@/lib/map/types";
 import { compressCoverImage } from "@/lib/rooms/compress-cover";
-import { postRoom } from "@/lib/rooms/client";
+import { postRoom, setHostTokenOwner } from "@/lib/rooms/client";
 import {
   ROOM_CATEGORIES,
   type Room,
@@ -165,7 +165,13 @@ export function CreateRoomShell({
       return;
     }
     if (inFlightRef.current || submitting || coverBusy) return;
-    if (userId && (!ready || !profileReady)) {
+    // Block create until Auth hydrates — otherwise a logged-in member can
+    // create while owner is still guest and lose 「방 삭제」 after refresh.
+    if (!ready) {
+      setError("로그인 상태를 확인하는 중이에요. 잠시 후 다시 시도해 주세요.");
+      return;
+    }
+    if (userId && !profileReady) {
       setError("프로필을 불러오는 중이에요. 잠시 후 다시 시도해 주세요.");
       return;
     }
@@ -200,6 +206,11 @@ export function CreateRoomShell({
         accessToken = data.session?.access_token ?? null;
       }
 
+      const hostOwner = userId
+        ? ({ kind: "member", userId } as const)
+        : ({ kind: "guest" } as const);
+      setHostTokenOwner(hostOwner);
+
       const { room, isHost, hostDeleteSetupRequired, hostDeleteSetupHint } =
         await postRoom(
           {
@@ -213,7 +224,7 @@ export function CreateRoomShell({
             coverUrl,
             interestSlugs,
           },
-          { accessToken },
+          { accessToken, hostOwner },
         );
       onCreated(room, isHost, {
         hostDeleteSetupRequired,
@@ -226,8 +237,9 @@ export function CreateRoomShell({
     }
   }
 
-  const memberProfileBlocking =
-    Boolean(userId) && (!ready || !profileReady);
+  const authHydrating = !ready;
+  const memberProfileBlocking = Boolean(userId) && !profileReady;
+  const createBlocked = authHydrating || memberProfileBlocking;
 
   return (
     <aside className="create-panel" role="dialog" aria-modal="true" aria-label="방 만들기">
@@ -266,6 +278,11 @@ export function CreateRoomShell({
           </>
         ) : null}
       </p>
+      {authHydrating ? (
+        <p className="create-panel__hint" role="status">
+          로그인 상태 확인 중… 방장 권한이 올바르게 저장될 때까지 기다려 주세요.
+        </p>
+      ) : null}
       {memberProfileBlocking ? (
         <p className="create-panel__hint" role="status">
           회원 프로필 불러오는 중… 게스트로 만들지 않아요.
@@ -414,7 +431,7 @@ export function CreateRoomShell({
             type="submit"
             className="create-panel__submit"
             disabled={
-              submitting || coverBusy || !draftPick || memberProfileBlocking
+              submitting || coverBusy || !draftPick || createBlocked
             }
           >
             {submitting ? "만드는 중…" : "방 만들기"}

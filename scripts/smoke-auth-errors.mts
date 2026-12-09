@@ -351,4 +351,29 @@ assert.equal(mem.get(legacyHostTokenStorageKey("room-legacy")), undefined);
 clearHostToken("room-legacy");
 assert.equal(getHostToken("room-legacy"), null);
 
+// Phase 8.6.2 — create while active owner is still guest must not mis-scope
+// a member token (refresh would hide 「방 삭제」).
+mem.clear();
+sessionMem.clear();
+setHostTokenOwner({ kind: "guest" });
+saveHostToken("room-hydrate", "token-hydrate", {
+  kind: "member",
+  userId: "uid-hydrate",
+});
+assert.equal(
+  mem.get(
+    hostTokenStorageKey("room-hydrate", {
+      kind: "member",
+      userId: "uid-hydrate",
+    }),
+  ),
+  "token-hydrate",
+);
+assert.ok(!mem.get(hostTokenStorageKey("room-hydrate", { kind: "guest" })));
+assert.equal(getHostToken("room-hydrate"), "token-hydrate");
+setHostTokenOwner({ kind: "guest" });
+assert.equal(getHostToken("room-hydrate"), null);
+setHostTokenOwner({ kind: "member", userId: "uid-hydrate" });
+assert.equal(getHostToken("room-hydrate"), "token-hydrate");
+
 console.log("smoke-auth-errors: ok");

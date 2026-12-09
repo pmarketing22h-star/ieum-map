@@ -10,6 +10,7 @@ import type {
   RoomSyncEvent,
 } from "@/lib/realtime/types";
 import { ROOM_SPAWN_CENTER } from "@/lib/realtime/spawn";
+import { notePixelRoomSceneCreate } from "./lifecycle-stats";
 import {
   ensurePixelAvatarTexture,
   guestPaletteTextureKey,
@@ -100,6 +101,10 @@ export class PixelRoomScene extends Phaser.Scene {
     if (!this.identity?.avatarId || !this.channel) {
       console.error("PixelRoomScene missing identity/channel", this.identity);
       return;
+    }
+    const createN = notePixelRoomSceneCreate();
+    if (process.env.NODE_ENV !== "production") {
+      console.info(`[ieum-phaser] Scene create #${createN}`);
     }
     registerRoomTextures(this);
     this.cameras.main.setBackgroundColor("#fff8ea");

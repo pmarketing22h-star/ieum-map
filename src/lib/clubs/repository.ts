@@ -14,6 +14,8 @@ import type {
   ClubMemberRole,
   ClubMemberView,
   ClubMembershipState,
+  ClubMineCard,
+  ClubPendingJoinItem,
   ClubPublicCard,
   CreateClubInput,
 } from "./types";
@@ -119,12 +121,24 @@ async function callRpc<T>(
   return { ok: true, data: data as T };
 }
 
+function roleSortRank(role: string): number {
+  if (role === "host") return 0;
+  if (role === "admin") return 1;
+  return 2;
+}
+
 export async function listClubs(opts: {
   query: ClubListQuery;
   accessToken: string | null;
   userId: string | null;
 }): Promise<
-  | { ok: true; clubs: ClubPublicCard[]; page: number; limit: number }
+  | {
+      ok: true;
+      clubs: ClubPublicCard[] | ClubMineCard[];
+      pending_requests: ClubPendingJoinItem[];
+      page: number;
+      limit: number;
+    }
   | { ok: false; error: ReturnType<typeof mapClubError> }
 > {
   try {
@@ -134,6 +148,9 @@ export async function listClubs(opts: {
     const to = from + query.limit - 1;
 
     let mineIds: string[] | null = null;
+    const membershipByClub = new Map<string, ClubMembershipState>();
+    let pending_requests: ClubPendingJoinItem[] = [];
+
     if (query.mine) {
       if (!opts.userId || !opts.accessToken) {
         return {
@@ -143,17 +160,88 @@ export async function listClubs(opts: {
       }
       const { data: memberships, error: memErr } = await sb
         .from("club_members")
-        .select("club_id")
+        .select("club_id, role, joined_at")
         .eq("user_id", opts.userId)
         .limit(50);
       if (memErr) {
         return { ok: false, error: mapClubError(memErr) };
       }
-      mineIds = (memberships ?? [])
-        .map((r) => String((r as { club_id: string }).club_id))
-        .filter(Boolean);
+      for (const raw of memberships ?? []) {
+        const r = raw as { club_id: string; role: string; joined_at: string };
+        const clubId = String(r.club_id ?? "").trim();
+        if (!clubId) continue;
+        membershipByClub.set(clubId, {
+          role: String(r.role ?? "member"),
+          joined_at: String(r.joined_at ?? ""),
+        });
+      }
+      mineIds = [...membershipByClub.keys()];
+
+      // Own pending join requests (RLS: select own) + public club cards.
+      const { data: pendingRows, error: pendingErr } = await sb
+        .from("club_join_requests")
+        .select("id, status, message, created_at, resolved_at, club_id")
+        .eq("user_id", opts.userId)
+        .eq("status", "pending")
+        .order("created_at", { ascending: false })
+        .limit(10);
+      if (pendingErr) {
+        return { ok: false, error: mapClubError(pendingErr) };
+      }
+      const pendingClubIds = [
+        ...new Set(
+          (pendingRows ?? [])
+            .map((r) => String((r as { club_id: string }).club_id ?? "").trim())
+            .filter(Boolean),
+        ),
+      ];
+      const pendingClubById = new Map<string, ClubPublicCard>();
+      if (pendingClubIds.length > 0) {
+        const { data: pendingClubs, error: pcErr } = await sb
+          .from("clubs")
+          .select(
+            `${PUBLIC_CLUB_COLS}, club_interest_tags(tag_slug, sort_order)`,
+          )
+          .in("id", pendingClubIds)
+          .eq("status", "active");
+        if (pcErr) {
+          return { ok: false, error: mapClubError(pcErr) };
+        }
+        for (const raw of pendingClubs ?? []) {
+          const row = raw as unknown as Record<string, unknown>;
+          const tags = row.club_interest_tags as TagRow[] | null;
+          const card = mapPublicCard(row, tags);
+          pendingClubById.set(card.id, card);
+        }
+      }
+      pending_requests = (pendingRows ?? [])
+        .map((raw) => {
+          const r = raw as Record<string, unknown>;
+          const clubId = String(r.club_id ?? "").trim();
+          const club = pendingClubById.get(clubId);
+          if (!club) return null;
+          return {
+            request: {
+              id: String(r.id ?? ""),
+              status: String(r.status ?? "pending"),
+              message: r.message == null ? null : String(r.message),
+              created_at: String(r.created_at ?? ""),
+              resolved_at:
+                r.resolved_at == null ? null : String(r.resolved_at),
+            },
+            club,
+          } satisfies ClubPendingJoinItem;
+        })
+        .filter((row): row is ClubPendingJoinItem => Boolean(row));
+
       if (mineIds.length === 0) {
-        return { ok: true, clubs: [], page: query.page, limit: query.limit };
+        return {
+          ok: true,
+          clubs: [],
+          pending_requests,
+          page: query.page,
+          limit: query.limit,
+        };
       }
     }
 
@@ -165,9 +253,13 @@ export async function listClubs(opts: {
     let q = sb
       .from("clubs")
       .select(`${PUBLIC_CLUB_COLS}, ${tagSelect}`)
-      .eq("status", "active")
       .order("created_at", { ascending: false })
       .range(from, to);
+
+    // Explore lists: active only. Mine: include ended memberships (RLS allows).
+    if (!query.mine) {
+      q = q.eq("status", "active");
+    }
 
     if (mineIds) {
       q = q.in("id", mineIds);
@@ -194,13 +286,40 @@ export async function listClubs(opts: {
       return { ok: false, error: mapClubError(error) };
     }
 
-    const clubs: ClubPublicCard[] = [];
+    const clubs: Array<ClubPublicCard | ClubMineCard> = [];
     for (const raw of data ?? []) {
       const row = raw as unknown as Record<string, unknown>;
       const tags = row.club_interest_tags as TagRow[] | null;
-      clubs.push(mapPublicCard(row, tags));
+      const card = mapPublicCard(row, tags);
+      if (query.mine) {
+        const membership = membershipByClub.get(card.id);
+        if (!membership) continue;
+        clubs.push({ ...card, membership });
+      } else {
+        clubs.push(card);
+      }
     }
-    return { ok: true, clubs, page: query.page, limit: query.limit };
+
+    if (query.mine) {
+      clubs.sort((a, b) => {
+        const am = (a as ClubMineCard).membership;
+        const bm = (b as ClubMineCard).membership;
+        const aEnded = a.status === "ended" ? 1 : 0;
+        const bEnded = b.status === "ended" ? 1 : 0;
+        if (aEnded !== bEnded) return aEnded - bEnded;
+        const rr = roleSortRank(String(am.role)) - roleSortRank(String(bm.role));
+        if (rr !== 0) return rr;
+        return String(bm.joined_at).localeCompare(String(am.joined_at));
+      });
+    }
+
+    return {
+      ok: true,
+      clubs,
+      pending_requests,
+      page: query.page,
+      limit: query.limit,
+    };
   } catch (e) {
     return { ok: false, error: mapClubError(e) };
   }

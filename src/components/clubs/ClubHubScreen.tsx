@@ -159,6 +159,10 @@ export function ClubHubScreen() {
           return;
         }
         list = result.data.clubs;
+        // Hub explore/mine cards stay active-only; MY ROOM panel shows ended.
+        if (tab === "mine") {
+          list = list.filter((c) => c.status === "active");
+        }
       }
 
       if (cancelled) return;

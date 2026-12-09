@@ -1,5 +1,5 @@
 /**
- * Phase 6.3 — FOR YOU ranking (match count, exclude ended, never fake).
+ * Phase 6.3 / 8.6 — FOR YOU ranking (match count, exclude ended/joined, never fake).
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -8,9 +8,11 @@ import { fileURLToPath } from "node:url";
 import {
   EMPTY_INTEREST_MATCH,
   matchInterests,
+  rankClubsForYou,
   rankEventsForYou,
   rankRoomsForYou,
 } from "../src/lib/matching/index.ts";
+import type { ClubPublicCard } from "../src/lib/clubs/types.ts";
 import type { IeumEventView } from "../src/lib/events/types.ts";
 import type { Room } from "../src/lib/rooms/types.ts";
 
@@ -211,5 +213,87 @@ const roomCard = readFileSync(
 assert.ok(roomCard.includes("interestSlugs"));
 assert.ok(!roomCard.includes("profile_interests"));
 assert.ok(!roomCard.includes("fetchOwnInterestSlugs"));
+
+// Phase 8.6 — club ranking: active + overlap only; exclude ended + joined
+function sampleClub(
+  partial: Partial<ClubPublicCard> &
+    Pick<ClubPublicCard, "id" | "name" | "interest_tags" | "status">,
+): ClubPublicCard {
+  return {
+    intro: "",
+    region_sido: "seoul",
+    region_sigungu: null,
+    join_mode: "open",
+    capacity: 30,
+    member_count: 3,
+    cover_interest_slug: partial.interest_tags[0] ?? null,
+    created_at: "2026-12-10T00:00:00+09:00",
+    ...partial,
+  };
+}
+
+const clubs: ClubPublicCard[] = [
+  sampleClub({
+    id: "c-ended",
+    name: "끝난 클럽",
+    interest_tags: ["music"],
+    status: "ended",
+    member_count: 9,
+  }),
+  sampleClub({
+    id: "c-joined",
+    name: "이미 가입",
+    interest_tags: ["music", "cafe"],
+    status: "active",
+    member_count: 8,
+  }),
+  sampleClub({
+    id: "c-two",
+    name: "산책 카페 클럽",
+    interest_tags: ["cafe", "walk"],
+    status: "active",
+    member_count: 4,
+  }),
+  sampleClub({
+    id: "c-one",
+    name: "음악 클럽",
+    interest_tags: ["music"],
+    status: "active",
+    member_count: 12,
+  }),
+  sampleClub({
+    id: "c-none",
+    name: "등산 클럽",
+    interest_tags: ["hiking"],
+    status: "active",
+    member_count: 5,
+  }),
+];
+
+assert.deepEqual(rankClubsForYou(null, clubs), []);
+assert.deepEqual(rankClubsForYou([], clubs), []);
+
+const clubRanked = rankClubsForYou(member, clubs, ["c-joined"]);
+assert.equal(clubRanked.length, 2);
+assert.equal(clubRanked[0]!.club.id, "c-two"); // match 2
+assert.equal(clubRanked[0]!.match.count, 2);
+assert.equal(clubRanked[1]!.club.id, "c-one"); // match 1, higher members than none
+assert.ok(!clubRanked.some((r) => r.club.id === "c-ended"));
+assert.ok(!clubRanked.some((r) => r.club.id === "c-joined"));
+assert.ok(!clubRanked.some((r) => r.club.id === "c-none"));
+
+const forYouPage = readFileSync(
+  join(root, "src/components/for-you/ForYouPage.tsx"),
+  "utf8",
+);
+assert.ok(forYouPage.includes("rankClubsForYou"));
+assert.ok(forYouPage.includes("ForYouClubCard"));
+const clubCard = readFileSync(
+  join(root, "src/components/for-you/ForYouClubCard.tsx"),
+  "utf8",
+);
+assert.ok(clubCard.includes("for-you-card__match-star"));
+assert.ok(!clubCard.includes("profile_interests"));
+assert.ok(css.includes(".for-you-card--club"));
 
 console.log("smoke-for-you: ok");

@@ -94,3 +94,20 @@ export interface ClubListQuery {
   q: string | null;
   mine: boolean;
 }
+
+/**
+ * Phase 8.6 — mine list card. Public club fields + caller's membership.
+ * Returned only from GET /api/clubs?mine=1 (never invents membership).
+ */
+export type ClubMineCard = ClubPublicCard & {
+  membership: ClubMembershipState;
+};
+
+/** Own pending approval request + public club card (mine panel / FOR YOU exclude). */
+export interface ClubPendingJoinItem {
+  request: Pick<
+    ClubJoinRequestState,
+    "id" | "status" | "message" | "created_at" | "resolved_at"
+  >;
+  club: ClubPublicCard;
+}

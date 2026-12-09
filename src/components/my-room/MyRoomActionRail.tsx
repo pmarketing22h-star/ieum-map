@@ -5,9 +5,9 @@ export type MyRoomActionId =
   | "profile"
   | "interests"
   | "logout"
-  // Phase 7 reserved (not implemented):
   | "saved_places"
   | "clubs"
+  // Still reserved (not implemented):
   | "meetups"
   | "furniture_shop";
 
@@ -42,6 +42,12 @@ const CARDS: ActionCard[] = [
     id: "saved_places",
     label: "보물 상자",
     hint: "저장한 장소·행사",
+    enabled: true,
+  },
+  {
+    id: "clubs",
+    label: "내 클럽",
+    hint: "가입·호스트·대기",
     enabled: true,
   },
   {

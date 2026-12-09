@@ -1,8 +1,9 @@
 /**
- * Phase 6.3 — FOR YOU ranking over Phase 6.1 matchInterests.
+ * Phase 6.3 / 8.6 — FOR YOU ranking over Phase 6.1 matchInterests.
  * Never invents matches; never reads other members' profile interests.
  */
 
+import type { ClubPublicCard } from "@/lib/clubs/types";
 import type { IeumEventView } from "@/lib/events/types";
 import type { Room } from "@/lib/rooms/types";
 import { matchInterests } from "./intersect";
@@ -17,6 +18,11 @@ export interface ForYouRoomItem {
   room: Room;
   match: InterestMatch;
   activeCount: number;
+}
+
+export interface ForYouClubItem {
+  club: ClubPublicCard;
+  match: InterestMatch;
 }
 
 function eventStatusRank(state: IeumEventView["calendarState"]): number {
@@ -91,12 +97,55 @@ export function rankRoomsForYou(
   return out;
 }
 
+/**
+ * Rank matched clubs for FOR YOU (Phase 8.6).
+ * - Active clubs only (ended excluded)
+ * - Real interest intersection required (never fake)
+ * - Exclude clubs the member already joined (new recs only)
+ * - Primary: match count desc; secondary: member_count desc, then name
+ */
+export function rankClubsForYou(
+  memberSlugs: readonly string[] | null | undefined,
+  clubs: readonly ClubPublicCard[],
+  excludeClubIds: ReadonlySet<string> | readonly string[] | null | undefined = null,
+): ForYouClubItem[] {
+  if (!memberSlugs || memberSlugs.length === 0) return [];
+
+  const excluded = new Set<string>();
+  if (excludeClubIds) {
+    for (const id of excludeClubIds) {
+      const trimmed = String(id ?? "").trim();
+      if (trimmed) excluded.add(trimmed);
+    }
+  }
+
+  const out: ForYouClubItem[] = [];
+  for (const club of clubs) {
+    if (club.status !== "active") continue;
+    if (excluded.has(club.id)) continue;
+    const match = matchInterests(memberSlugs, club.interest_tags);
+    if (!match.matched || match.count <= 0) continue;
+    out.push({ club, match });
+  }
+
+  out.sort((a, b) => {
+    if (b.match.count !== a.match.count) return b.match.count - a.match.count;
+    if (b.club.member_count !== a.club.member_count) {
+      return b.club.member_count - a.club.member_count;
+    }
+    return a.club.name.localeCompare(b.club.name, "ko");
+  });
+
+  return out;
+}
+
 /** Guests / empty interests → empty lists (never fake). */
 export function emptyForYouLists(): {
   events: ForYouEventItem[];
   rooms: ForYouRoomItem[];
+  clubs: ForYouClubItem[];
 } {
-  return { events: [], rooms: [] };
+  return { events: [], rooms: [], clubs: [] };
 }
 
 export { EMPTY_INTEREST_MATCH };

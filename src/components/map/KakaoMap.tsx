@@ -386,7 +386,7 @@ export function KakaoMap({
         <span class="ieum-marker__glyph">＋</span>
         <div class="ieum-marker__label">
           <strong>새 방 위치</strong>
-          <span>지도를 다시 탭하면 이동</span>
+          <span>탭·검색·현위치로 조정</span>
         </div>
       </div>
     `;

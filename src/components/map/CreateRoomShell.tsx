@@ -25,10 +25,13 @@ import {
   isCoverMime,
   uploadRoomCoverDraft,
 } from "@/lib/supabase/storage";
+import { useVisualViewportOffset } from "@/lib/ui/use-visual-viewport-offset";
 
 interface CreateRoomShellProps {
   open: boolean;
   draftPick: MapPick | null;
+  /** Address / place / “현재 위치” label for the draft pin. */
+  draftPickLabel?: string | null;
   onClose: () => void;
   onCreated: (
     room: Room,
@@ -40,6 +43,7 @@ interface CreateRoomShellProps {
 export function CreateRoomShell({
   open,
   draftPick,
+  draftPickLabel = null,
   onClose,
   onCreated,
 }: CreateRoomShellProps) {
@@ -50,6 +54,9 @@ export function CreateRoomShell({
   const [intro, setIntro] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  /** Phase 9.1.2 — mobile sheet starts collapsed so the map stays visible while picking. */
+  const [sheetExpanded, setSheetExpanded] = useState(false);
+  useVisualViewportOffset();
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
   const [coverBlob, setCoverBlob] = useState<Blob | null>(null);
   const [coverMime, setCoverMime] = useState<"image/jpeg" | "image/png" | "image/webp" | null>(
@@ -78,6 +85,7 @@ export function CreateRoomShell({
     setCoverBusy(false);
     setCoverBlob(null);
     setCoverMime(null);
+    setSheetExpanded(false);
     if (coverPreviewRef.current) {
       URL.revokeObjectURL(coverPreviewRef.current);
       coverPreviewRef.current = null;
@@ -240,29 +248,52 @@ export function CreateRoomShell({
   const authHydrating = !ready;
   const memberProfileBlocking = Boolean(userId) && !profileReady;
   const createBlocked = authHydrating || memberProfileBlocking;
+  const locationLine = draftPick
+    ? draftPickLabel
+      ? `위치 · ${draftPickLabel}`
+      : `위치 · ${draftPick.lat.toFixed(5)}, ${draftPick.lng.toFixed(5)}`
+    : "주소 검색 · 지도 탭 · 현재 위치로 핀을 놓으세요";
+
+  const panelClass = sheetExpanded
+    ? "create-panel create-panel--sheet is-expanded"
+    : "create-panel create-panel--sheet is-collapsed";
 
   return (
-    <aside className="create-panel" role="dialog" aria-modal="true" aria-label="방 만들기">
+    <aside className={panelClass} role="dialog" aria-modal="true" aria-label="방 만들기">
       <div className="create-panel__wave" aria-hidden />
       <header className="create-panel__head">
         <div>
           <p className="create-panel__eyebrow">NEW ROOM</p>
           <h2 className="create-panel__title">방 만들기</h2>
         </div>
-        <button
-          type="button"
-          className="create-panel__close"
-          onClick={onClose}
-          aria-label="닫기"
-        >
-          ✕
-        </button>
+        <div className="create-panel__head-actions">
+          <button
+            type="button"
+            className="create-panel__sheet-toggle"
+            aria-expanded={sheetExpanded}
+            onClick={() => setSheetExpanded((v) => !v)}
+          >
+            {sheetExpanded ? "지도 보기" : "정보 입력"}
+          </button>
+          <button
+            type="button"
+            className="create-panel__close"
+            onClick={onClose}
+            aria-label="닫기"
+          >
+            ✕
+          </button>
+        </div>
       </header>
 
       <p className="create-panel__hint create-panel__hint--host">
-        {draftPick
-          ? `위치 선택됨 · ${draftPick.lat.toFixed(4)}, ${draftPick.lng.toFixed(4)}`
-          : "지도를 탭해서 핀 위치를 고르세요"}
+        {locationLine}
+        {draftPick ? (
+          <span className="create-panel__coords">
+            {" "}
+            ({draftPick.lat.toFixed(5)}, {draftPick.lng.toFixed(5)})
+          </span>
+        ) : null}
         {userId && profile?.nickname ? (
           <>
             {" · 방장 "}
@@ -278,18 +309,43 @@ export function CreateRoomShell({
           </>
         ) : null}
       </p>
-      {authHydrating ? (
+
+      {!sheetExpanded ? (
+        <div className="create-panel__collapsed-actions">
+          <button
+            type="button"
+            className="create-panel__expand"
+            disabled={!draftPick}
+            onClick={() => setSheetExpanded(true)}
+          >
+            {draftPick ? "이 위치로 정보 입력" : "먼저 위치를 선택하세요"}
+          </button>
+          <p className="create-field__hint">
+            핀만으로는 방이 만들어지지 않아요. 정보 입력 후 「방 만들기」로 확정하세요.
+          </p>
+        </div>
+      ) : null}
+
+      {sheetExpanded && authHydrating ? (
         <p className="create-panel__hint" role="status">
           로그인 상태 확인 중… 방장 권한이 올바르게 저장될 때까지 기다려 주세요.
         </p>
       ) : null}
-      {memberProfileBlocking ? (
+      {sheetExpanded && memberProfileBlocking ? (
         <p className="create-panel__hint" role="status">
           회원 프로필 불러오는 중… 게스트로 만들지 않아요.
         </p>
       ) : null}
 
-      <form className="create-panel__form" onSubmit={handleSubmit}>
+      <form
+        className={
+          sheetExpanded
+            ? "create-panel__form"
+            : "create-panel__form create-panel__form--hidden"
+        }
+        onSubmit={handleSubmit}
+        aria-hidden={!sheetExpanded}
+      >
         <label className="create-field">
           <span>방 이름</span>
           <input
@@ -437,6 +493,9 @@ export function CreateRoomShell({
             {submitting ? "만드는 중…" : "방 만들기"}
           </button>
         </div>
+        <p className="create-field__hint create-panel__confirm-hint">
+          핀을 놓는 것만으로는 방이 생기지 않습니다. 이 버튼을 눌러야 생성돼요.
+        </p>
       </form>
     </aside>
   );

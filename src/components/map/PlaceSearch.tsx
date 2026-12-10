@@ -107,13 +107,13 @@ export function PlaceSearch({ onSelect, onClearHighlight }: PlaceSearchProps) {
     <div className="place-search" ref={rootRef}>
       <div className="place-search__row">
         <label className="place-search__label" htmlFor={`${listId}-input`}>
-          장소 검색
+          주소 · 장소
         </label>
         <input
           id={`${listId}-input`}
           type="search"
           className="place-search__input"
-          placeholder="주소 · 장소 검색"
+          placeholder="도로명 · 지번 · 건물 · 장소"
           value={query}
           autoComplete="off"
           enterKeyHint="search"

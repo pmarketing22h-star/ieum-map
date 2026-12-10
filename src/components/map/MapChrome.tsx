@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { EventFilterChip } from "@/lib/events/types";
+import { requestMapZoom } from "@/lib/map/map-zoom-bus";
 import type { GeoStatus, PlaceSearchResult } from "@/lib/map/types";
 import { IeumAppNav } from "@/components/nav/IeumAppNav";
 import { PlaceSearch } from "./PlaceSearch";
@@ -93,6 +94,9 @@ export function MapChrome({
         ✦
       </span>
       <span className="map-chrome__interest-label">내 취향</span>
+      <span className="map-chrome__interest-label-short" aria-hidden>
+        취향
+      </span>
     </button>
   ) : null;
 
@@ -237,9 +241,28 @@ export function MapChrome({
         </div>
       </header>
 
+      {/* Phase 10.1.1 — one vertical group: create → locate → zoom ± */}
       <div className="map-fab-stack" aria-label="지도 빠른 실행">
         {createButton}
         {locateButton}
+        <div className="map-fab-zoom" role="group" aria-label="지도 확대·축소">
+          <button
+            type="button"
+            className="map-fab-zoom__btn map-fab-zoom__btn--in"
+            aria-label="확대"
+            onClick={() => requestMapZoom(1)}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="map-fab-zoom__btn map-fab-zoom__btn--out"
+            aria-label="축소"
+            onClick={() => requestMapZoom(-1)}
+          >
+            −
+          </button>
+        </div>
       </div>
 
       <div className="map-chrome__hint" aria-hidden>

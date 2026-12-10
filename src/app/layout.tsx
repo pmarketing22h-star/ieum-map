@@ -43,7 +43,9 @@ export const metadata: Metadata = {
     apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
   },
   other: {
+    /** Phase 10 / 10.0.1 — classic + modern installable web-app hints for iOS. */
     "mobile-web-app-capable": "yes",
+    "apple-mobile-web-app-capable": "yes",
   },
 };
 

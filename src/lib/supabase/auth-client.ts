@@ -48,8 +48,22 @@ export function getAuthRedirectOrigin(): string {
   return "";
 }
 
-export function authCallbackUrl(origin = getAuthRedirectOrigin()): string {
-  return `${origin}/auth/callback`;
+/**
+ * OAuth `redirectTo` — always same-origin `/auth/callback`.
+ * Optional `fromPwa` adds `?pwa=1` (no secrets / no Vercel share tokens) so the
+ * callback can detect an installed-PWA start after iOS hands the flow to Safari.
+ */
+export function authCallbackUrl(
+  origin = getAuthRedirectOrigin(),
+  options?: { fromPwa?: boolean },
+): string {
+  const base = origin.replace(/\/$/, "");
+  if (!base) return "/auth/callback";
+  const url = new URL(`${base}/auth/callback`);
+  if (options?.fromPwa) {
+    url.searchParams.set("pwa", "1");
+  }
+  return url.toString();
 }
 
 /** Google Cloud Console → Authorized redirect URIs (Supabase callback). */

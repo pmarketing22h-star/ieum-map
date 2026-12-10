@@ -22,6 +22,10 @@
   --ieum-lavender: #9b7ec8;
   --ieum-lavender-soft: #c4b0e0;
   --ieum-lavender-mist: #e8dff5;
+  /* Phase 9.1 — mobile bottom shell + keyboard (0 on desktop) */
+  --ieum-bottom-nav-height: 0px;
+  --ieum-bottom-nav-space: 0px;
+  --ieum-vv-keyboard-offset: 0px;
   --background: var(--ieum-foam);
   --foreground: var(--ieum-ink);
   --font-display: var(--font-syne);
@@ -136,6 +140,33 @@ button {
   letter-spacing: 0.08em;
   color: var(--ieum-wave-deep);
   background: linear-gradient(135deg, #dff1f6, #f4fafc);
+}
+
+.ieum-map-loading-shell {
+  /* Phase 9.1 — Suspense shell keeps mobile bottom nav usable */
+  display: flex;
+  flex-direction: column;
+}
+
+.ieum-map-loading-shell > .ieum-map-loading {
+  height: auto;
+  flex: 1;
+  min-height: 40dvh;
+  background: transparent;
+}
+
+.my-room--loading,
+.for-you--loading {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+
+.my-room--loading > p,
+.for-you--loading > p {
+  margin: 2.5rem auto;
+  text-align: center;
 }
 
 .leaflet-container {
@@ -2037,12 +2068,13 @@ button {
 
 .chat-dock {
   position: sticky;
-  bottom: 0;
+  bottom: var(--ieum-vv-keyboard-offset, 0px);
   z-index: 8;
   border-top: 2px solid color-mix(in srgb, var(--ieum-sage) 40%, #c4a878);
   background: color-mix(in srgb, var(--ieum-cream) 94%, white);
   padding: 0.65rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -6px 18px rgba(90, 52, 32, 0.06);
+  transition: bottom 120ms ease-out;
 }
 
 .chat-dock__log {
@@ -3712,6 +3744,7 @@ button {
   .map-chrome__interest {
     flex: 1 1 auto;
     justify-content: center;
+    min-height: 2.75rem;
   }
 
   .map-chrome__top {
@@ -3743,11 +3776,13 @@ button {
     max-height: min(38dvh, 240px);
   }
 
+  /* Phase 9.1 — clear fixed bottom nav for map detail cards */
   .room-preview {
     right: 0.75rem;
     left: 0.75rem;
     width: auto;
-    bottom: 1.25rem;
+    bottom: calc(var(--ieum-bottom-nav-space) + 0.65rem);
+    max-height: min(48dvh, 420px);
   }
 
   .map-event-filters {
@@ -3757,25 +3792,32 @@ button {
     justify-content: flex-start;
   }
 
+  .map-event-filters__chip {
+    min-height: 2.4rem;
+    padding-inline: 0.7rem;
+  }
+
   .event-preview,
-  .event-stack-list {
+  .event-stack-list,
+  .landmark-preview {
     right: 0.75rem;
     left: 0.75rem;
     width: auto;
-    bottom: 1.25rem;
+    bottom: calc(var(--ieum-bottom-nav-space) + 0.65rem);
+    max-height: min(48dvh, 420px);
   }
 
   .map-legend {
     left: 0.75rem;
-    bottom: 1.35rem;
+    bottom: calc(var(--ieum-bottom-nav-space) + 0.7rem);
   }
 
   .create-panel {
     left: 0.75rem;
     right: 0.75rem;
     width: auto;
-    bottom: 4.5rem;
-    max-height: 52dvh;
+    bottom: calc(var(--ieum-bottom-nav-space) + 0.75rem);
+    max-height: min(48dvh, 420px);
   }
 
   .map-pick-banner,
@@ -6295,13 +6337,14 @@ a.auth-chrome__trigger {
   align-items: center;
   gap: 0.75rem;
   padding: 0.55rem 0.85rem;
+  padding-top: calc(0.55rem + env(safe-area-inset-top, 0px));
   background: color-mix(in srgb, var(--ieum-cream) 92%, #fff);
   border-bottom: 2px solid color-mix(in srgb, var(--ieum-forest) 22%, #c4a878);
 }
 
 .ieum-nav--overlay {
   position: absolute;
-  top: 0.7rem;
+  top: calc(0.7rem + env(safe-area-inset-top, 0px));
   left: 0.75rem;
   right: 0.75rem;
   width: auto;
@@ -6312,6 +6355,7 @@ a.auth-chrome__trigger {
   background: color-mix(in srgb, #fff8ea 96%, transparent);
   backdrop-filter: blur(8px);
   padding: 0.4rem 0.65rem;
+  padding-top: 0.4rem;
   pointer-events: auto;
 }
 
@@ -6863,40 +6907,31 @@ a.auth-chrome__trigger {
 }
 
 @media (max-width: 720px) {
+  /* Phase 9.1 — top links → bottom shell; keep logo + account */
   .ieum-nav__burger {
-    display: inline-flex;
+    display: none;
   }
 
   .ieum-nav__links {
     display: none;
-    position: absolute;
-    top: calc(100% + 0.35rem);
-    left: 0.5rem;
-    right: 0.5rem;
-    z-index: 35;
-    flex-direction: column;
-    align-items: stretch;
-    padding: 0.4rem;
-    background: #fff8ea;
-    border: 2px solid color-mix(in srgb, var(--ieum-forest) 30%, #c4a878);
-    border-radius: 12px;
-    box-shadow: 3px 4px 0 rgba(90, 52, 32, 0.12);
-  }
-
-  .ieum-nav__links--open {
-    display: flex;
   }
 
   .ieum-nav__nick {
     display: none;
   }
 
+  .ieum-nav__avatar-btn,
+  .ieum-nav__login {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+
   .ieum-nav--overlay {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
   }
 
   .map-chrome--with-nav {
-    padding-top: 3.9rem;
+    padding-top: 3.55rem;
   }
 
   .ieum-home__grid {
@@ -7775,8 +7810,10 @@ a.auth-chrome__trigger {
   gap: 0.45rem;
   align-items: stretch;
   position: sticky;
-  bottom: 0;
+  bottom: var(--ieum-vv-keyboard-offset, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0);
+  background: color-mix(in srgb, var(--ieum-cream) 94%, white);
+  transition: bottom 120ms ease-out;
 }
 
 .ieum-club-chat__form input {
@@ -7834,8 +7871,16 @@ a.auth-chrome__trigger {
   }
 
   .ieum-club-chat__form {
-    /* Keep send row above mobile keyboard chrome */
-    padding-bottom: max(0.35rem, env(safe-area-inset-bottom, 0px));
+    /* Lift above bottom shell; vv offset handles keyboard */
+    bottom: calc(
+      var(--ieum-bottom-nav-space, 0px) + var(--ieum-vv-keyboard-offset, 0px)
+    );
+    padding-bottom: 0.35rem;
+  }
+
+  .ieum-club-chat__form input,
+  .ieum-club-chat__form button {
+    min-height: 2.75rem;
   }
 }
 
@@ -8127,5 +8172,242 @@ a.auth-chrome__trigger {
 
   .ieum-clubs__search {
     flex-direction: column;
+  }
+}
+
+/* ==========================================================================
+   Phase 9.1 — Mobile bottom shell + layout polish (desktop ≥721px unchanged)
+   ========================================================================== */
+
+.ieum-bottom-nav {
+  display: none;
+}
+
+.ieum-bottom-nav__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.1rem;
+  width: 100%;
+}
+
+.ieum-bottom-nav__item {
+  min-width: 0;
+}
+
+.ieum-bottom-nav__link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.12rem;
+  min-height: 2.85rem;
+  padding: 0.35rem 0.15rem;
+  border-radius: 10px;
+  color: var(--ieum-slate);
+  text-decoration: none;
+  font-family: var(--font-pixel), monospace;
+  letter-spacing: 0.02em;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ieum-bottom-nav__label {
+  font-size: 0.78rem;
+  line-height: 1;
+  font-weight: 400;
+}
+
+.ieum-bottom-nav__full {
+  font-family: var(--font-body), sans-serif;
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  opacity: 0.85;
+}
+
+.ieum-bottom-nav__link:hover {
+  color: var(--ieum-forest);
+  background: color-mix(in srgb, var(--ieum-sage) 14%, transparent);
+}
+
+.ieum-bottom-nav__link.is-active {
+  color: var(--ieum-cream);
+  background: var(--ieum-forest);
+}
+
+.ieum-bottom-nav__link.is-active .ieum-bottom-nav__full {
+  opacity: 1;
+}
+
+.ieum-bottom-nav__link:focus-visible {
+  outline: 2px solid var(--ieum-mint);
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+  :root {
+    --ieum-bottom-nav-height: 3.65rem;
+    --ieum-bottom-nav-space: calc(
+      var(--ieum-bottom-nav-height) + env(safe-area-inset-bottom, 0px)
+    );
+  }
+
+  .ieum-bottom-nav {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 55;
+    padding: 0.28rem 0.35rem
+      calc(0.28rem + env(safe-area-inset-bottom, 0px));
+    background: color-mix(in srgb, var(--ieum-cream) 94%, #fff);
+    border-top: 2px solid color-mix(in srgb, var(--ieum-forest) 26%, #c4a878);
+    box-shadow: 0 -4px 16px rgba(90, 52, 32, 0.08);
+  }
+
+  .ieum-bottom-nav--overlay {
+    background: color-mix(in srgb, #fff8ea 96%, transparent);
+    backdrop-filter: blur(10px);
+  }
+
+  /* Content clearance under fixed bottom shell */
+  .ieum-home__main,
+  .ieum-clubs__main,
+  .my-room__main,
+  .for-you__main {
+    padding-bottom: calc(1.25rem + var(--ieum-bottom-nav-space));
+  }
+
+  .ieum-home,
+  .ieum-clubs,
+  .my-room,
+  .for-you {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+
+  /* HOME — tighter hero + touch-friendly cards */
+  .ieum-home__main {
+    padding-top: 0.85rem;
+    gap: 0.95rem;
+  }
+
+  .ieum-home__hero {
+    gap: 0.4rem;
+  }
+
+  .ieum-home-card {
+    min-height: 5.5rem;
+  }
+
+  /* MY ROOM — scene + actions breathe on narrow phones */
+  .my-room__main {
+    padding-top: 0.75rem;
+    padding-inline: 0.75rem;
+    gap: 0.85rem;
+  }
+
+  .my-room-actions {
+    gap: 0.55rem;
+  }
+
+  .my-room-actions__card {
+    min-height: 4.25rem;
+    padding: 0.7rem 0.55rem;
+  }
+
+  .my-room-header--nav .my-room-header__title-wrap {
+    padding: 0.3rem 0.85rem 0.5rem;
+  }
+
+  /* FOR YOU — single-column feed, denser cards */
+  .for-you__main {
+    padding-top: 0.75rem;
+    padding-inline: 0.75rem;
+    gap: 1rem;
+  }
+
+  .for-you-welcome {
+    padding: 0.85rem 0.9rem;
+  }
+
+  .for-you-list {
+    gap: 0.65rem;
+  }
+
+  .for-you-card {
+    padding: 0.75rem 0.8rem;
+  }
+
+  .for-you-header--nav .for-you-header__title-wrap {
+    padding: 0.3rem 0.85rem 0.5rem;
+  }
+
+  /* CLUB hub — search/filters stack cleanly */
+  .ieum-clubs__main {
+    padding-top: 0.85rem;
+    padding-inline: 0.85rem;
+    gap: 0.9rem;
+  }
+
+  .ieum-clubs__search input,
+  .ieum-clubs__create-btn,
+  .ieum-clubs__filters button {
+    min-height: 2.75rem;
+  }
+
+  .ieum-club-card {
+    padding: 0.85rem 0.9rem;
+  }
+
+  /* Room chat preview / enter actions on map */
+  .room-preview__actions {
+    gap: 0.45rem;
+  }
+
+  .room-preview__enter,
+  .room-preview__delete,
+  .room-preview__delete-cancel {
+    min-height: 2.75rem;
+  }
+
+  .room-preview__close {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  /* Room page chat send targets */
+  .chat-dock__form input,
+  .chat-dock__form button {
+    min-height: 2.75rem;
+  }
+
+  .chat-dock__log {
+    max-height: min(28dvh, 9.5rem);
+  }
+}
+
+@media (max-width: 360px) {
+  .ieum-bottom-nav__full {
+    font-size: 0.52rem;
+  }
+
+  .ieum-bottom-nav__label {
+    font-size: 0.72rem;
+  }
+
+  .map-chrome__gps,
+  .map-chrome__create,
+  .map-chrome__interest {
+    font-size: 0.72rem;
+    padding-inline: 0.45rem;
   }
 }

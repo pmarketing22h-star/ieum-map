@@ -112,6 +112,7 @@ export function ForYouPage() {
   if (!ready || !profileReady) {
     return (
       <div className="for-you for-you--loading" aria-live="polite">
+        <ForYouHeader />
         <p>FOR YOU 불러오는 중…</p>
       </div>
     );
@@ -146,6 +147,7 @@ export function ForYouPage() {
   if (!profile?.onboardingCompleted) {
     return (
       <div className="for-you for-you--loading" aria-live="polite">
+        <ForYouHeader />
         <p>온보딩으로 이동 중…</p>
       </div>
     );

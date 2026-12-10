@@ -14,6 +14,7 @@ import {
 import { clubRoleLabel } from "@/lib/clubs/labels";
 import type { ClubChatMessage } from "@/lib/clubs/types";
 import { CHAT_RATE } from "@/lib/chat/rate-limit";
+import { useVisualViewportOffset } from "@/lib/ui/use-visual-viewport-offset";
 
 const POLL_BASE_MS = 5000;
 const POLL_MAX_MS = 40_000;
@@ -122,6 +123,7 @@ export function ClubChatPanel({
   const logRef = useRef<HTMLDivElement>(null);
   const stickBottomRef = useRef(true);
   const onAccessLostRef = useRef(onAccessLost);
+  useVisualViewportOffset();
 
   useEffect(() => {
     onAccessLostRef.current = onAccessLost;

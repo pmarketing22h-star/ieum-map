@@ -2648,6 +2648,11 @@ button {
   display: none;
 }
 
+/* Short label for mobile interest; desktop keeps full 「내 취향」 */
+.map-chrome__interest-label-short {
+  display: none;
+}
+
 .seoul-map--creating .map-event-filters {
   opacity: 0;
   pointer-events: none;
@@ -9192,5 +9197,140 @@ body.ieum-body {
       var(--ieum-bottom-nav-space, 3.65rem) + 4.35rem + env(safe-area-inset-bottom, 0px) *
         0
     );
+  }
+}
+
+/* ==========================================================================
+   Phase 10.1.1 — MAP chrome overlap fix (nav ↔ search, unified FAB+zoom)
+   ========================================================================== */
+
+@media (max-width: 720px) {
+  :root {
+    /* Overlay nav: top offset 0.7rem + bar (~3.85rem) + gap below */
+    --ieum-map-overlay-nav-clearance: calc(
+      env(safe-area-inset-top, 0px) + 0.7rem + 3.85rem + 0.55rem
+    );
+    --ieum-map-ctrl-gap: 10px;
+  }
+
+  .map-chrome--with-nav {
+    /* Clear I:EUM logo + profile; do not rely on overflow clipping */
+    padding-top: var(--ieum-map-overlay-nav-clearance);
+  }
+
+  .ieum-nav--overlay {
+    top: calc(0.7rem + env(safe-area-inset-top, 0px));
+    z-index: 40;
+  }
+
+  /* Compact 내 취향 → 「취향」 */
+  .map-chrome__mobile-tools .map-chrome__interest {
+    padding: 0.26rem 0.42rem;
+    font-size: 0.68rem;
+    min-height: 1.85rem;
+    max-width: max-content;
+    flex: 0 0 auto;
+  }
+
+  .map-chrome__mobile-tools .map-chrome__interest-label {
+    display: none;
+  }
+
+  .map-chrome__mobile-tools .map-chrome__interest-label-short {
+    display: inline;
+  }
+
+  /*
+   * One independent vertical group: create → locate → zoom ±
+   * Gaps 10px (within 8–12px). Native MapLibre/Leaflet zoom hidden on mobile.
+   */
+  .map-fab-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--ieum-map-ctrl-gap);
+    position: absolute;
+    z-index: 28;
+    right: max(0.7rem, env(safe-area-inset-right, 0px));
+    bottom: calc(var(--ieum-bottom-nav-space, 3.65rem) + 0.55rem);
+    pointer-events: none;
+  }
+
+  .map-fab-stack > * {
+    pointer-events: auto;
+  }
+
+  .map-fab-stack .map-chrome__create,
+  .map-fab-stack .map-chrome__gps {
+    width: 2.75rem;
+    height: 2.75rem;
+    min-width: 2.75rem;
+    padding: 0;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    box-shadow: 2px 3px 0 rgba(90, 52, 32, 0.16);
+  }
+
+  .map-fab-zoom {
+    display: flex;
+    flex-direction: column;
+    width: 2.75rem;
+    border: 2px solid color-mix(in srgb, #1f5c3a 35%, #c4a878);
+    border-radius: 10px;
+    overflow: hidden;
+    background: color-mix(in srgb, #fff8ea 96%, white);
+    box-shadow: 2px 3px 0 rgba(90, 52, 32, 0.14);
+  }
+
+  .map-fab-zoom__btn {
+    appearance: none;
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, #1f5c3a 22%, #c4a878);
+    background: transparent;
+    color: var(--ieum-forest);
+    width: 100%;
+    height: 2.05rem;
+    font-size: 1.15rem;
+    font-weight: 800;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .map-fab-zoom__btn:last-child {
+    border-bottom: 0;
+  }
+
+  .map-fab-zoom__btn:focus-visible {
+    outline: 2px solid var(--ieum-mint);
+    outline-offset: -2px;
+  }
+
+  /* Hide engine zoom — replaced by .map-fab-zoom in the same column */
+  .ieum-map-canvas--maplibre .maplibregl-ctrl-bottom-right,
+  .leaflet-bottom.leaflet-right {
+    display: none !important;
+  }
+
+  .map-pick-banner,
+  .map-status-banner {
+    top: calc(var(--ieum-map-overlay-nav-clearance) + 3.15rem);
+  }
+
+  .seoul-map--creating .map-pick-banner,
+  .seoul-map--creating .map-status-banner {
+    top: calc(var(--ieum-map-overlay-nav-clearance) + 2.85rem);
+  }
+
+  .seoul-map--creating .map-fab-zoom {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+}
+
+@media (display-mode: standalone) and (max-width: 720px) {
+  .map-chrome--with-nav {
+    padding-top: var(--ieum-map-overlay-nav-clearance);
   }
 }

@@ -11,6 +11,7 @@ import {
 } from "@/lib/map/pixel-sprites";
 import { loadKoreaPoiCoordIndex, type PoiCoord } from "@/lib/map/poi-coords";
 import { registerIeumPoiSprites } from "@/lib/map/poi-sprites";
+import { registerMapZoomHandler } from "@/lib/map/map-zoom-bus";
 import type { EventMapItem } from "@/lib/events/collision";
 import { validateKoreaCoords } from "@/lib/events/coords";
 import type { MapFocusRequest, MapPick } from "@/lib/map/types";
@@ -883,6 +884,12 @@ export function MapLibreMap({
       "bottom-right",
     );
 
+    // Phase 10.1.1 — mobile FAB zoom group (desktop keeps MapLibre ctrl).
+    const unregisterZoom = registerMapZoomHandler((delta) => {
+      if (!mapRef.current) return;
+      mapRef.current.zoomTo(mapRef.current.getZoom() + delta, { duration: 220 });
+    });
+
     const onError = (event: { error?: Error | { message?: string } }) => {
       const message =
         event?.error instanceof Error
@@ -1001,6 +1008,7 @@ export function MapLibreMap({
 
     return () => {
       cancelled = true;
+      unregisterZoom();
       window.clearTimeout(styleTimer);
       window.clearTimeout(resizeTimer);
       window.removeEventListener("resize", onResize);

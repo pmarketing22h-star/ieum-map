@@ -22,6 +22,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { EventMapItem } from "@/lib/events/collision";
 import { IEUM_LEAFLET_BASEMAP } from "@/lib/map/basemap";
+import { registerMapZoomHandler } from "@/lib/map/map-zoom-bus";
 import type { MapFocusRequest, MapPick } from "@/lib/map/types";
 import { readMapViewSession, type MapView } from "@/lib/map/view-session";
 import type { Room } from "@/lib/rooms/types";
@@ -277,6 +278,17 @@ function ZoomTier() {
   return null;
 }
 
+/** Phase 10.1.1 — mobile FAB zoom buttons → Leaflet zoom. */
+function ZoomBusBridge() {
+  const map = useMap();
+  useEffect(() => {
+    return registerMapZoomHandler((delta) => {
+      map.setZoom(map.getZoom() + delta);
+    });
+  }, [map]);
+  return null;
+}
+
 export function LeafletMap({
   rooms,
   selectedId,
@@ -319,6 +331,7 @@ export function LeafletMap({
       <ZoomControl position="bottomright" />
       <InvalidateSize />
       <ZoomTier />
+      <ZoomBusBridge />
       <ViewReporter onViewChange={onViewChange} />
       <PickModeCursor enabled={pickMode} />
       <MapClickHandler enabled={pickMode} onPick={onPick} />

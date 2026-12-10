@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Figtree, Silkscreen, Syne } from "next/font/google";
 import { AuthProviderGate } from "@/components/auth/AuthProviderGate";
 import "./globals.css";
@@ -25,6 +25,14 @@ export const metadata: Metadata = {
   title: "I:EUM",
   description:
     "취향이 닿는 곳, 인연이 시작되는 곳. 장소·취향·사람이 이어지는 I:EUM.",
+};
+
+/** Phase 9.1 — iPhone notch / home-indicator safe-area via viewport-fit=cover. */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#fff8ea",
 };
 
 export default function RootLayout({

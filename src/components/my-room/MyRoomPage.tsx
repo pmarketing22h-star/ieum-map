@@ -137,6 +137,7 @@ export function MyRoomPage() {
   if (!ready || !profileReady) {
     return (
       <div className="my-room my-room--loading" aria-live="polite">
+        <MyRoomHeader />
         <p>MY ROOM 불러오는 중…</p>
       </div>
     );
@@ -171,6 +172,7 @@ export function MyRoomPage() {
   if (!profile?.onboardingCompleted) {
     return (
       <div className="my-room my-room--loading" aria-live="polite">
+        <MyRoomHeader />
         <p>온보딩으로 이동 중…</p>
       </div>
     );

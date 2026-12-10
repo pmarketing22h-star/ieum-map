@@ -11,6 +11,7 @@ import type { PixelAvatarConfig } from "@/lib/avatar/types";
 import { chatTrustRank } from "@/lib/chat/chat-dedupe";
 import type { ChatMessage, RoomSyncChannel } from "@/lib/realtime/types";
 import { MAX_CHAT_LENGTH } from "@/lib/realtime/types";
+import { useVisualViewportOffset } from "@/lib/ui/use-visual-viewport-offset";
 
 export type ChatAvatarResolver = (message: ChatMessage) => PixelAvatarConfig | null;
 
@@ -27,8 +28,8 @@ interface ChatDockProps {
 }
 
 /**
- * Phase 5.4.4 — cozy cream/sage chat bubbles + join/leave system lines.
- * Input stays sticky so mobile keyboards don't cover send.
+ * Phase 5.4.4 / 9.1 — cozy cream/sage chat bubbles + join/leave system lines.
+ * Sticky composer + visualViewport offset so mobile keyboards don't cover send.
  */
 export function ChatDock({
   roomName,
@@ -42,6 +43,7 @@ export function ChatDock({
   const [sendError, setSendError] = useState<string | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const peerNicks = useRef(new Map<string, string>());
+  useVisualViewportOffset();
 
   useEffect(() => {
     peerNicks.current = new Map();

@@ -20,6 +20,7 @@ import {
   markOnboardingSoftComplete,
   resolveOnboardingStep,
   resolvePostAuthPath,
+  shouldRetainProfileDuringSoftSync,
 } from "../src/lib/auth/onboarding.ts";
 import { isRecoverableExchangeError } from "../src/lib/auth/oauth-callback.ts";
 import {
@@ -149,6 +150,12 @@ assert.equal(resolveOnboardingStep(localOnly, "u1"), "nickname");
 assert.equal(resolveOnboardingStep(null, "u1"), "nickname");
 assert.equal(resolveOnboardingStep(dbReady, "u1"), "interests");
 assert.equal(resolveOnboardingStep(nickOnlyDb, "u1"), "avatar");
+
+// Phase 8.6.4 — soft sync same uid keeps painted profile; switch/logout clears.
+assert.equal(shouldRetainProfileDuringSoftSync("u1", "u1"), true);
+assert.equal(shouldRetainProfileDuringSoftSync("u1", "u2"), false);
+assert.equal(shouldRetainProfileDuringSoftSync(null, "u1"), false);
+assert.equal(shouldRetainProfileDuringSoftSync("u1", null), false);
 
 // Phase 5.3: interest_incomplete must go to onboarding (not map).
 mem.clear();

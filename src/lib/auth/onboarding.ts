@@ -48,6 +48,18 @@ export type MemberOnboardingKind =
   | "complete";
 
 /**
+ * Phase 8.6.4 — same Auth UUID soft sync must keep the painted profile.
+ * Clearing profileReady on every refresh/TOKEN_REFRESHED remounts InterestStep
+ * and blinks the onboarding screen for new members.
+ */
+export function shouldRetainProfileDuringSoftSync(
+  prevUserId: string | null | undefined,
+  nextUserId: string | null | undefined,
+): boolean {
+  return Boolean(nextUserId) && prevUserId === nextUserId;
+}
+
+/**
  * Classify member state from Auth UUID profile load.
  * - no_profile: missing DB nick and/or avatar
  * - interest_incomplete: DB nick+avatar, onboarding_completed_at still null

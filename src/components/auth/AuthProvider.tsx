@@ -13,6 +13,7 @@ import {
 import type { AuthChangeEvent, Session, User } from "@supabase/supabase-js";
 import { mapAuthErrorMessage } from "@/lib/auth/errors";
 import { fetchOwnInterestSlugs } from "@/lib/auth/interests";
+import { shouldRetainProfileDuringSoftSync } from "@/lib/auth/onboarding";
 import {
   ensureMemberProfileStub,
   fetchMemberProfile,
@@ -254,25 +255,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       const session = data.session;
+      const nextUserId = session?.user?.id ?? null;
       // Clear prior member chrome while profile loads for a new uid.
-      setHostTokenOwner(ownerFromUserId(session?.user?.id));
-      setState((prev) => ({
-        ...prev,
-        ready: true,
-        configured: true,
-        session,
-        user: session?.user ?? null,
-        userId: session?.user?.id ?? null,
-        profile: null,
-        profileReady: false,
-        ownInterestSlugs: null,
-        interestsReady: false,
-        ownSavedKeys: null,
-        ownSavedRows: null,
-        savesReady: false,
-        savesError: null,
-        error: null,
-      }));
+      // Same-uid soft refresh: keep prior profile painted so onboarding /
+      // MY ROOM do not unmount (Phase 8.6.4 flicker).
+      setHostTokenOwner(ownerFromUserId(nextUserId));
+      setState((prev) => {
+        const sameUser = shouldRetainProfileDuringSoftSync(
+          prev.userId,
+          nextUserId,
+        );
+        return {
+          ...prev,
+          ready: true,
+          configured: true,
+          session,
+          user: session?.user ?? null,
+          userId: nextUserId,
+          profile: sameUser ? prev.profile : null,
+          profileReady: sameUser ? prev.profileReady : false,
+          ownInterestSlugs: sameUser ? prev.ownInterestSlugs : null,
+          interestsReady: sameUser ? prev.interestsReady : false,
+          ownSavedKeys: sameUser ? prev.ownSavedKeys : null,
+          ownSavedRows: sameUser ? prev.ownSavedRows : null,
+          savesReady: sameUser ? prev.savesReady : false,
+          savesError: sameUser ? prev.savesError : null,
+          error: null,
+        };
+      });
       const profile = await loadProfile(session?.user ?? null);
       if (epoch !== authEpochRef.current) return;
       const ownInterestSlugs = await loadOwnInterests(
@@ -343,23 +353,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             return;
           }
 
-          // Account switch / sign-in: clear prior member profile + interests + saves.
+          // Account switch / first sign-in: clear prior member chrome.
+          // TOKEN_REFRESHED / same uid: keep profile painted (8.6.4 flicker).
           clearPublicProfileCache();
-          setState({
-            ready: true,
-            configured: true,
-            session,
-            user: session.user,
-            userId: session.user.id,
-            profile: null,
-            profileReady: false,
-            ownInterestSlugs: null,
-            interestsReady: false,
-            ownSavedKeys: null,
-            ownSavedRows: null,
-            savesReady: false,
-            savesError: null,
-            error: null,
+          setState((prev) => {
+            const sameUser = shouldRetainProfileDuringSoftSync(
+              prev.userId,
+              session.user.id,
+            );
+            return {
+              ready: true,
+              configured: true,
+              session,
+              user: session.user,
+              userId: session.user.id,
+              profile: sameUser ? prev.profile : null,
+              profileReady: sameUser ? prev.profileReady : false,
+              ownInterestSlugs: sameUser ? prev.ownInterestSlugs : null,
+              interestsReady: sameUser ? prev.interestsReady : false,
+              ownSavedKeys: sameUser ? prev.ownSavedKeys : null,
+              ownSavedRows: sameUser ? prev.ownSavedRows : null,
+              savesReady: sameUser ? prev.savesReady : false,
+              savesError: sameUser ? prev.savesError : null,
+              error: null,
+            };
           });
 
           const profile = await loadProfile(session.user);

@@ -194,6 +194,8 @@ function SeoulMapClient({
   }, []);
 
   const [draftPick, setDraftPick] = useState<MapPick | null>(null);
+  /** Phase 9.1.2 — human label from address/place search (optional). */
+  const [draftPickLabel, setDraftPickLabel] = useState<string | null>(null);
   const [userLocation, setUserLocation] = useState<MapPick | null>(null);
   const [searchHighlight, setSearchHighlight] = useState<
     (MapPick & { label?: string }) | null
@@ -518,6 +520,7 @@ function SeoulMapClient({
     setSelectedLandmark(null);
     setSnapshotNotice(null);
     setDraftPick(null);
+    setDraftPickLabel(null);
     setCreateOpen(true);
   }
 
@@ -583,6 +586,7 @@ function SeoulMapClient({
   function closeCreate() {
     setCreateOpen(false);
     setDraftPick(null);
+    setDraftPickLabel(null);
   }
 
   function handleCreated(
@@ -654,15 +658,30 @@ function SeoulMapClient({
       showBanner(result.message);
       return;
     }
-    // Camera + blue marker only — never overwrite draftPick in create mode.
     setUserLocation(result.position);
     setGeoStatus("ready");
+    // Phase 9.1.2 — in create mode, current location also places the draft pin
+    // (still adjustable by map tap; room is created only on form confirm).
+    if (createOpen) {
+      setDraftPick(result.position);
+      setDraftPickLabel("현재 위치");
+      setSearchHighlight(null);
+    }
     requestFocus(result.position, Math.max(view.zoom, 15));
   }
 
   function handleSearchSelect(result: PlaceSearchResult) {
     const target = { lat: result.lat, lng: result.lng };
-    setSearchHighlight({ ...target, label: result.label });
+    const label = result.sublabel
+      ? `${result.label} · ${result.sublabel}`
+      : result.label;
+    setSearchHighlight({ ...target, label });
+    // Phase 9.1.2 — selecting a search hit flies the map and auto-places the
+    // create pin when room-create is open (pin remains movable via map tap).
+    if (createOpen) {
+      setDraftPick(target);
+      setDraftPickLabel(label);
+    }
     requestFocus(target, Math.max(view.zoom, 15));
   }
 
@@ -676,7 +695,11 @@ function SeoulMapClient({
     onSelect: handleSelectRoom,
     pickMode: createOpen,
     draftPick,
-    onPick: setDraftPick,
+    onPick: (pick: MapPick) => {
+      setDraftPick(pick);
+      // Manual map tap clears search address label (coords become source of truth).
+      setDraftPickLabel(null);
+    },
     initialView: view,
     onViewChange: handleViewChange,
     userLocation,
@@ -731,7 +754,9 @@ function SeoulMapClient({
       {createOpen ? (
         <div className="map-pick-banner" aria-live="polite">
           <span className="map-pick-banner__pixel">＋</span>
-          지도를 탭해 새 방 위치를 고르세요
+          {draftPick
+            ? "핀을 다시 탭·검색·현재 위치로 조정할 수 있어요 · 확정은 「방 만들기」"
+            : "주소·장소 검색 · 지도 탭 · 현재 위치로 핀을 놓으세요"}
         </div>
       ) : null}
 
@@ -821,6 +846,7 @@ function SeoulMapClient({
       <CreateRoomShell
         open={createOpen}
         draftPick={draftPick}
+        draftPickLabel={draftPickLabel}
         onClose={closeCreate}
         onCreated={handleCreated}
       />

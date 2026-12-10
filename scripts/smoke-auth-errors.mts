@@ -31,6 +31,14 @@ import {
 } from "../src/lib/auth/profile.ts";
 import { DEFAULT_PIXEL_AVATAR } from "../src/lib/avatar/types.ts";
 import {
+  IEUM_PWA_OAUTH_FLAG_KEY,
+  callbackUrlHasPwaMarker,
+  clearOAuthStartedFromStandalone,
+  hasOAuthStartedFromStandaloneFlag,
+  markOAuthStartedFromStandalone,
+  shouldShowPwaOAuthReturnGuidance,
+} from "../src/lib/pwa/oauth-bridge.ts";
+import {
   clearHostToken,
   getHostToken,
   hasHostToken,
@@ -39,6 +47,7 @@ import {
   saveHostToken,
   setHostTokenOwner,
 } from "../src/lib/rooms/host-token.ts";
+import { authCallbackUrl } from "../src/lib/supabase/auth-client.ts";
 
 const mem = new Map<string, string>();
 const sessionMem = new Map<string, string>();
@@ -382,5 +391,59 @@ setHostTokenOwner({ kind: "guest" });
 assert.equal(getHostToken("room-hydrate"), null);
 setHostTokenOwner({ kind: "member", userId: "uid-hydrate" });
 assert.equal(getHostToken("room-hydrate"), "token-hydrate");
+
+// Phase 10.0.1 — same-origin PWA OAuth redirectTo + return guidance markers.
+assert.equal(
+  authCallbackUrl("https://ieum-map-git-preview.vercel.app"),
+  "https://ieum-map-git-preview.vercel.app/auth/callback",
+);
+assert.equal(
+  authCallbackUrl("https://ieum-map-git-preview.vercel.app", { fromPwa: true }),
+  "https://ieum-map-git-preview.vercel.app/auth/callback?pwa=1",
+);
+assert.ok(
+  !authCallbackUrl("https://example.vercel.app", { fromPwa: true }).includes(
+    "_vercel",
+  ),
+);
+assert.equal(
+  callbackUrlHasPwaMarker(
+    "https://example.vercel.app/auth/callback?pwa=1&code=abc",
+  ),
+  true,
+);
+assert.equal(
+  callbackUrlHasPwaMarker("https://example.vercel.app/auth/callback?code=abc"),
+  false,
+);
+
+mem.clear();
+sessionMem.clear();
+clearOAuthStartedFromStandalone();
+assert.equal(hasOAuthStartedFromStandaloneFlag(), false);
+markOAuthStartedFromStandalone();
+assert.equal(sessionMem.get(IEUM_PWA_OAUTH_FLAG_KEY), "1");
+assert.equal(hasOAuthStartedFromStandaloneFlag(), true);
+
+Object.defineProperty(globalThis, "window", {
+  configurable: true,
+  writable: true,
+  value: {
+    localStorage: (globalThis as unknown as { localStorage: Storage })
+      .localStorage,
+    sessionStorage: (globalThis as unknown as { sessionStorage: Storage })
+      .sessionStorage,
+    matchMedia: () => ({ matches: false }),
+    navigator: { standalone: false },
+  },
+});
+assert.equal(
+  shouldShowPwaOAuthReturnGuidance(
+    "https://example.vercel.app/auth/callback?pwa=1&code=x",
+  ),
+  true,
+);
+clearOAuthStartedFromStandalone();
+assert.equal(hasOAuthStartedFromStandaloneFlag(), false);
 
 console.log("smoke-auth-errors: ok");

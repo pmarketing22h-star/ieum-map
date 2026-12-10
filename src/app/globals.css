@@ -4163,6 +4163,43 @@ button {
   color: color-mix(in srgb, var(--ieum-ink) 55%, transparent);
 }
 
+/* Phase 10.0.1 — iOS PWA OAuth return (Safari chrome handoff) */
+.auth-shell__text-btn {
+  appearance: none;
+  border: none;
+  background: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--ieum-forest);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.auth-shell__text-btn:hover {
+  color: var(--ieum-ink);
+}
+
+.ieum-pwa-oauth__steps {
+  margin: 0.75rem 0 0;
+  padding-left: 1.2rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ieum-slate);
+}
+
+.ieum-pwa-oauth__steps li + li {
+  margin-top: 0.35rem;
+}
+
+.ieum-pwa-oauth__debug {
+  font-family: ui-monospace, monospace;
+  font-size: 0.65rem;
+  word-break: break-all;
+  opacity: 0.75;
+}
+
 .auth-google-btn {
   display: inline-flex;
   align-items: center;

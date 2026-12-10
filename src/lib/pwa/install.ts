@@ -14,10 +14,16 @@ export function isStandaloneDisplay(): boolean {
   if (typeof window === "undefined") return false;
   const mq = window.matchMedia?.("(display-mode: standalone)");
   if (mq?.matches) return true;
-  // iOS Safari legacy
+  // iOS Safari / Home Screen web app legacy
   const nav = window.navigator as Navigator & { standalone?: boolean };
   if (nav.standalone === true) return true;
-  if (document.referrer.startsWith("android-app://")) return true;
+  if (
+    typeof document !== "undefined" &&
+    typeof document.referrer === "string" &&
+    document.referrer.startsWith("android-app://")
+  ) {
+    return true;
+  }
   return false;
 }
 

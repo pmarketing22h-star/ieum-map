@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Figtree, Silkscreen, Syne } from "next/font/google";
 import { AuthProviderGate } from "@/components/auth/AuthProviderGate";
+import { IeumPwaRoot } from "@/components/pwa/IeumPwaRoot";
 import "./globals.css";
 
 const syne = Syne({
@@ -25,14 +26,38 @@ export const metadata: Metadata = {
   title: "I:EUM",
   description:
     "취향이 닿는 곳, 인연이 시작되는 곳. 장소·취향·사람이 이어지는 I:EUM.",
+  applicationName: "I:EUM",
+  appleWebApp: {
+    capable: true,
+    title: "I:EUM",
+    statusBarStyle: "default",
+  },
+  formatDetection: {
+    telephone: false,
+  },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
+  },
+  other: {
+    "mobile-web-app-capable": "yes",
+  },
 };
 
-/** Phase 9.1 — iPhone notch / home-indicator safe-area via viewport-fit=cover. */
+/** Phase 9.1 / 10 — safe-area + cream splash theme for standalone. */
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#fff8ea",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fff8ea" },
+    { media: "(prefers-color-scheme: dark)", color: "#1f5c3a" },
+    { color: "#fff8ea" },
+  ],
+  colorScheme: "light",
 };
 
 export default function RootLayout({
@@ -45,8 +70,9 @@ export default function RootLayout({
       lang="ko"
       className={`${syne.variable} ${figtree.variable} ${silkscreen.variable} h-full`}
     >
-      <body className="min-h-full">
+      <body className="min-h-full ieum-body">
         <AuthProviderGate>{children}</AuthProviderGate>
+        <IeumPwaRoot />
       </body>
     </html>
   );

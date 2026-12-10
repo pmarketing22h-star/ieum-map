@@ -1576,8 +1576,11 @@ button {
   left: 1.15rem;
   bottom: 1.15rem;
   width: min(360px, calc(100vw - 2rem));
+  max-width: calc(100vw - 2rem);
+  box-sizing: border-box;
   max-height: min(78dvh, 640px);
-  overflow: auto;
+  overflow-x: clip;
+  overflow-y: auto;
   padding: 1.15rem 1.15rem 1.2rem;
   background: color-mix(in srgb, white 95%, #e8f7f3);
   border: 2px solid var(--ieum-ink);
@@ -1587,7 +1590,10 @@ button {
 
 .create-panel__wave {
   position: absolute;
-  inset: auto -12% -40% -12%;
+  /* Phase 10.1 — keep wave inside the panel box (negative % insets inflated scrollWidth). */
+  left: 0;
+  right: 0;
+  bottom: -40%;
   height: 45%;
   background:
     radial-gradient(ellipse at 30% 40%, rgba(20, 148, 194, 0.14), transparent 55%),
@@ -1710,10 +1716,16 @@ button {
 }
 
 .create-panel__hint--host {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
+  /* Phase 10.1 — block wrap avoids flex min-content width blowing the sheet */
+  display: block;
+  line-height: 1.45;
+}
+
+.create-panel__hint--host .create-panel__host-avatar,
+.create-panel__hint--host strong {
+  display: inline-block;
+  vertical-align: middle;
+  max-width: 100%;
 }
 
 .create-panel__host-avatar {
@@ -1743,7 +1755,10 @@ button {
 .create-field input,
 .create-field select,
 .create-field textarea {
+  box-sizing: border-box;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   padding: 0.65rem 0.7rem;
   border: 1.5px solid color-mix(in srgb, var(--ieum-ink) 16%, white);
   background: white;
@@ -1752,6 +1767,23 @@ button {
   font-weight: 500;
   font-size: 0.92rem;
   resize: vertical;
+}
+
+.create-panel,
+.create-panel__head,
+.create-panel__form,
+.create-panel__hint,
+.create-field {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.create-panel__hint,
+.create-panel__coords,
+.create-field__hint {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .create-field input:focus,
@@ -2515,8 +2547,7 @@ button {
   }
 }
 
-/* —— Phase 4.2 compact event filters / smaller markers / preview —— */
-/* Phase 8.6.3 — in-flow under chrome top; wraps clear of search rail */
+/* —— Phase 4.2 / 8.6.3 / 10.1 compact event filters —— */
 .map-event-filters {
   position: relative;
   top: auto;
@@ -2533,6 +2564,40 @@ button {
   padding: 0.2rem 0.3rem;
   pointer-events: auto;
   animation: brand-rise 700ms 100ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Desktop: chips always visible; toggle is mobile-only */
+.map-event-filters__toggle {
+  display: none;
+  appearance: none;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1.5px solid color-mix(in srgb, #28543a 32%, #c4a878);
+  background: color-mix(in srgb, #fff8e7 94%, #f0e0b8);
+  color: #28543a;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.28rem 0.55rem;
+  border-radius: 8px;
+  cursor: pointer;
+  box-shadow: 1px 1px 0 rgba(90, 52, 32, 0.1);
+}
+
+.map-event-filters__toggle-title {
+  font-family: var(--font-display), sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.map-event-filters__chevron {
+  font-size: 0.65rem;
+  opacity: 0.75;
+}
+
+.map-event-filters__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.22rem;
 }
 
 .map-event-filters__chip {
@@ -2562,6 +2627,25 @@ button {
   color: color-mix(in srgb, #28543a 68%, transparent);
   padding: 0 0.2rem;
   white-space: nowrap;
+}
+
+/* Phase 10.1 — FABs / mobile tools / mobile filters are mobile-only */
+.map-fab-stack,
+.map-chrome__mobile-tools,
+.map-event-filters--mobile {
+  display: none;
+}
+
+.map-chrome__actions-desktop {
+  display: contents;
+}
+
+.map-chrome__actions-desktop-interest {
+  display: contents;
+}
+
+.map-chrome__create-plus {
+  display: none;
 }
 
 .seoul-map--creating .map-event-filters {
@@ -8831,5 +8915,282 @@ body.ieum-body {
     left: auto;
     width: min(22rem, calc(100vw - 2.5rem));
     margin-inline: 0;
+  }
+}
+
+/* ==========================================================================
+   Phase 10.1 — Mobile / PWA MAP chrome polish + create overflow fix
+   Desktop (≥721px) keeps prior rail layout; FABs & filter collapse are mobile.
+   ========================================================================== */
+
+@media (max-width: 720px) {
+  /* —— Dev counts / freshness hidden —— */
+  .map-chrome__stat,
+  .map-event-filters__updated {
+    display: none !important;
+  }
+
+  /* —— Top chrome: search first, then compact tools —— */
+  .map-chrome--with-nav {
+    padding-top: 3.35rem;
+    padding-left: max(0.55rem, env(safe-area-inset-left, 0px));
+    padding-right: max(0.55rem, env(safe-area-inset-right, 0px));
+  }
+
+  .map-chrome__top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.4rem;
+  }
+
+  .map-chrome__rail {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.4rem;
+    width: 100%;
+    max-width: none;
+  }
+
+  /* Desktop action cluster off on mobile — FABs + mobile tools instead */
+  .map-chrome__actions {
+    display: none;
+  }
+
+  .map-event-filters--desktop {
+    display: none !important;
+  }
+
+  .map-chrome__search {
+    width: 100%;
+    max-width: none;
+  }
+
+  .place-search,
+  .place-search__row {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .place-search__input {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    font-size: 16px; /* iOS: avoid input auto-zoom */
+    min-height: 2.5rem;
+  }
+
+  .map-chrome__mobile-tools {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+  }
+
+  .map-chrome__mobile-tools .map-chrome__interest {
+    padding: 0.32rem 0.5rem;
+    font-size: 0.72rem;
+    border-radius: 8px;
+    gap: 0.22rem;
+    min-height: 2rem;
+  }
+
+  .map-chrome__mobile-tools .map-chrome__interest-star {
+    font-size: 0.8rem;
+  }
+
+  .map-event-filters__toggle {
+    display: inline-flex;
+  }
+
+  .map-event-filters--mobile {
+    display: flex;
+    flex: 0 0 auto;
+    max-width: none;
+    width: 100%;
+    padding: 0;
+  }
+
+  .map-event-filters--mobile[hidden] {
+    display: none !important;
+  }
+
+  .map-event-filters--mobile.is-open .map-event-filters__chips {
+    display: flex;
+    width: 100%;
+  }
+
+  .map-event-filters__chip {
+    min-height: 1.85rem;
+    padding: 0.22rem 0.45rem;
+    font-size: 0.7rem;
+  }
+
+  /* —— FABs: create + locate, bottom-right —— */
+  .map-fab-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.45rem;
+    position: absolute;
+    z-index: 28;
+    right: max(0.7rem, env(safe-area-inset-right, 0px));
+    bottom: calc(
+      var(--ieum-bottom-nav-space, 3.65rem) + 4.35rem
+    ); /* above zoom + nav */
+    pointer-events: none;
+  }
+
+  .map-fab-stack > * {
+    pointer-events: auto;
+  }
+
+  .map-fab-stack .map-chrome__create,
+  .map-fab-stack .map-chrome__gps {
+    width: 2.85rem;
+    height: 2.85rem;
+    min-width: 2.85rem;
+    padding: 0;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    box-shadow: 2px 3px 0 rgba(90, 52, 32, 0.16);
+  }
+
+  .map-fab-stack .map-chrome__create-label,
+  .map-fab-stack .map-chrome__gps-label {
+    display: none;
+  }
+
+  /* Keep install chip clear of create/locate FABs */
+  .ieum-pwa-install {
+    right: max(4.25rem, calc(env(safe-area-inset-right, 0px) + 3.75rem));
+    left: max(0.75rem, env(safe-area-inset-left, 0px));
+    margin-inline: 0;
+    max-width: none;
+  }
+
+  .map-fab-stack .map-chrome__create-plus {
+    display: block;
+    font-size: 1.35rem;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  .map-fab-stack .map-chrome__gps-dot {
+    width: 0.7rem;
+    height: 0.7rem;
+  }
+
+  /* Zoom +/− above bottom nav (and clear of FABs) */
+  .ieum-map-canvas--maplibre .maplibregl-ctrl-bottom-right,
+  .leaflet-bottom.leaflet-right {
+    right: max(0.55rem, env(safe-area-inset-right, 0px));
+    bottom: calc(var(--ieum-bottom-nav-space, 3.65rem) + 0.45rem);
+  }
+
+  .ieum-map-canvas--maplibre .maplibregl-ctrl-bottom-right {
+    margin: 0;
+  }
+
+  .ieum-map-canvas--maplibre .maplibregl-ctrl-attrib,
+  .leaflet-control-attribution {
+    /* Keep copyright; nudge clear of FABs on the right */
+    max-width: min(70vw, 16rem);
+  }
+
+  .map-legend {
+    left: max(0.65rem, env(safe-area-inset-left, 0px));
+    bottom: calc(var(--ieum-bottom-nav-space, 3.65rem) + 0.55rem);
+    z-index: 24;
+  }
+
+  .map-pick-banner,
+  .map-status-banner {
+    top: 7.6rem;
+    left: 0.65rem;
+    right: 0.65rem;
+  }
+
+  .seoul-map--creating .map-pick-banner,
+  .seoul-map--creating .map-status-banner {
+    top: 7.2rem;
+  }
+
+  /* Creating: quiet background chrome; keep search usable for address pin */
+  .seoul-map--creating .map-fab-stack,
+  .seoul-map--creating .map-chrome__mobile-tools,
+  .seoul-map--creating .map-event-filters,
+  .seoul-map--creating .map-event-filters--mobile,
+  .seoul-map--creating .maplibregl-ctrl-bottom-right,
+  .seoul-map--creating .leaflet-bottom.leaflet-right,
+  .seoul-map--creating .map-legend {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+
+  .seoul-map--creating .map-event-filters--mobile {
+    display: none !important;
+  }
+
+  /* —— Create panel: no sideways overflow (fix layout, not clip-hide) —— */
+  .create-panel,
+  .create-panel--sheet {
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+    padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+  }
+
+  .create-panel__head,
+  .create-panel__form,
+  .create-panel__collapsed-actions,
+  .create-panel__actions,
+  .create-cover,
+  .create-interest-grid {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .create-panel__hint,
+  .create-panel__hint--host,
+  .create-panel__coords {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .create-field input,
+  .create-field select,
+  .create-field textarea,
+  .place-search__input {
+    font-size: 16px;
+  }
+
+  .create-panel__actions {
+    grid-template-columns: 1fr 1.35fr;
+  }
+
+  .create-interest-chip {
+    max-width: 100%;
+  }
+}
+
+@media (display-mode: standalone) and (max-width: 720px) {
+  .map-chrome--with-nav {
+    padding-top: max(3.35rem, calc(2.6rem + env(safe-area-inset-top, 0px)));
+  }
+
+  .map-fab-stack {
+    bottom: calc(
+      var(--ieum-bottom-nav-space, 3.65rem) + 4.35rem + env(safe-area-inset-bottom, 0px) *
+        0
+    );
   }
 }

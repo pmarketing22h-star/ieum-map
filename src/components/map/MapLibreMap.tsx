@@ -859,10 +859,8 @@ export function MapLibreMap({
         center: [boot.lng, boot.lat],
         zoom: boot.zoom,
         maxZoom: IEUM_MAPLIBRE_STYLE.maxZoom,
-        attributionControl: {
-          compact: true,
-          customAttribution: IEUM_MAPLIBRE_STYLE.attribution,
-        },
+        // Phase 10.1 — attribution bottom-left so zoom FABs stay clear on mobile.
+        attributionControl: false,
         // Keep gestures close to Leaflet defaults.
         pitchWithRotate: false,
         dragRotate: false,
@@ -873,6 +871,13 @@ export function MapLibreMap({
     }
 
     mapRef.current = map;
+    map.addControl(
+      new maplibregl.AttributionControl({
+        compact: true,
+        customAttribution: IEUM_MAPLIBRE_STYLE.attribution,
+      }),
+      "bottom-left",
+    );
     map.addControl(
       new maplibregl.NavigationControl({ showCompass: false }),
       "bottom-right",

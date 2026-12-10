@@ -66,6 +66,8 @@ export function MapChrome({
   showSavedLegend = false,
 }: MapChromeProps) {
   const [legendOpen, setLegendOpen] = useState(false);
+  /** Phase 10.1 — culture filters default collapsed on mobile. */
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const locating = geoStatus === "locating";
   const locateLabel = locating
     ? "위치 확인 중…"
@@ -73,107 +75,172 @@ export function MapChrome({
       ? "현재 위치"
       : "위치 미지원";
 
+  const interestButton = interestToggle ? (
+    <button
+      type="button"
+      className={
+        interestToggle.on
+          ? "map-chrome__interest is-on"
+          : "map-chrome__interest"
+      }
+      aria-pressed={interestToggle.on}
+      title={
+        interestToggle.on ? "내 취향 별빛 끄기" : "내 취향 별빛 켜기"
+      }
+      onClick={() => interestToggle.onChange(!interestToggle.on)}
+    >
+      <span className="map-chrome__interest-star" aria-hidden>
+        ✦
+      </span>
+      <span className="map-chrome__interest-label">내 취향</span>
+    </button>
+  ) : null;
+
+  const locateButton = (
+    <button
+      type="button"
+      className="map-chrome__gps"
+      onClick={onLocate}
+      disabled={!geoSupported || locating}
+      aria-busy={locating}
+      aria-label={locateLabel}
+      title={
+        geoSupported
+          ? "현재 위치로 이동"
+          : "이 환경에서는 위치 기능을 사용할 수 없습니다."
+      }
+    >
+      <span className="map-chrome__gps-dot" aria-hidden />
+      <span className="map-chrome__gps-label">{locateLabel}</span>
+    </button>
+  );
+
+  const createButton = (
+    <button
+      type="button"
+      className="map-chrome__create"
+      onClick={onCreateRoom}
+      aria-label="방 만들기"
+    >
+      <span className="map-chrome__create-plus" aria-hidden>
+        +
+      </span>
+      <span className="map-chrome__create-label">방 만들기</span>
+    </button>
+  );
+
+  const filterChips =
+    onEventFilterChange != null ? (
+      <>
+        {FILTERS.map((chip) => (
+          <button
+            key={chip.id}
+            type="button"
+            className={
+              eventFilter === chip.id
+                ? "map-event-filters__chip is-active"
+                : "map-event-filters__chip"
+            }
+            onClick={() => onEventFilterChange(chip.id)}
+          >
+            {chip.label}
+          </button>
+        ))}
+        {eventsLastUpdatedLabel ? (
+          <span className="map-event-filters__updated">
+            {eventsLastUpdatedLabel}
+            {eventsStale ? " · 지연" : ""}
+          </span>
+        ) : eventsConfigured === false ? (
+          <span className="map-event-filters__updated">키 미설정</span>
+        ) : null}
+      </>
+    ) : null;
+
   return (
     <>
-      {/* Compact shared nav — floating; does not own map canvas height. */}
       <IeumAppNav active="map" variant="overlay" />
       <header className="map-chrome map-chrome--with-nav">
-        {/* Phase 8.6.3 — filters left; right rail = locate/create + search under */}
         <div className="map-chrome__top">
+          {/* Desktop (≥721): filters left of rail — always expanded */}
           {onEventFilterChange ? (
             <div
-              className="map-event-filters"
+              className="map-event-filters map-event-filters--desktop"
               role="toolbar"
               aria-label="행사 필터"
             >
-              {FILTERS.map((chip) => (
-                <button
-                  key={chip.id}
-                  type="button"
-                  className={
-                    eventFilter === chip.id
-                      ? "map-event-filters__chip is-active"
-                      : "map-event-filters__chip"
-                  }
-                  onClick={() => onEventFilterChange(chip.id)}
-                >
-                  {chip.label}
-                </button>
-              ))}
-              {eventsLastUpdatedLabel ? (
-                <span className="map-event-filters__updated">
-                  {eventsLastUpdatedLabel}
-                  {eventsStale ? " · 지연" : ""}
-                </span>
-              ) : eventsConfigured === false ? (
-                <span className="map-event-filters__updated">키 미설정</span>
-              ) : null}
+              <div className="map-event-filters__chips">{filterChips}</div>
             </div>
           ) : (
             <div className="map-chrome__top-spacer" aria-hidden />
           )}
+
           <div className="map-chrome__rail">
             <div className="map-chrome__actions">
-              <span className="map-chrome__stat">
+              <span className="map-chrome__stat" hidden>
                 {roomCount}개 방
                 {eventsConfigured ? ` · 행사 ${eventCount}` : ""}
                 {" · "}
                 {providerLabel}
               </span>
-              {interestToggle ? (
-                <button
-                  type="button"
-                  className={
-                    interestToggle.on
-                      ? "map-chrome__interest is-on"
-                      : "map-chrome__interest"
-                  }
-                  aria-pressed={interestToggle.on}
-                  title={
-                    interestToggle.on
-                      ? "내 취향 별빛 끄기"
-                      : "내 취향 별빛 켜기"
-                  }
-                  onClick={() => interestToggle.onChange(!interestToggle.on)}
-                >
-                  <span className="map-chrome__interest-star" aria-hidden>
-                    ✦
-                  </span>
-                  내 취향
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="map-chrome__gps"
-                onClick={onLocate}
-                disabled={!geoSupported || locating}
-                aria-busy={locating}
-                title={
-                  geoSupported
-                    ? "현재 위치로 이동"
-                    : "이 환경에서는 위치 기능을 사용할 수 없습니다."
-                }
-              >
-                <span className="map-chrome__gps-dot" aria-hidden />
-                {locateLabel}
-              </button>
-              <button
-                type="button"
-                className="map-chrome__create"
-                onClick={onCreateRoom}
-              >
-                + 방 만들기
-              </button>
+              <span className="map-chrome__actions-desktop-interest">
+                {interestButton}
+              </span>
+              <span className="map-chrome__actions-desktop">
+                {locateButton}
+                {createButton}
+              </span>
             </div>
+
             <div className="map-chrome__search">
               <PlaceSearch
                 onSelect={onSearchSelect}
                 onClearHighlight={onSearchClear}
               />
             </div>
+
+            {/* Mobile: 내 취향 + filter toggle on one row */}
+            <div className="map-chrome__mobile-tools">
+              {interestButton}
+              {onEventFilterChange ? (
+                <button
+                  type="button"
+                  className="map-event-filters__toggle"
+                  aria-expanded={filtersOpen}
+                  aria-controls="map-event-filters-mobile"
+                  onClick={() => setFiltersOpen((open) => !open)}
+                >
+                  <span className="map-event-filters__toggle-title">필터</span>
+                  <span className="map-event-filters__chevron" aria-hidden>
+                    {filtersOpen ? "▾" : "▴"}
+                  </span>
+                </button>
+              ) : null}
+            </div>
+
+            {onEventFilterChange ? (
+              <div
+                id="map-event-filters-mobile"
+                className={
+                  filtersOpen
+                    ? "map-event-filters map-event-filters--mobile is-open"
+                    : "map-event-filters map-event-filters--mobile is-collapsed"
+                }
+                role="toolbar"
+                aria-label="행사 필터"
+                hidden={!filtersOpen}
+              >
+                <div className="map-event-filters__chips">{filterChips}</div>
+              </div>
+            ) : null}
           </div>
         </div>
       </header>
+
+      <div className="map-fab-stack" aria-label="지도 빠른 실행">
+        {createButton}
+        {locateButton}
+      </div>
 
       <div className="map-chrome__hint" aria-hidden>
         <span>드래그로 이동</span>

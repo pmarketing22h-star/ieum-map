@@ -3,6 +3,8 @@
  * and MapLibre HTML Marker.
  *
  * Mint “active” glow: add `is-active` when real presence ≥ 1.
+ * Phase 10.5: glow follows chimney/roof/wall silhouette (CSS drop-shadow),
+ * not rectangular house bounds; badge + nameplate stay ungloed.
  * Purple interest: add `is-interest` when member ∩ room tags (Phase 6.2).
  * Combinations keep BOTH (mint + purple). Do NOT drive from mock occupantCount.
  */

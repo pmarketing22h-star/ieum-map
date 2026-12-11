@@ -24,6 +24,13 @@ export const ROOM_HEIGHT = 400;
 const PIXEL_AVATAR_SCALE = 1.5;
 const PALETTE_AVATAR_SCALE = 2;
 
+/** Same speed for WASD and touch walk-to (Phase 10.3). */
+const MOVE_SPEED = 140;
+const ARRIVE_EPS = 5;
+/** ~300ms stuck against furniture/wall → cancel walk target. */
+const BLOCKED_STUCK_FRAMES = 18;
+const TOUCH_HINT_KEY = "ieum.room.touch-move-hint.v1";
+
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
@@ -33,6 +40,16 @@ function isTypingTarget(target: EventTarget | null): boolean {
     tag === "SELECT" ||
     target.isContentEditable
   );
+}
+
+function prefersTouchUi(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    if (window.matchMedia("(pointer: coarse)").matches) return true;
+  } catch {
+    /* ignore */
+  }
+  return "ontouchstart" in window;
 }
 
 export interface PixelRoomSceneData {
@@ -78,6 +95,12 @@ export class PixelRoomScene extends Phaser.Scene {
   private remotes = new Map<string, RemoteActor>();
   private unsub: (() => void) | null = null;
   private facing: Facing = 1;
+  /** Touch / pen walk destination in world space; null when idle or keyboard steering. */
+  private walkTarget: { x: number; y: number } | null = null;
+  private walkBlockedFrames = 0;
+  private walkLastDist = Number.POSITIVE_INFINITY;
+  private walkMarker: Phaser.GameObjects.Arc | null = null;
+  private helpText: Phaser.GameObjects.Text | null = null;
 
   constructor() {
     super("PixelRoomScene");
@@ -95,6 +118,11 @@ export class PixelRoomScene extends Phaser.Scene {
     this.remotes.clear();
     this.unsub = null;
     this.facing = this.spawnPose.facing;
+    this.walkTarget = null;
+    this.walkBlockedFrames = 0;
+    this.walkLastDist = Number.POSITIVE_INFINITY;
+    this.walkMarker = null;
+    this.helpText = null;
   }
 
   create() {
@@ -164,14 +192,47 @@ export class PixelRoomScene extends Phaser.Scene {
       this.input.keyboard.clearCaptures();
     }
 
-    this.add
-      .text(16, ROOM_HEIGHT - 18, "WASD / ←↑↓→ · COZY LOUNGE", {
-        fontFamily: "monospace",
-        fontSize: "10px",
-        color: "#4f7354",
-      })
+    const touchUi = prefersTouchUi();
+    this.helpText = this.add
+      .text(
+        16,
+        ROOM_HEIGHT - 18,
+        touchUi ? "탭해서 이동 · COZY LOUNGE" : "WASD / ←↑↓→ · COZY LOUNGE",
+        {
+          fontFamily: "monospace",
+          fontSize: "10px",
+          color: "#4f7354",
+        },
+      )
       .setDepth(20)
       .setAlpha(0.85);
+
+    // Phase 10.3 — tap-to-walk on touch/coarse UIs; fine-pointer PC stays WASD-only.
+    this.input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
+      if (!pointer.wasTouch && !touchUi) return;
+      if (isTypingTarget(document.activeElement)) return;
+      if (!this.player?.body) return;
+      const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+      const bounds = this.physics.world.bounds;
+      const x = Phaser.Math.Clamp(
+        world.x,
+        bounds.x + 8,
+        bounds.right - 8,
+      );
+      const y = Phaser.Math.Clamp(
+        world.y,
+        bounds.y + 8,
+        bounds.bottom - 8,
+      );
+      this.walkTarget = { x, y };
+      this.walkBlockedFrames = 0;
+      this.walkLastDist = Number.POSITIVE_INFINITY;
+      this.showWalkMarker(x, y);
+    });
+
+    if (touchUi) {
+      this.maybeShowTouchHint();
+    }
 
     this.unsub = this.channel.subscribe((event) => this.onSyncEvent(event));
     // Do not force occupancy=1 here — subscribe may replay a snapshot with peers.
@@ -179,31 +240,65 @@ export class PixelRoomScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.unsub?.();
       this.unsub = null;
+      this.clearWalkTarget();
     });
   }
 
   update() {
-    if (!this.player?.body || !this.cursors || !this.wasd) return;
+    if (!this.player?.body) return;
+    const hasKeys = Boolean(this.cursors && this.wasd);
 
     const typing = isTypingTarget(document.activeElement);
     if (typing) {
+      this.clearWalkTarget();
       this.player.setVelocity(0, 0);
     } else {
-      const speed = 140;
       let vx = 0;
       let vy = 0;
-      if (this.cursors.left.isDown || this.wasd.A.isDown) vx -= 1;
-      if (this.cursors.right.isDown || this.wasd.D.isDown) vx += 1;
-      if (this.cursors.up.isDown || this.wasd.W.isDown) vy -= 1;
-      if (this.cursors.down.isDown || this.wasd.S.isDown) vy += 1;
-
-      if (vx !== 0 && vy !== 0) {
-        const inv = Math.SQRT1_2;
-        vx *= inv;
-        vy *= inv;
+      const cursors = this.cursors;
+      const wasd = this.wasd;
+      if (hasKeys && cursors && wasd) {
+        if (cursors.left.isDown || wasd.A.isDown) vx -= 1;
+        if (cursors.right.isDown || wasd.D.isDown) vx += 1;
+        if (cursors.up.isDown || wasd.W.isDown) vy -= 1;
+        if (cursors.down.isDown || wasd.S.isDown) vy += 1;
       }
 
-      this.player.setVelocity(vx * speed, vy * speed);
+      // Keyboard overrides / cancels touch walk.
+      if (vx !== 0 || vy !== 0) {
+        this.clearWalkTarget();
+        if (vx !== 0 && vy !== 0) {
+          const inv = Math.SQRT1_2;
+          vx *= inv;
+          vy *= inv;
+        }
+      } else if (this.walkTarget) {
+        const dx = this.walkTarget.x - this.player.x;
+        const dy = this.walkTarget.y - this.player.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= ARRIVE_EPS) {
+          this.clearWalkTarget();
+          vx = 0;
+          vy = 0;
+        } else {
+          vx = dx / dist;
+          vy = dy / dist;
+          // Stop if furniture/wall blocks progress (no teleport through).
+          if (dist >= this.walkLastDist - 0.35) {
+            this.walkBlockedFrames += 1;
+            if (this.walkBlockedFrames >= BLOCKED_STUCK_FRAMES) {
+              this.clearWalkTarget();
+              vx = 0;
+              vy = 0;
+            }
+          } else {
+            this.walkBlockedFrames = 0;
+          }
+          this.walkLastDist = dist;
+        }
+      }
+
+      this.player.setVelocity(vx * MOVE_SPEED, vy * MOVE_SPEED);
       if (vx < 0) this.facing = -1;
       if (vx > 0) this.facing = 1;
     }
@@ -233,6 +328,74 @@ export class PixelRoomScene extends Phaser.Scene {
       remote.sprite.setFlipX(remote.facing < 0);
       remote.label.setPosition(remote.sprite.x, remote.sprite.y - 26);
     }
+  }
+
+  /** QA / debug: current local avatar pose + active walk target. */
+  getDebugPose() {
+    return {
+      x: this.player?.x ?? 0,
+      y: this.player?.y ?? 0,
+      facing: this.facing,
+      walkTarget: this.walkTarget ? { ...this.walkTarget } : null,
+    };
+  }
+
+  private clearWalkTarget() {
+    this.walkTarget = null;
+    this.walkBlockedFrames = 0;
+    this.walkLastDist = Number.POSITIVE_INFINITY;
+    if (this.walkMarker) {
+      this.walkMarker.destroy();
+      this.walkMarker = null;
+    }
+  }
+
+  private showWalkMarker(x: number, y: number) {
+    if (this.walkMarker) {
+      this.walkMarker.destroy();
+      this.walkMarker = null;
+    }
+    this.walkMarker = this.add
+      .circle(x, y, 5, 0x4f7354, 0.35)
+      .setStrokeStyle(1.5, 0x1f5c3a, 0.7)
+      .setDepth(5);
+  }
+
+  private maybeShowTouchHint() {
+    try {
+      if (sessionStorage.getItem(TOUCH_HINT_KEY)) return;
+      sessionStorage.setItem(TOUCH_HINT_KEY, "1");
+    } catch {
+      /* private mode — still show once this scene */
+    }
+    const hint = this.add
+      .text(ROOM_WIDTH / 2, 120, "공간을 탭하면 아바타가 걸어가요", {
+        fontFamily: "monospace",
+        fontSize: "11px",
+        color: "#1e3a2f",
+        backgroundColor: "#fff8eadd",
+        padding: { x: 10, y: 6 },
+      })
+      .setOrigin(0.5)
+      .setDepth(30)
+      .setAlpha(0);
+
+    this.tweens.add({
+      targets: hint,
+      alpha: 1,
+      duration: 280,
+    });
+    this.time.delayedCall(3600, () => {
+      if (!hint.active) return;
+      this.tweens.add({
+        targets: hint,
+        alpha: 0,
+        duration: 400,
+        onComplete: () => {
+          if (hint.active) hint.destroy();
+        },
+      });
+    });
   }
 
   private resolveAvatar(

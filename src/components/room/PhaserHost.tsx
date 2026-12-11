@@ -68,5 +68,12 @@ export function PhaserHost({
     };
   }, [sessionKey]);
 
-  return <div ref={parentRef} className="phaser-host" />;
+  return (
+    <div
+      ref={parentRef}
+      className="phaser-host"
+      // Phase 10.3 — reduce 300ms tap delay; touch walk handled in Scene.
+      style={{ touchAction: "manipulation" }}
+    />
+  );
 }

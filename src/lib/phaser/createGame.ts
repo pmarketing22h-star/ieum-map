@@ -1,6 +1,7 @@
 import * as Phaser from "phaser";
 import type { GuestIdentity } from "@/lib/guest/identity";
 import type { LocalPose, RoomSyncChannel } from "@/lib/realtime/types";
+import { notePixelRoomGameCreate } from "./lifecycle-stats";
 import { PixelRoomScene, ROOM_HEIGHT, ROOM_WIDTH } from "./PixelRoomScene";
 
 export function createPixelRoomGame(
@@ -10,6 +11,11 @@ export function createPixelRoomGame(
   spawn: LocalPose,
   onOccupancy?: (count: number) => void,
 ): Phaser.Game {
+  const createN = notePixelRoomGameCreate();
+  if (process.env.NODE_ENV !== "production") {
+    console.info(`[ieum-phaser] Game create #${createN}`);
+  }
+
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent,
@@ -39,6 +45,12 @@ export function createPixelRoomGame(
       spawn,
       onOccupancy,
     });
+  });
+
+  // Phase 10.3 QA bridge — read-only pose for Playwright (no secrets).
+  Object.defineProperty(parent, "__ieumPhaserGame", {
+    value: game,
+    configurable: true,
   });
 
   return game;

@@ -2,13 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PixelAvatar } from "@/components/avatar/PixelAvatar";
+import { CreatorByline } from "@/components/map/CreatorByline";
+import type { PixelAvatarConfig } from "@/lib/avatar/types";
 import {
-  mergeRoomLists,
-  readMapViewSession,
-  writeMapViewSession,
-} from "@/lib/map/view-session";
-import {
-  clearHostToken,
   deleteRoomRequest,
   getHostToken,
 } from "@/lib/rooms/client";
@@ -19,13 +16,18 @@ interface RoomHeaderProps {
   room: Room;
   displayOccupants: number;
   nickname: string;
+  avatar?: PixelAvatarConfig | null;
   transport?: "sse" | "supabase";
 }
 
+/**
+ * Phase 5.4.4 — cozy room chrome: title + creator, participants, back to map, host tools.
+ */
 export function RoomHeader({
   room,
   displayOccupants,
   nickname,
+  avatar,
   transport,
 }: RoomHeaderProps) {
   const router = useRouter();
@@ -35,8 +37,7 @@ export function RoomHeader({
   const [error, setError] = useState<string | null>(null);
 
   function handleLeave() {
-    // Soft App Router nav — no full document reload / beforeunload prompt.
-    router.push("/", { scroll: false });
+    router.push("/map", { scroll: false });
   }
 
   async function handleDelete() {
@@ -49,20 +50,11 @@ export function RoomHeader({
     setDeleting(true);
     setError(null);
     try {
+      // deleteRoomRequest confirms GET 404, clears hostToken, tombstones map session.
+      // On failure it keeps hostToken and throws (KO error below).
       await deleteRoomRequest(room.id, token);
-      clearHostToken(room.id);
-      const session = readMapViewSession();
-      if (session) {
-        writeMapViewSession({
-          ...session,
-          rooms: mergeRoomLists(
-            session.rooms.filter((item) => item.id !== room.id),
-            undefined,
-          ),
-          selectedId: null,
-        });
-      }
-      router.push("/", { scroll: false });
+      router.push("/map", { scroll: false });
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "방 삭제에 실패했습니다.");
       setDeleting(false);
@@ -73,26 +65,57 @@ export function RoomHeader({
   return (
     <header className="room-header">
       <div className="room-header__identity">
-        <p className="room-header__brand">IEUM PIXEL</p>
-        <h1 className="room-header__name">{room.name}</h1>
-        <p className="room-header__meta">
-          {room.category}
-          <span aria-hidden> · </span>
-          {room.topic}
-          <span aria-hidden> · </span>
-          접속 {displayOccupants}명
+        <p className="room-header__brand">COZY PIXEL ROOM</p>
+        <div className="room-header__title-row">
+          <h1 className="room-header__name">{room.name}</h1>
+          <p className="room-header__meta room-header__meta--inline">
+            <span
+              className="room-header__chip room-header__chip--soft"
+              aria-label={`참여자 ${displayOccupants}명`}
+            >
+              <span className="room-header__chip-full">
+                참여자 {displayOccupants}명
+              </span>
+              <span className="room-header__chip-short">
+                {displayOccupants}명
+              </span>
+            </span>
+            {transport ? (
+              <span className="room-header__chip room-header__chip--soft room-header__chip--transport">
+                {transport === "supabase" ? "Live" : "SSE"}
+              </span>
+            ) : null}
+          </p>
+        </div>
+        <div className="room-header__byline">
+          <CreatorByline room={room} />
+        </div>
+        <p className="room-header__meta room-header__meta--desktop">
+          <span className="room-header__chip">{room.category}</span>
+          <span className="room-header__chip room-header__chip--soft">
+            참여자 {displayOccupants}명
+          </span>
           {transport ? (
-            <>
-              <span aria-hidden> · </span>
-              {transport === "supabase" ? "Supabase" : "SSE"}
-            </>
+            <span className="room-header__chip room-header__chip--soft">
+              {transport === "supabase" ? "Live" : "SSE"}
+            </span>
           ) : null}
         </p>
         {error ? <p className="room-header__error">{error}</p> : null}
       </div>
 
       <div className="room-header__actions">
-        <span className="room-header__you">you · {nickname}</span>
+        <span className="room-header__you">
+          {avatar ? (
+            <PixelAvatar
+              config={avatar}
+              size="xs"
+              className="room-header__avatar"
+              title={nickname}
+            />
+          ) : null}
+          <span className="room-header__you-nick">{nickname}</span>
+        </span>
         {isHost ? (
           confirming ? (
             <div className="room-header__confirm">
@@ -111,7 +134,7 @@ export function RoomHeader({
               </button>
               <button
                 type="button"
-                className="room-header__leave"
+                className="room-header__leave room-header__leave--ghost"
                 onClick={() => setConfirming(false)}
                 disabled={deleting}
               >
@@ -123,8 +146,10 @@ export function RoomHeader({
               type="button"
               className="room-header__delete"
               onClick={() => setConfirming(true)}
+              aria-label="방 삭제"
             >
-              방 삭제
+              <span className="room-header__label-full">방 삭제</span>
+              <span className="room-header__label-short">삭제</span>
             </button>
           )
         ) : null}
@@ -132,8 +157,10 @@ export function RoomHeader({
           type="button"
           className="room-header__leave"
           onClick={handleLeave}
+          aria-label="맵으로"
         >
-          ← 맵으로
+          <span className="room-header__label-full">← 맵으로</span>
+          <span className="room-header__label-short">← 맵</span>
         </button>
       </div>
     </header>

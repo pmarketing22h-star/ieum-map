@@ -12,6 +12,7 @@ export interface HubPeer extends PeerPose {
 }
 
 type Listener = (chunk: string) => void;
+type MapOccupancyListener = (counts: Record<string, number>) => void;
 
 interface RoomBucket {
   peers: Map<string, HubPeer>;
@@ -24,6 +25,8 @@ const STALE_MS = 12_000;
 declare global {
   // eslint-disable-next-line no-var
   var __ieumPresenceHub: Map<string, RoomBucket> | undefined;
+  // eslint-disable-next-line no-var
+  var __ieumMapOccupancyListeners: Set<MapOccupancyListener> | undefined;
 }
 
 function store(): Map<string, RoomBucket> {
@@ -31,6 +34,24 @@ function store(): Map<string, RoomBucket> {
     globalThis.__ieumPresenceHub = new Map();
   }
   return globalThis.__ieumPresenceHub;
+}
+
+function mapListeners(): Set<MapOccupancyListener> {
+  if (!globalThis.__ieumMapOccupancyListeners) {
+    globalThis.__ieumMapOccupancyListeners = new Set();
+  }
+  return globalThis.__ieumMapOccupancyListeners;
+}
+
+function notifyMapOccupancy(): void {
+  const counts = hubAllOccupancies();
+  for (const listener of mapListeners()) {
+    try {
+      listener(counts);
+    } catch {
+      // ignore subscriber errors
+    }
+  }
 }
 
 function bucket(roomId: string): RoomBucket {
@@ -52,6 +73,8 @@ function toPose(peer: HubPeer): PeerPose {
     sessionId: peer.sessionId,
     nickname: peer.nickname,
     avatarId: peer.avatarId,
+    userId: peer.userId ?? null,
+    avatar: peer.avatar ?? null,
     x: peer.x,
     y: peer.y,
     facing: peer.facing,
@@ -75,6 +98,7 @@ function broadcast(roomId: string, payload: unknown, exceptSession?: string) {
 export function pruneStale(roomId: string): void {
   const room = bucket(roomId);
   const now = Date.now();
+  let changed = false;
   for (const [sessionId, peer] of room.peers) {
     if (now - peer.lastSeen > STALE_MS) {
       room.peers.delete(sessionId);
@@ -84,8 +108,10 @@ export function pruneStale(roomId: string): void {
         sessionId,
         occupancy: occupancy(room),
       });
+      changed = true;
     }
   }
+  if (changed) notifyMapOccupancy();
 }
 
 export function hubJoin(input: {
@@ -93,6 +119,8 @@ export function hubJoin(input: {
   sessionId: string;
   nickname: string;
   avatarId: AvatarId;
+  userId?: string | null;
+  avatar?: PeerPose["avatar"];
   x: number;
   y: number;
   facing: Facing;
@@ -103,6 +131,8 @@ export function hubJoin(input: {
     sessionId: input.sessionId,
     nickname: input.nickname,
     avatarId: input.avatarId,
+    userId: input.userId ?? null,
+    avatar: input.avatar ?? null,
     x: input.x,
     y: input.y,
     facing: input.facing,
@@ -115,6 +145,7 @@ export function hubJoin(input: {
     { type: "peer_join", peer: toPose(peer), occupancy: occupancy(room) },
     input.sessionId,
   );
+  notifyMapOccupancy();
   return toPose(peer);
 }
 
@@ -153,6 +184,7 @@ export function hubChat(input: {
   const body = sanitizeChatBody(input.body);
   if (!body) return null;
   peer.lastSeen = Date.now();
+  // Open hub path — never stamp member identity (B1/B2). Prefer POST /chat.
   const message: ChatMessage = {
     id:
       typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -162,14 +194,50 @@ export function hubChat(input: {
     nickname: peer.nickname,
     body,
     createdAt: Date.now(),
+    userId: null,
+    avatar: null,
+    displayTier: "guest",
+    serverVerified: false,
+    trustSource: "open",
   };
   room.messages.push(message);
   if (room.messages.length > MAX_CHAT_HISTORY) {
     room.messages.splice(0, room.messages.length - MAX_CHAT_HISTORY);
   }
-  // Include sender so every client (incl. self) gets one canonical message.
   broadcast(input.roomId, { type: "chat", message });
   return message;
+}
+
+/**
+ * Phase 5.5.4 B2 / B2.2 F — fan out server-persisted chat to SSE peers only.
+ * Call site: POST /api/rooms/:id/chat after durable persist (never client presence).
+ * Strips member stamps; body/nick are server-minted. Open Realtime broadcast
+ * must not use this path for peer display (signal→DB instead).
+ */
+export function hubPublishChatFanout(
+  roomId: string,
+  message: ChatMessage,
+): void {
+  const room = bucket(roomId);
+  const open: ChatMessage = {
+    id: message.id,
+    sessionId: message.sessionId,
+    nickname: message.nickname,
+    body: message.body,
+    createdAt: message.createdAt,
+    userId: null,
+    avatar: null,
+    displayTier: "guest",
+    serverVerified: false,
+    trustSource: "open",
+  };
+  if (!room.messages.some((m) => m.id === open.id)) {
+    room.messages.push(open);
+    if (room.messages.length > MAX_CHAT_HISTORY) {
+      room.messages.splice(0, room.messages.length - MAX_CHAT_HISTORY);
+    }
+  }
+  broadcast(roomId, { type: "chat", message: open });
 }
 
 export function hubHeartbeat(roomId: string, sessionId: string): void {
@@ -187,6 +255,7 @@ export function hubLeave(roomId: string, sessionId: string): void {
     sessionId,
     occupancy: occupancy(room),
   });
+  notifyMapOccupancy();
 }
 
 export function hubSubscribe(
@@ -225,6 +294,43 @@ export function hubOccupancy(roomId: string): number {
   return occupancy(bucket(roomId));
 }
 
+/**
+ * Phase 3 map hub (SSE path): all rooms with real in-memory presence ≥ 1.
+ * No mock occupantCount — empty object when nobody is joined on this instance.
+ */
+export function hubAllOccupancies(): Record<string, number> {
+  const rooms = store();
+  const out: Record<string, number> = {};
+  for (const roomId of [...rooms.keys()]) {
+    const room = rooms.get(roomId);
+    if (!room) continue;
+    const now = Date.now();
+    for (const [sessionId, peer] of room.peers) {
+      if (now - peer.lastSeen > STALE_MS) {
+        room.peers.delete(sessionId);
+        room.listeners.delete(sessionId);
+      }
+    }
+    const n = occupancy(room);
+    if (n > 0) out[roomId] = n;
+    else if (room.listeners.size === 0 && room.messages.length === 0) {
+      rooms.delete(roomId);
+    }
+  }
+  return out;
+}
+
+/** Map viewers (SSE path) subscribe to occupancy snapshots. */
+export function hubSubscribeMapOccupancy(
+  listener: MapOccupancyListener,
+): () => void {
+  mapListeners().add(listener);
+  listener(hubAllOccupancies());
+  return () => {
+    mapListeners().delete(listener);
+  };
+}
+
 /** Broadcast room_closed and drop the in-memory bucket (SSE path). */
 export function hubCloseRoom(roomId: string): void {
   const rooms = store();
@@ -235,4 +341,5 @@ export function hubCloseRoom(roomId: string): void {
     for (const listener of set) listener(chunk);
   }
   rooms.delete(roomId);
+  notifyMapOccupancy();
 }

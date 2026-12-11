@@ -16,7 +16,12 @@ export function hasSupabaseEnv(): boolean {
 
 let cached: SupabaseClient | null = null;
 
-/** Browser + server public client. Never put service-role keys here. */
+/**
+ * Guest / public Supabase client — rooms Realtime, Presence, Storage drafts.
+ * Phase 5.1: keep persistSession/autoRefresh OFF so guest Presence is not
+ * tied to member Auth. Use `getSupabaseAuthClient()` for logged-in members.
+ * Never put service-role keys here.
+ */
 export function getSupabaseAnonClient(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const key = getSupabasePublicKey();
@@ -30,6 +35,8 @@ export function getSupabaseAnonClient(): SupabaseClient {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
+      detectSessionInUrl: false,
+      storageKey: "ieum-map-guest-anon",
     },
   });
   return cached;

@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Phase 6.2 — purple starlight mock</title>
+    <link rel="stylesheet" href="/globals.css" />
+    <style>
+      /* Standalone: pull key marker CSS via inline mirror of globals contracts */
+      @import url("/_next/static/css/app/layout.css");
+    </style>
+    <link
+      href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css"
+      rel="stylesheet"
+    />
+    <style>
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        font-family: "IBM Plex Sans KR", Georgia, serif;
+        background: linear-gradient(160deg, #d8ecc8 0%, #b8d4a0 45%, #9cbc88 100%);
+        color: #28543a;
+      }
+      .page {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 1rem 1rem 2.5rem;
+      }
+      h1 {
+        font-size: 1.25rem;
+        margin: 0 0 0.35rem;
+      }
+      .sub {
+        margin: 0 0 1rem;
+        font-size: 0.85rem;
+        opacity: 0.85;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+        gap: 1rem;
+      }
+      .card {
+        background: color-mix(in srgb, #fff8e7 88%, transparent);
+        border: 1.5px solid #5a3420;
+        border-radius: 10px;
+        padding: 0.75rem;
+        min-height: 120px;
+      }
+      .card h2 {
+        margin: 0 0 0.65rem;
+        font-size: 0.72rem;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      .stage {
+        position: relative;
+        height: 90px;
+        display: grid;
+        place-items: end center;
+        background:
+          radial-gradient(ellipse at 50% 90%, rgba(40, 84, 58, 0.12), transparent 55%),
+          repeating-linear-gradient(
+            0deg,
+            transparent 0 7px,
+            rgba(40, 84, 58, 0.05) 7px 8px
+          );
+      }
+      #map {
+        height: 360px;
+        border: 2px solid #5a3420;
+        border-radius: 12px;
+        margin-top: 1.25rem;
+        overflow: hidden;
+      }
+      .hud {
+        position: absolute;
+        z-index: 5;
+        left: 12px;
+        top: 12px;
+        padding: 0.4rem 0.6rem;
+        background: color-mix(in srgb, #fff8e7 92%, transparent);
+        border: 1px solid #5a3420;
+        font-size: 0.75rem;
+        max-width: 260px;
+      }
+      .map-wrap {
+        position: relative;
+      }
+
+      /* —— Minimal room house (from globals contracts) —— */
+      .ieum-marker {
+        --house-cream: #fff4dc;
+        --house-cream-deep: #f0d9a8;
+        background: transparent !important;
+        border: 0 !important;
+      }
+      .ieum-marker__building {
+        position: relative;
+        width: 64px;
+        filter: drop-shadow(1px 2px 0 rgba(16, 37, 50, 0.45));
+      }
+      .ieum-marker__house {
+        position: relative;
+        width: 48px;
+        height: 44px;
+        margin: 0 auto;
+      }
+      .ieum-marker__roof {
+        position: absolute;
+        left: 2px;
+        right: 2px;
+        top: 4px;
+        height: 16px;
+        background: #b86a3c;
+        clip-path: polygon(50% 0, 100% 100%, 0 100%);
+        box-shadow: inset 0 0 0 1.5px #5a3420;
+      }
+      .ieum-marker__wall {
+        position: absolute;
+        left: 8px;
+        right: 8px;
+        top: 18px;
+        bottom: 2px;
+        background: #fff4dc;
+        border: 1.5px solid #5a3420;
+      }
+      .ieum-marker__window {
+        position: absolute;
+        left: 5px;
+        top: 5px;
+        width: 8px;
+        height: 8px;
+        background: #7ec8ef;
+        border: 1px solid #5a3420;
+      }
+      .ieum-marker__door {
+        position: absolute;
+        left: 16px;
+        bottom: 0;
+        width: 8px;
+        height: 12px;
+        background: #8f4a28;
+        border: 1px solid #5a3420;
+        border-bottom: 0;
+      }
+      .ieum-marker__chimney {
+        position: absolute;
+        right: 10px;
+        top: 2px;
+        width: 6px;
+        height: 10px;
+        background: #8f4a28;
+        border: 1px solid #5a3420;
+      }
+      .ieum-marker__badge {
+        position: absolute;
+        top: -8px;
+        right: -8px;
+        z-index: 4;
+        min-width: 1.4rem;
+        height: 1.35rem;
+        padding: 0 0.32rem;
+        display: grid;
+        place-items: center;
+        font-family: monospace;
+        font-size: 10px;
+        border: 1.5px solid #5a3420;
+        background: #dff5c8;
+      }
+      .ieum-marker.is-active .ieum-marker__building {
+        filter:
+          drop-shadow(0 0 8px rgba(160, 255, 220, 1))
+          drop-shadow(0 0 18px rgba(80, 240, 190, 0.95))
+          drop-shadow(0 0 30px rgba(31, 191, 154, 0.7));
+      }
+      .ieum-marker.is-active .ieum-marker__window {
+        background: #eafff4;
+        box-shadow: 0 0 12px #6dffc8;
+      }
+      .ieum-marker.is-interest:not(.is-active) .ieum-marker__building {
+        filter:
+          drop-shadow(1px 2px 0 rgba(16, 37, 50, 0.45))
+          drop-shadow(0 0 5px rgba(168, 140, 210, 0.45))
+          drop-shadow(0 0 10px rgba(155, 126, 200, 0.28));
+      }
+      .ieum-marker.is-active.is-interest .ieum-marker__building {
+        animation: none;
+        filter:
+          drop-shadow(0 0 8px rgba(160, 255, 220, 1))
+          drop-shadow(0 0 18px rgba(80, 240, 190, 0.95))
+          drop-shadow(0 0 30px rgba(31, 191, 154, 0.7))
+          drop-shadow(0 0 6px rgba(168, 140, 210, 0.5));
+      }
+
+      /* Event sprites (simplified gift + mic for states) */
+      .ieum-event-marker {
+        --ieum-event-glow-ongoing: rgba(232, 184, 74, 0.55);
+        --ieum-event-glow-interest: rgba(168, 140, 210, 0.42);
+        background: transparent !important;
+        border: 0 !important;
+      }
+      .ieum-event-sprite {
+        position: relative;
+        width: 40px;
+        height: 44px;
+        image-rendering: pixelated;
+      }
+      .ieum-event-sprite__shadow {
+        position: absolute;
+        left: 7px;
+        right: 7px;
+        bottom: 1px;
+        height: 5px;
+        background: rgba(40, 84, 58, 0.22);
+        border-radius: 50%;
+      }
+      .ieum-event-sprite__art {
+        position: absolute;
+        left: 2px;
+        right: 2px;
+        top: 4px;
+        bottom: 5px;
+      }
+      .ieum-event-sprite--gift .ieum-event-sprite__art {
+        background: #e85a4a;
+        border: 1.5px solid #5a3420;
+        box-shadow: inset 0 0 0 0 #fff;
+      }
+      .ieum-event-sprite--gift .ieum-event-sprite__art::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 0;
+        bottom: 0;
+        width: 3px;
+        transform: translateX(-50%);
+        background: #f0c45a;
+      }
+      .ieum-event-sprite--mic .ieum-event-sprite__art::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 2px;
+        width: 11px;
+        height: 12px;
+        transform: translateX(-50%);
+        border-radius: 5px 5px 3px 3px;
+        background: #6a7480;
+        box-shadow:
+          inset 0 0 0 1.5px #5a3420,
+          0 12px 0 0 #8a949e,
+          0 23px 0 2.5px #a89880;
+      }
+      .ieum-event-marker__badge {
+        display: inline-block;
+        position: absolute;
+        top: -2px;
+        left: 50%;
+        transform: translate(-50%, -100%);
+        margin-top: -4px;
+        z-index: 3;
+        padding: 0.02rem 0.14rem;
+        font-family: monospace;
+        font-size: 6px;
+        border: 1px solid #5a3420;
+        background: #ffe28a;
+        white-space: nowrap;
+      }
+      .ieum-event-marker.is-ongoing .ieum-event-sprite {
+        filter: drop-shadow(0 0 2px var(--ieum-event-glow-ongoing))
+          drop-shadow(0 0 6px rgba(232, 184, 74, 0.32));
+      }
+      .ieum-event-marker.is-interest:not(.is-ongoing) .ieum-event-sprite {
+        filter: drop-shadow(0 0 3px var(--ieum-event-glow-interest))
+          drop-shadow(0 0 7px rgba(168, 140, 210, 0.28));
+      }
+      .ieum-event-marker.is-ongoing.is-interest .ieum-event-sprite {
+        filter: drop-shadow(0 0 2px var(--ieum-event-glow-ongoing))
+          drop-shadow(0 0 6px rgba(232, 184, 74, 0.32))
+          drop-shadow(0 0 4px var(--ieum-event-glow-interest));
+      }
+
+      /* Stars (mirror globals) */
+      .ieum-interest-stars {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 5;
+        overflow: visible;
+      }
+      .ieum-interest-star {
+        position: absolute;
+        width: 6px;
+        height: 6px;
+        background: #8f6fc0;
+        clip-path: polygon(
+          40% 0, 60% 0, 60% 40%, 100% 40%, 100% 60%, 60% 60%,
+          60% 100%, 40% 100%, 40% 60%, 0 60%, 0 40%, 40% 40%
+        );
+        box-shadow:
+          0 0 3px rgba(168, 140, 210, 0.85),
+          0 0 6px rgba(155, 126, 200, 0.35);
+        animation: ieum-interest-twinkle 2.6s ease-in-out infinite;
+      }
+      .ieum-interest-star--a { top: 2px; left: -4px; }
+      .ieum-interest-star--b {
+        top: 14px; left: -6px; width: 5px; height: 5px; background: #a88fd0;
+        animation-delay: 0.7s;
+      }
+      .ieum-interest-star--c {
+        bottom: 8px; right: -5px; width: 5px; height: 5px; background: #b9a2dc;
+        animation-delay: 1.3s;
+      }
+      .ieum-event-sprite .ieum-interest-star--a { top: 6px; left: -4px; }
+      .ieum-event-sprite .ieum-interest-star--b { top: 18px; left: -6px; }
+      .ieum-event-sprite .ieum-interest-star--c {
+        bottom: 10px; right: auto; left: 2px;
+      }
+      .ieum-marker__house .ieum-interest-star--a { top: -2px; left: -4px; }
+      .ieum-marker__house .ieum-interest-star--b { top: 12px; left: -6px; }
+      .ieum-marker__house .ieum-interest-star--c { bottom: 4px; right: -3px; }
+      @keyframes ieum-interest-twinkle {
+        0%, 100% { opacity: 0.55; transform: scale(0.9); }
+        50% { opacity: 1; transform: scale(1.15); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .ieum-interest-star { animation: none !important; opacity: 0.85; }
+      }
+
+      .match-card {
+        margin-top: 1rem;
+        padding: 0.85rem 1rem;
+        background: #fff8ea;
+        border: 1.5px solid color-mix(in srgb, #8a6bb0 45%, #c4a878);
+        border-radius: 10px;
+      }
+      .match-card p {
+        margin: 0;
+        color: #5a4570;
+        font-weight: 650;
+        display: flex;
+        gap: 0.35rem;
+        align-items: baseline;
+      }
+      .match-card .star { color: #9b7ec8; }
+      .zoom-note { font-size: 0.75rem; margin-top: 0.5rem; opacity: 0.8; }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <h1>Phase 6.2 — 보라색 별빛 (mock)</h1>
+      <p class="sub">
+        generic / mint / gold / purple / mint+purple / gold+purple · 배지 비겹침 · cozy Stardew
+      </p>
+      <div class="grid" id="states"></div>
+
+      <div class="match-card" id="match-card">
+        <p>
+          <span class="star" aria-hidden>✦</span>
+          내 취향과 일치해요! · 카페, 전시
+        </p>
+      </div>
+      <p class="zoom-note">아래 맵: 실맵 위 마커 (줌에 따라 별 개수 감소)</p>
+      <div class="map-wrap">
+        <div class="hud">MapLibre mock · purple stars · zoom in/out</div>
+        <div id="map"></div>
+      </div>
+    </div>
+
+    <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+    <script>
+      const stars = `
+        <span class="ieum-interest-stars" aria-hidden="true">
+          <span class="ieum-interest-star ieum-interest-star--a"></span>
+          <span class="ieum-interest-star ieum-interest-star--b"></span>
+          <span class="ieum-interest-star ieum-interest-star--c"></span>
+        </span>`;
+
+      function roomHtml(extraStars) {
+        return `
+          <div class="ieum-marker__building">
+            <div class="ieum-marker__house" aria-hidden="true">
+              <span class="ieum-marker__chimney"></span>
+              <span class="ieum-marker__roof"></span>
+              <span class="ieum-marker__wall">
+                <span class="ieum-marker__window"></span>
+                <span class="ieum-marker__door"></span>
+              </span>
+              <span class="ieum-marker__badge">2</span>
+              ${extraStars || ""}
+            </div>
+          </div>`;
+      }
+
+      function eventHtml(sprite, badge, extraStars) {
+        return `
+          <div class="ieum-event-marker__body">
+            <div class="ieum-event-sprite ieum-event-sprite--${sprite}" aria-hidden="true">
+              <span class="ieum-event-sprite__shadow"></span>
+              <span class="ieum-event-sprite__art"></span>
+              ${badge ? `<span class="ieum-event-marker__badge">${badge}</span>` : ""}
+              ${extraStars || ""}
+            </div>
+          </div>`;
+      }
+
+      const states = [
+        { title: "generic room", cls: "ieum-marker", html: roomHtml("") },
+        { title: "mint active", cls: "ieum-marker is-active", html: roomHtml("") },
+        {
+          title: "purple match",
+          cls: "ieum-marker is-interest",
+          html: roomHtml(stars),
+        },
+        {
+          title: "mint + purple",
+          cls: "ieum-marker is-active is-interest",
+          html: roomHtml(stars),
+        },
+        {
+          title: "gold ongoing",
+          cls: "ieum-event-marker is-ongoing is-zoom-high",
+          html: eventHtml("mic", "진행중", ""),
+        },
+        {
+          title: "purple event",
+          cls: "ieum-event-marker is-interest is-zoom-high",
+          html: eventHtml("gift", "", stars),
+        },
+        {
+          title: "gold + purple",
+          cls: "ieum-event-marker is-ongoing is-interest is-zoom-high",
+          html: eventHtml("mic", "진행중", stars),
+        },
+        {
+          title: "mismatch (no stars)",
+          cls: "ieum-event-marker is-ongoing is-zoom-high",
+          html: eventHtml("gift", "진행중", ""),
+        },
+      ];
+
+      const grid = document.getElementById("states");
+      for (const s of states) {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `<h2>${s.title}</h2><div class="stage"><div class="${s.cls}">${s.html}</div></div>`;
+        grid.appendChild(card);
+      }
+
+      const map = new maplibregl.Map({
+        container: "map",
+        style: "https://tiles.openfreemap.org/styles/liberty",
+        center: [126.978, 37.5665],
+        zoom: 14.2,
+        attributionControl: false,
+      });
+      map.addControl(new maplibregl.NavigationControl(), "bottom-right");
+
+      const pins = [
+        { lng: 126.976, lat: 37.5675, cls: "ieum-marker is-interest", html: roomHtml(stars) },
+        {
+          lng: 126.98,
+          lat: 37.5658,
+          cls: "ieum-marker is-active is-interest",
+          html: roomHtml(stars),
+        },
+        {
+          lng: 126.9785,
+          lat: 37.5645,
+          cls: "ieum-event-marker is-ongoing is-interest is-zoom-high",
+          html: eventHtml("mic", "진행중", stars),
+        },
+        {
+          lng: 126.974,
+          lat: 37.5652,
+          cls: "ieum-event-marker is-ongoing is-zoom-high",
+          html: eventHtml("gift", "진행중", ""),
+        },
+      ];
+
+      function place(pin) {
+        const el = document.createElement("div");
+        el.className = pin.cls;
+        el.innerHTML = pin.html;
+        el.style.transform = "translate(-24px, -44px)";
+        new maplibregl.Marker({ element: el, anchor: "top-left" })
+          .setLngLat([pin.lng, pin.lat])
+          .addTo(map);
+      }
+
+      map.on("load", () => {
+        for (const p of pins) place(p);
+      });
+    </script>
+  </body>
+</html>

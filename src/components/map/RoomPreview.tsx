@@ -2,6 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { CreatorByline } from "@/components/map/CreatorByline";
+import { INTEREST_CATALOG } from "@/lib/auth/interests";
+import type { InterestMatch } from "@/lib/matching";
 import { writeEnterRoom } from "@/lib/rooms/enter-session";
 import {
   deleteRoomRequest,
@@ -16,13 +19,29 @@ interface RoomPreviewProps {
   onDeleted?: (roomId: string) => void;
   /** Same-tab creator hint when localStorage read would otherwise lag. */
   assumeHost?: boolean;
+  /** Real Presence count (≥1 when active). Never mock. */
+  liveCount?: number;
+  /** Phase 6.2 — member ∩ room tags; purple star copy when matched. */
+  interestMatch?: InterestMatch | null;
 }
 
+const SLUG_LABEL = new Map(INTEREST_CATALOG.map((t) => [t.slug, t.labelKo]));
+
+function formatPin(lat: number, lng: number): string {
+  return `${lat.toFixed(3)}°, ${lng.toFixed(3)}°`;
+}
+
+/**
+ * Phase 5.4.4 — village board / invite card on the map.
+ * Cream card + sage border; keeps join/close/host delete + marker behavior.
+ */
 export function RoomPreview({
   room,
   onClose,
   onDeleted,
   assumeHost = false,
+  liveCount = 0,
+  interestMatch = null,
 }: RoomPreviewProps) {
   const router = useRouter();
   const coverUrl = room.coverUrl?.trim() || null;
@@ -31,8 +50,8 @@ export function RoomPreview({
   const [deleting, setDeleting] = useState(false);
   const [entering, setEntering] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const active = liveCount >= 1;
 
-  // Reset confirm UI when switching pins without unmounting the preview shell.
   useEffect(() => {
     setConfirming(false);
     setDeleting(false);
@@ -40,7 +59,6 @@ export function RoomPreview({
     setError(null);
   }, [room.id]);
 
-  // Warm the room route while the preview is open.
   useEffect(() => {
     router.prefetch(`/room/${room.id}`);
   }, [router, room.id]);
@@ -48,7 +66,6 @@ export function RoomPreview({
   function handleEnter() {
     if (entering) return;
     setEntering(true);
-    // Snapshot so /room/[id] can paint the room immediately (no Suspense blank).
     writeEnterRoom(room);
     router.push(`/room/${room.id}`, { scroll: false });
   }
@@ -74,10 +91,12 @@ export function RoomPreview({
 
   return (
     <aside
-      className="room-preview"
+      className={`room-preview${active ? " room-preview--active" : ""}`}
       role="dialog"
-      aria-label={`${room.name} 미리보기`}
+      aria-label={`${room.name} 초대 카드`}
     >
+      <div className="room-preview__board-edge" aria-hidden />
+
       <div className="room-preview__cover" aria-hidden={!coverUrl}>
         {coverUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- remote Storage + static demo covers
@@ -91,6 +110,12 @@ export function RoomPreview({
         ) : (
           <div className="room-preview__wave" />
         )}
+        <span
+          className={`room-preview__live${active ? " is-on" : ""}`}
+          aria-live="polite"
+        >
+          {active ? `● ${liveCount}명 접속` : "○ 쉬는 중"}
+        </span>
       </div>
 
       <button
@@ -103,14 +128,52 @@ export function RoomPreview({
       </button>
 
       <div className="room-preview__body">
-        <p className="room-preview__category">{room.category}</p>
+        <p className="room-preview__eyebrow">VILLAGE BOARD</p>
         <h2 className="room-preview__name">{room.name}</h2>
-        <p className="room-preview__topic">{room.topic}</p>
-        <p className="room-preview__intro">{room.intro}</p>
+        <p className="room-preview__location" title="지도 핀 위치">
+          PIN {formatPin(room.lat, room.lng)}
+        </p>
+
+        <div className="room-preview__tags" aria-label="태그">
+          <span className="room-preview__tag">{room.category}</span>
+          {room.topic ? (
+            <span className="room-preview__tag room-preview__tag--topic">
+              {room.topic}
+            </span>
+          ) : null}
+          {(room.interestSlugs ?? []).map((slug) => (
+            <span key={slug} className="room-preview__tag room-preview__tag--interest">
+              {SLUG_LABEL.get(slug) ?? slug}
+            </span>
+          ))}
+        </div>
+
+        {interestMatch?.matched ? (
+          <p className="room-preview__match" role="status">
+            <span className="room-preview__match-star" aria-hidden>
+              ✦
+            </span>
+            내 취향과 일치해요!
+            {interestMatch.matchedTags.length > 0 ? (
+              <span className="room-preview__match-tags">
+                {" "}
+                ·{" "}
+                {interestMatch.matchedTags
+                  .map((s) => SLUG_LABEL.get(s) ?? s)
+                  .join(", ")}
+              </span>
+            ) : null}
+          </p>
+        ) : null}
+
+        {room.intro ? (
+          <p className="room-preview__intro">{room.intro}</p>
+        ) : null}
 
         <div className="room-preview__meta">
-          <span className="room-preview__host">
-            by <strong>{room.createdByNickname}</strong>
+          <CreatorByline room={room} className="room-preview__host" />
+          <span className="room-preview__count">
+            {active ? `참여자 ${liveCount}` : "참여자 —"}
           </span>
         </div>
 

@@ -1,7 +1,6 @@
 import type { AvatarId } from "@/lib/guest/identity";
 import { AVATAR_OPTIONS } from "@/lib/guest/identity";
 import {
-  hubChat,
   hubHeartbeat,
   hubJoin,
   hubLeave,
@@ -32,6 +31,9 @@ export async function GET(request: Request, context: RouteContext) {
   const sessionId = url.searchParams.get("sessionId")?.trim();
   const nickname = url.searchParams.get("nickname")?.trim() || "게스트";
   const avatarId = url.searchParams.get("avatarId");
+  // Phase 5.5.4 B1 — query userId / avatarJson are client-claimed, not attested.
+  // Do not store as member identity on the hub (peers treat remotes as guest).
+  // Member stamp returns in B2 (server JWT) / B3 (join ticket).
   const x = Number(url.searchParams.get("x") ?? 320);
   const y = Number(url.searchParams.get("y") ?? 240);
   const facingRaw = Number(url.searchParams.get("facing") ?? 1);
@@ -45,6 +47,8 @@ export async function GET(request: Request, context: RouteContext) {
     sessionId,
     nickname: nickname.slice(0, 16),
     avatarId,
+    userId: null,
+    avatar: null,
     x: Number.isFinite(x) ? x : 320,
     y: Number.isFinite(y) ? y : 240,
     facing: facingRaw,
@@ -131,12 +135,16 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   if (action === "chat") {
-    const text = typeof body.body === "string" ? body.body : "";
-    const message = hubChat({ roomId, sessionId, body: text });
-    if (!message) {
-      return Response.json({ error: "invalid chat" }, { status: 400 });
-    }
-    return Response.json({ ok: true, message });
+    // B2.2 A — closed. Chat must use POST /api/rooms/:id/chat
+    // (JWT stamp + rate limit + service_role persist). No hub-only bypass.
+    return Response.json(
+      {
+        error:
+          "채팅은 /api/rooms/:id/chat 으로 보내 주세요. (레거시 presence chat 종료)",
+        code: "chat_use_api",
+      },
+      { status: 410 },
+    );
   }
 
   return Response.json({ error: "unknown action" }, { status: 400 });

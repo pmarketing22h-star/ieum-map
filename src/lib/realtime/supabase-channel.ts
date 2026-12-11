@@ -1,7 +1,9 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { rememberChatMessage } from "@/lib/chat/chat-dedupe";
+import { postRoomChat } from "@/lib/chat/client";
 import type { GuestIdentity } from "@/lib/guest/identity";
 import { getSupabaseAnonClient } from "@/lib/supabase/client";
-import { fetchRecentMessages, insertChatMessage } from "./messages";
+import { fetchRecentMessages, messageRowToChatMessage } from "./messages";
 import type {
   ChatMessage,
   LocalPose,
@@ -15,6 +17,11 @@ const RECOVER_BASE_MS = 800;
 const RECOVER_MAX_MS = 10_000;
 const AUTO_REJOIN_GRACE_MS = 3200;
 const SEND_FAIL_THRESHOLD = 2;
+/**
+ * B2.2 G-1 — join/reconnect history only (never from open broadcast).
+ * Cooldown collapses hard-recover flaps; first subscribe always loads.
+ */
+const HISTORY_FETCH_COOLDOWN_MS = 2000;
 
 type BroadcastArgs = {
   type: "broadcast";
@@ -43,6 +50,8 @@ export function createSupabaseRoomChannel(
   let everSubscribed = false;
   let recoverTimer: ReturnType<typeof setTimeout> | null = null;
   let autoRejoinTimer: ReturnType<typeof setTimeout> | null = null;
+  let historyFetchInFlight = false;
+  let lastHistoryFetchAt = 0;
   const sb = getSupabaseAnonClient();
 
   function occupancy() {
@@ -53,10 +62,39 @@ export function createSupabaseRoomChannel(
     for (const handler of handlers) handler(event);
   }
 
-  function rememberChat(message: ChatMessage) {
-    if (messages.some((item) => item.id === message.id)) return false;
-    messages = [...messages, message].slice(-40);
-    return true;
+  /** Dedupe/upgrade by server id — open first must not block later verified DB. */
+  function rememberChat(message: ChatMessage): boolean {
+    const { messages: next, result } = rememberChatMessage(messages, message);
+    messages = next;
+    return result === "added" || result === "upgraded";
+  }
+
+  /**
+   * Join / reconnect history only (B2.2 G-1 Option A).
+   * Never called from open Realtime broadcast.
+   */
+  async function loadChatHistoryOnSubscribe(isReconnect: boolean): Promise<void> {
+    if (closed || historyFetchInFlight) return;
+    if (
+      isReconnect &&
+      lastHistoryFetchAt > 0 &&
+      Date.now() - lastHistoryFetchAt < HISTORY_FETCH_COOLDOWN_MS
+    ) {
+      return;
+    }
+    historyFetchInFlight = true;
+    try {
+      messages = await fetchRecentMessages(roomId);
+      lastHistoryFetchAt = Date.now();
+    } catch (error) {
+      console.error("Failed to load chat history", error);
+      // Keep prior messages on reconnect fetch failure so the dock doesn't blank.
+      if (!isReconnect) {
+        messages = [];
+      }
+    } finally {
+      historyFetchInFlight = false;
+    }
   }
 
   function upsertPeer(peer: PeerPose, kind: "join" | "move") {
@@ -74,6 +112,8 @@ export function createSupabaseRoomChannel(
       sessionId: identity.sessionId,
       nickname: identity.nickname,
       avatarId: identity.avatarId,
+      userId: identity.userId ?? null,
+      avatar: identity.avatar ?? null,
       x: lastPose.x,
       y: lastPose.y,
       facing: lastPose.facing,
@@ -172,15 +212,7 @@ export function createSupabaseRoomChannel(
       `[ieum-realtime] ${isReconnect ? "re-subscribed" : "subscribed"} generation=${generation}`,
     );
 
-    try {
-      messages = await fetchRecentMessages(roomId);
-    } catch (error) {
-      console.error("Failed to load chat history", error);
-      // Keep prior messages on reconnect fetch failure so the dock doesn't blank.
-      if (!isReconnect) {
-        messages = [];
-      }
-    }
+    await loadChatHistoryOnSubscribe(isReconnect);
 
     if (closed || !channel || generation !== channelGeneration) return;
 
@@ -265,13 +297,10 @@ export function createSupabaseRoomChannel(
         peers.delete(sessionId);
         emit({ type: "peer_leave", sessionId, occupancy: occupancy() });
       })
-      .on("broadcast", { event: "chat" }, ({ payload }) => {
-        if (generation !== channelGeneration) return;
-        const message = payload as ChatMessage;
-        if (!message?.id || !message.body) return;
-        if (rememberChat(message)) {
-          emit({ type: "chat", message });
-        }
+      .on("broadcast", { event: "chat" }, () => {
+        // B2.2 G-1 Option A: open Realtime chat is inert —
+        // no display, no DB fetch (closes G1 spam→SELECT amplification).
+        // Live peers: postgres_changes; join/reconnect: history fetch; self: API 2xx.
       })
       .on("broadcast", { event: "room_closed" }, ({ payload }) => {
         if (generation !== channelGeneration) return;
@@ -291,19 +320,29 @@ export function createSupabaseRoomChannel(
           if (generation !== channelGeneration) return;
           const row = payload.new as {
             id: string;
+            room_id?: string;
             session_id: string;
             nickname: string;
             body: string;
             created_at: string;
+            sender_user_id?: string | null;
           };
           if (!row?.id) return;
-          const message: ChatMessage = {
-            id: row.id,
-            sessionId: row.session_id,
-            nickname: row.nickname,
-            body: row.body,
-            createdAt: new Date(row.created_at).getTime(),
-          };
+          // Trusted DB path only — never take broadcast claims.
+          // Validate room_id; gate OFF → guest even if sender present.
+          const message = messageRowToChatMessage(
+            {
+              id: row.id,
+              room_id: row.room_id,
+              session_id: row.session_id,
+              nickname: row.nickname,
+              body: row.body,
+              created_at: row.created_at,
+              sender_user_id: row.sender_user_id ?? null,
+            },
+            roomId,
+          );
+          if (!message) return;
           if (rememberChat(message)) {
             emit({ type: "chat", message });
           }
@@ -324,6 +363,8 @@ export function createSupabaseRoomChannel(
                 sessionId: key,
                 nickname: meta.nickname,
                 avatarId: meta.avatarId,
+                userId: meta.userId ?? null,
+                avatar: meta.avatar ?? null,
                 x: meta.x,
                 y: meta.y,
                 facing: meta.facing ?? 1,
@@ -396,42 +437,42 @@ export function createSupabaseRoomChannel(
         sessionId: identity.sessionId,
         nickname: identity.nickname,
         avatarId: identity.avatarId,
+        userId: identity.userId ?? null,
+        avatar: identity.avatar ?? null,
         ...pose,
         updatedAt: Date.now(),
       };
       void safeSend({ type: "broadcast", event: "move", payload: peer });
     },
     async publishChat(raw) {
-      if (closed) return false;
+      if (closed) {
+        return { ok: false as const, error: "연결이 끊어졌어요." };
+      }
       try {
-        const message = await insertChatMessage({
+        // B2: server-verified write — ignore client UUID/nick for members.
+        const result = await postRoomChat({
           roomId,
           sessionId: identity.sessionId,
-          nickname: identity.nickname,
           body: raw,
+          nickname: identity.nickname,
+          asMember: Boolean(identity.userId),
         });
-        if (!message) return false;
-        // Always update local UI; also broadcast so peers see chat even if
-        // postgres_changes Realtime is not enabled yet on the table.
+        if (!result.ok) return result;
+
+        const message = result.message;
+        // Local API 2xx — trusted display for sender only.
         if (rememberChat(message)) {
           emit({ type: "chat", message });
         }
-        const sent = await safeSend({
-          type: "broadcast",
-          event: "chat",
-          payload: message,
-        });
-        if (!sent) {
-          // DB insert already succeeded; reconnect path + postgres_changes
-          // (or gap fetch on SUBSCRIBED) should still deliver to peers.
-          console.warn(
-            "[ieum-realtime] chat broadcast failed; relying on DB/realtime recovery",
-          );
-        }
-        return true;
+
+        // B2.2 G-1: do not broadcast chat (even as signal). Peers use postgres_changes.
+        return result;
       } catch (error) {
         console.error(error);
-        return false;
+        return {
+          ok: false as const,
+          error: "메시지를 보내지 못했습니다.",
+        };
       }
     },
     subscribe(handler) {

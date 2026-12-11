@@ -81,8 +81,7 @@ export async function DELETE(request: Request, context: RouteContext) {
       }
       return NextResponse.json(
         {
-          error:
-            "서버 삭제 권한이 설정되지 않았습니다. SUPABASE_SERVICE_ROLE_KEY를 확인해 주세요.",
+          error: "방 삭제를 잠시 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
         },
         { status: 503 },
       );

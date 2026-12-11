@@ -47,5 +47,11 @@ export function createPixelRoomGame(
     });
   });
 
+  // Phase 10.3 QA bridge — read-only pose for Playwright (no secrets).
+  Object.defineProperty(parent, "__ieumPhaserGame", {
+    value: game,
+    configurable: true,
+  });
+
   return game;
 }

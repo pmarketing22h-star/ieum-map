@@ -221,6 +221,8 @@ export function ChatDock({
           aria-label="채팅 메시지"
           enterKeyHint="send"
           autoComplete="off"
+          // Phase 10.2 — ≥16px on mobile via CSS; keep inputMode for soft keyboard.
+          inputMode="text"
         />
         <button type="submit" disabled={sending || !draft.trim()}>
           보내기

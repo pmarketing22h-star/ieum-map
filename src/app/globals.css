@@ -2011,6 +2011,13 @@ button {
   color: var(--ieum-sage-deep);
 }
 
+.room-header__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.45rem 0.65rem;
+}
+
 .room-header__name {
   margin: 0.2rem 0 0;
   font-family: var(--font-display), sans-serif;
@@ -2019,6 +2026,8 @@ button {
   letter-spacing: -0.03em;
   line-height: 1.05;
   color: var(--ieum-brown);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .room-header__byline {
@@ -2034,6 +2043,17 @@ button {
   gap: 0.3rem;
   font-size: 0.8rem;
   color: var(--ieum-slate);
+}
+
+/* Phase 10.2 — compact chips sit beside title on mobile only. */
+.room-header__meta--inline {
+  display: none;
+  margin: 0.2rem 0 0;
+}
+
+.room-header__chip-short,
+.room-header__label-short {
+  display: none;
 }
 
 .room-header__chip {
@@ -2372,6 +2392,8 @@ button {
     max-height: min(32dvh, 10rem);
   }
 }
+
+/* Phase 10.2 mobile room chrome overrides live in the ≤720px block at file end. */
 
 .join-gate {
   width: 100%;
@@ -9332,5 +9354,227 @@ body.ieum-body {
 @media (display-mode: standalone) and (max-width: 720px) {
   .map-chrome--with-nav {
     padding-top: var(--ieum-map-overlay-nav-clearance);
+  }
+}
+
+/* ==========================================================================
+   Phase 10.2–10.3 — Mobile ROOM UX + touch walk (desktop ≥721px unchanged)
+   ========================================================================== */
+
+@media (max-width: 720px) {
+  .room-experience {
+    height: 100dvh;
+    height: 100svh;
+    max-height: 100dvh;
+    max-height: 100svh;
+    overflow-x: hidden;
+    overflow-y: hidden;
+    /* Keyboard open: shrink layout into visual viewport so composer stays visible. */
+    padding-bottom: var(--ieum-vv-keyboard-offset, 0px);
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100vw;
+  }
+
+  .room-header {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 0.55rem;
+    padding: calc(0.45rem + env(safe-area-inset-top, 0px)) 0.65rem 0.4rem;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .room-header__identity {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .room-header__brand,
+  .room-header__byline,
+  .room-header__meta--desktop {
+    display: none;
+  }
+
+  .room-header__title-row {
+    margin: 0;
+    gap: 0.35rem 0.5rem;
+  }
+
+  .room-header__name {
+    margin: 0;
+    font-size: 1.05rem;
+    line-height: 1.15;
+    max-width: 100%;
+  }
+
+  .room-header__meta--inline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin: 0;
+  }
+
+  .room-header__chip {
+    padding: 0.12rem 0.38rem;
+    font-size: 0.68rem;
+  }
+
+  .room-header__chip-full {
+    display: none;
+  }
+
+  .room-header__chip-short {
+    display: inline;
+  }
+
+  .room-header__chip--transport {
+    display: none;
+  }
+
+  .room-header__actions {
+    width: auto;
+    flex: 0 0 auto;
+    justify-content: flex-end;
+    gap: 0.35rem;
+    max-width: 100%;
+  }
+
+  .room-header__you {
+    padding: 0.22rem 0.4rem;
+    font-size: 0.72rem;
+    max-width: 7.5rem;
+  }
+
+  .room-header__you-nick {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 5.5rem;
+  }
+
+  .room-header__leave,
+  .room-header__delete {
+    padding: 0.45rem 0.6rem;
+    min-height: 2.5rem;
+    font-size: 0.82rem;
+  }
+
+  .room-header__label-full {
+    display: none;
+  }
+
+  .room-header__label-short {
+    display: inline;
+  }
+
+  .room-header__confirm {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .room-header__confirm-text {
+    text-align: left;
+  }
+
+  .room-header__error {
+    font-size: 0.75rem;
+  }
+
+  .room-experience__stage {
+    padding: 0.3rem 0.4rem;
+    min-height: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    /* Fill the middle grid row — avoid large empty cream around a tiny frame. */
+    place-items: stretch;
+    align-content: stretch;
+  }
+
+  .room-experience__frame {
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
+    max-height: none;
+    aspect-ratio: auto;
+    box-sizing: border-box;
+  }
+
+  .phaser-host {
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .chat-dock {
+    position: relative;
+    bottom: auto;
+    z-index: 8;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: hidden;
+    padding: 0.45rem 0.65rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -4px 14px rgba(90, 52, 32, 0.05);
+    transition: none;
+  }
+
+  .chat-dock__log {
+    /* Keep chat readable but leave most of the column to the virtual space. */
+    max-height: min(24dvh, 8rem);
+    min-height: 3.25rem;
+    margin-bottom: 0.4rem;
+    min-width: 0;
+  }
+
+  .chat-dock__row {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .chat-dock__bubble {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .chat-dock__form {
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  .chat-dock__form input {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    font-size: 16px; /* iOS: avoid input auto-zoom */
+    min-height: 2.75rem;
+    padding: 0.65rem 0.75rem;
+  }
+
+  .chat-dock__form button {
+    box-sizing: border-box;
+    min-height: 2.75rem;
+    font-size: 0.9rem;
+    padding: 0.65rem 0.85rem;
+    white-space: nowrap;
+  }
+
+  .chat-dock__sys {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* Narrow phones — hide you-chip to keep title + back on one row. */
+@media (max-width: 360px) {
+  .room-header__you {
+    display: none;
+  }
+
+  .chat-dock__log {
+    max-height: min(20dvh, 6.5rem);
   }
 }

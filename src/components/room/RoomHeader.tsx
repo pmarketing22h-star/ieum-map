@@ -66,11 +66,31 @@ export function RoomHeader({
     <header className="room-header">
       <div className="room-header__identity">
         <p className="room-header__brand">COZY PIXEL ROOM</p>
-        <h1 className="room-header__name">{room.name}</h1>
+        <div className="room-header__title-row">
+          <h1 className="room-header__name">{room.name}</h1>
+          <p className="room-header__meta room-header__meta--inline">
+            <span
+              className="room-header__chip room-header__chip--soft"
+              aria-label={`참여자 ${displayOccupants}명`}
+            >
+              <span className="room-header__chip-full">
+                참여자 {displayOccupants}명
+              </span>
+              <span className="room-header__chip-short">
+                {displayOccupants}명
+              </span>
+            </span>
+            {transport ? (
+              <span className="room-header__chip room-header__chip--soft room-header__chip--transport">
+                {transport === "supabase" ? "Live" : "SSE"}
+              </span>
+            ) : null}
+          </p>
+        </div>
         <div className="room-header__byline">
           <CreatorByline room={room} />
         </div>
-        <p className="room-header__meta">
+        <p className="room-header__meta room-header__meta--desktop">
           <span className="room-header__chip">{room.category}</span>
           <span className="room-header__chip room-header__chip--soft">
             참여자 {displayOccupants}명
@@ -126,8 +146,10 @@ export function RoomHeader({
               type="button"
               className="room-header__delete"
               onClick={() => setConfirming(true)}
+              aria-label="방 삭제"
             >
-              방 삭제
+              <span className="room-header__label-full">방 삭제</span>
+              <span className="room-header__label-short">삭제</span>
             </button>
           )
         ) : null}
@@ -135,8 +157,10 @@ export function RoomHeader({
           type="button"
           className="room-header__leave"
           onClick={handleLeave}
+          aria-label="맵으로"
         >
-          ← 맵으로
+          <span className="room-header__label-full">← 맵으로</span>
+          <span className="room-header__label-short">← 맵</span>
         </button>
       </div>
     </header>

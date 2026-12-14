@@ -20,7 +20,7 @@ interface CreateRoomShellProps {
   open: boolean;
   draftPick: MapPick | null;
   onClose: () => void;
-  onCreated: (room: Room) => void;
+  onCreated: (room: Room, isHost: boolean) => void;
 }
 
 export function CreateRoomShell({
@@ -42,6 +42,8 @@ export function CreateRoomShell({
   );
   const [coverBusy, setCoverBusy] = useState(false);
   const coverPreviewRef = useRef<string | null>(null);
+  /** Blocks double-submit before React re-renders `submitting`. */
+  const inFlightRef = useRef(false);
   const storageReady = canUploadRoomCover();
 
   useEffect(() => {
@@ -52,6 +54,7 @@ export function CreateRoomShell({
     setIntro("");
     setError(null);
     setSubmitting(false);
+    inFlightRef.current = false;
     setCoverBusy(false);
     setCoverBlob(null);
     setCoverMime(null);
@@ -120,6 +123,8 @@ export function CreateRoomShell({
       setError("지도에서 방 위치를 먼저 선택해 주세요.");
       return;
     }
+    if (inFlightRef.current || submitting || coverBusy) return;
+    inFlightRef.current = true;
     setSubmitting(true);
     setError(null);
     try {
@@ -131,7 +136,7 @@ export function CreateRoomShell({
         coverUrl = await uploadRoomCoverDraft(coverBlob, coverMime);
       }
 
-      const room = await postRoom({
+      const { room, isHost } = await postRoom({
         name,
         topic,
         category,
@@ -141,10 +146,11 @@ export function CreateRoomShell({
         createdByNickname: getGuestNickname(),
         coverUrl,
       });
-      onCreated(room);
+      onCreated(room, isHost);
     } catch (err) {
       setError(err instanceof Error ? err.message : "방 만들기에 실패했습니다.");
       setSubmitting(false);
+      inFlightRef.current = false;
     }
   }
 

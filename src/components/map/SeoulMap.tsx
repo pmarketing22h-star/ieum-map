@@ -20,10 +20,20 @@ import {
   writeMapViewSession,
   type MapView,
 } from "@/lib/map/view-session";
+import { hasHostToken, listHostRoomHints } from "@/lib/rooms/host-token";
 import type { Room } from "@/lib/rooms/types";
 import { CreateRoomShell } from "./CreateRoomShell";
 import { MapChrome } from "./MapChrome";
 import { RoomPreview } from "./RoomPreview";
+
+function restoreCreatedHostIds(): Record<string, true> {
+  const out: Record<string, true> = {};
+  for (const id of listHostRoomHints()) {
+    // Only restore rooms that still have a real host token on this device.
+    if (hasHostToken(id)) out[id] = true;
+  }
+  return out;
+}
 
 const LeafletMap = dynamic(
   () => import("./LeafletMap").then((m) => m.LeafletMap),
@@ -67,6 +77,10 @@ function SeoulMapClient({
     () => boot?.view ?? DEFAULT_MAP_VIEW,
   );
   const [createOpen, setCreateOpen] = useState(false);
+  /** Room ids with a host token on this device — UI hint (not authorization). */
+  const [createdHostIds, setCreatedHostIds] = useState<Record<string, true>>(
+    () => restoreCreatedHostIds(),
+  );
   const [draftPick, setDraftPick] = useState<MapPick | null>(null);
   const [userLocation, setUserLocation] = useState<MapPick | null>(null);
   const [searchHighlight, setSearchHighlight] = useState<
@@ -133,14 +147,38 @@ function SeoulMapClient({
     setDraftPick(null);
   }
 
-  function handleCreated(room: Room) {
+  function handleCreated(room: Room, isHost: boolean) {
     setRooms((prev) => {
       if (prev.some((item) => item.id === room.id)) return prev;
       return [...prev, room];
     });
+    // Only mark host when plaintext token was stored — avoids fake delete UI.
+    if (isHost) {
+      setCreatedHostIds((prev) => ({ ...prev, [room.id]: true }));
+    }
     setCreateOpen(false);
     setDraftPick(null);
     setSelectedId(room.id);
+  }
+
+  function handleDeleted(roomId: string) {
+    setRooms((prev) => {
+      const next = prev.filter((room) => room.id !== roomId);
+      writeMapViewSession({
+        view,
+        rooms: next,
+        selectedId: null,
+      });
+      return next;
+    });
+    setCreatedHostIds((prev) => {
+      if (!prev[roomId]) return prev;
+      const next = { ...prev };
+      delete next[roomId];
+      return next;
+    });
+    setSelectedId(null);
+    showBanner("방이 삭제되었습니다.");
   }
 
   function handleViewChange(next: MapView) {
@@ -232,7 +270,13 @@ function SeoulMapClient({
       </div>
 
       {!createOpen && selected ? (
-        <RoomPreview room={selected} onClose={() => setSelectedId(null)} />
+        <RoomPreview
+          key={selected.id}
+          room={selected}
+          assumeHost={Boolean(createdHostIds[selected.id])}
+          onClose={() => setSelectedId(null)}
+          onDeleted={handleDeleted}
+        />
       ) : null}
 
       <CreateRoomShell

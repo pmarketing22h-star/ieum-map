@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { MapPick } from "@/lib/map/types";
+import type { MapFocusRequest, MapPick } from "@/lib/map/types";
 import type { MapView } from "@/lib/map/view-session";
 import type { Room } from "@/lib/rooms/types";
 
@@ -28,6 +28,8 @@ declare global {
           content: HTMLElement;
           yAnchor?: number;
           xAnchor?: number;
+          clickable?: boolean;
+          zIndex?: number;
         }) => { setMap: (map: KakaoMapInstance | null) => void };
         event: {
           addListener: (
@@ -64,6 +66,9 @@ interface KakaoMapProps {
   onPick?: (pick: MapPick) => void;
   initialView: MapView;
   onViewChange?: (view: MapView) => void;
+  userLocation?: MapPick | null;
+  searchHighlight?: (MapPick & { label?: string }) | null;
+  focusRequest?: MapFocusRequest | null;
 }
 
 function loadKakaoSdk(appKey: string): Promise<void> {
@@ -105,6 +110,9 @@ export function KakaoMap({
   onPick,
   initialView,
   onViewChange,
+  userLocation = null,
+  searchHighlight = null,
+  focusRequest = null,
 }: KakaoMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<KakaoMapInstance | null>(null);
@@ -114,12 +122,19 @@ export function KakaoMap({
   const draftOverlayRef = useRef<{
     setMap: (map: KakaoMapInstance | null) => void;
   } | null>(null);
+  const userOverlayRef = useRef<{
+    setMap: (map: KakaoMapInstance | null) => void;
+  } | null>(null);
+  const searchOverlayRef = useRef<{
+    setMap: (map: KakaoMapInstance | null) => void;
+  } | null>(null);
   const onSelectRef = useRef(onSelect);
   const onPickRef = useRef(onPick);
   const pickModeRef = useRef(pickMode);
   const onViewChangeRef = useRef(onViewChange);
   const bootViewRef = useRef(initialView);
   const skipFocusRef = useRef(true);
+  const lastFocusIdRef = useRef<number | null>(null);
 
   useEffect(() => {
     onSelectRef.current = onSelect;
@@ -253,10 +268,79 @@ export function KakaoMap({
       content,
       yAnchor: 1,
       xAnchor: 0.12,
+      clickable: false,
+      zIndex: 10,
     });
     overlay.setMap(map);
     draftOverlayRef.current = overlay;
   }, [draftPick]);
+
+  useEffect(() => {
+    if (!mapRef.current || !window.kakao) return;
+    const { maps } = window.kakao;
+    const map = mapRef.current;
+
+    userOverlayRef.current?.setMap(null);
+    userOverlayRef.current = null;
+
+    if (!userLocation) return;
+
+    const content = document.createElement("div");
+    content.className = "ieum-marker ieum-marker--kakao ieum-marker--user";
+    content.innerHTML = `
+      <div class="ieum-user-loc" aria-hidden="true">
+        <span class="ieum-user-loc__pulse"></span>
+        <span class="ieum-user-loc__dot"></span>
+      </div>
+    `;
+
+    const overlay = new maps.CustomOverlay({
+      position: new maps.LatLng(userLocation.lat, userLocation.lng),
+      content,
+      yAnchor: 0.5,
+      xAnchor: 0.5,
+      clickable: false,
+      zIndex: 20,
+    });
+    overlay.setMap(map);
+    userOverlayRef.current = overlay;
+  }, [userLocation]);
+
+  useEffect(() => {
+    if (!mapRef.current || !window.kakao) return;
+    const { maps } = window.kakao;
+    const map = mapRef.current;
+
+    searchOverlayRef.current?.setMap(null);
+    searchOverlayRef.current = null;
+
+    if (!searchHighlight) return;
+
+    const content = document.createElement("div");
+    content.className = "ieum-marker ieum-marker--kakao ieum-marker--search";
+    content.innerHTML = `
+      <div class="ieum-marker__pin ieum-marker__pin--search">
+        <span class="ieum-marker__glyph">◎</span>
+        <div class="ieum-marker__label">
+          <strong></strong>
+          <span>검색 결과</span>
+        </div>
+      </div>
+    `;
+    content.querySelector("strong")!.textContent =
+      searchHighlight.label?.trim() || "검색 결과";
+
+    const overlay = new maps.CustomOverlay({
+      position: new maps.LatLng(searchHighlight.lat, searchHighlight.lng),
+      content,
+      yAnchor: 1,
+      xAnchor: 0.12,
+      clickable: false,
+      zIndex: 15,
+    });
+    overlay.setMap(map);
+    searchOverlayRef.current = overlay;
+  }, [searchHighlight]);
 
   useEffect(() => {
     if (pickMode || !selectedId || !mapRef.current || !window.kakao) return;
@@ -269,6 +353,18 @@ export function KakaoMap({
     if (!room) return;
     mapRef.current.panTo(new window.kakao.maps.LatLng(room.lat, room.lng));
   }, [rooms, selectedId, pickMode]);
+
+  useEffect(() => {
+    if (!focusRequest || !mapRef.current || !window.kakao) return;
+    if (lastFocusIdRef.current === focusRequest.id) return;
+    lastFocusIdRef.current = focusRequest.id;
+    const { lat, lng } = focusRequest.target;
+    const latlng = new window.kakao.maps.LatLng(lat, lng);
+    if (typeof focusRequest.zoom === "number") {
+      mapRef.current.setLevel(zoomToKakaoLevel(focusRequest.zoom));
+    }
+    mapRef.current.panTo(latlng);
+  }, [focusRequest]);
 
   return (
     <div

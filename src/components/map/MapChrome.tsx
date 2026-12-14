@@ -1,16 +1,36 @@
 "use client";
 
+import type { GeoStatus, PlaceSearchResult } from "@/lib/map/types";
+import { PlaceSearch } from "./PlaceSearch";
+
 interface MapChromeProps {
   providerLabel: string;
   roomCount: number;
   onCreateRoom: () => void;
+  onLocate: () => void;
+  geoStatus: GeoStatus;
+  geoSupported: boolean;
+  onSearchSelect: (result: PlaceSearchResult) => void;
+  onSearchClear?: () => void;
 }
 
 export function MapChrome({
   providerLabel,
   roomCount,
   onCreateRoom,
+  onLocate,
+  geoStatus,
+  geoSupported,
+  onSearchSelect,
+  onSearchClear,
 }: MapChromeProps) {
+  const locating = geoStatus === "locating";
+  const locateLabel = locating
+    ? "위치 확인 중…"
+    : geoSupported
+      ? "현재 위치"
+      : "위치 미지원";
+
   return (
     <>
       <header className="map-chrome">
@@ -30,6 +50,21 @@ export function MapChrome({
           </span>
           <button
             type="button"
+            className="map-chrome__gps"
+            onClick={onLocate}
+            disabled={!geoSupported || locating}
+            aria-busy={locating}
+            title={
+              geoSupported
+                ? "현재 위치로 이동"
+                : "이 환경에서는 위치 기능을 사용할 수 없습니다."
+            }
+          >
+            <span className="map-chrome__gps-dot" aria-hidden />
+            {locateLabel}
+          </button>
+          <button
+            type="button"
             className="map-chrome__create"
             onClick={onCreateRoom}
           >
@@ -37,6 +72,13 @@ export function MapChrome({
           </button>
         </div>
       </header>
+
+      <div className="map-chrome__search">
+        <PlaceSearch
+          onSelect={onSearchSelect}
+          onClearHighlight={onSearchClear}
+        />
+      </div>
 
       <div className="map-chrome__hint" aria-hidden>
         <span>드래그로 이동</span>

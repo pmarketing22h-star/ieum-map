@@ -20,12 +20,16 @@ import {
 } from "@react-leaflet/core";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import type { EventMapItem } from "@/lib/events/collision";
 import { IEUM_LEAFLET_BASEMAP } from "@/lib/map/basemap";
+import { registerMapZoomHandler } from "@/lib/map/map-zoom-bus";
 import type { MapFocusRequest, MapPick } from "@/lib/map/types";
 import { readMapViewSession, type MapView } from "@/lib/map/view-session";
 import type { Room } from "@/lib/rooms/types";
 import {
+  createClusterDivIcon,
   createDraftDivIcon,
+  createEventDivIcon,
   createRoomDivIcon,
   createSearchResultDivIcon,
   createUserLocationDivIcon,
@@ -47,8 +51,19 @@ interface LeafletMapProps {
   userLocation?: MapPick | null;
   /** Temporary search highlight (not a room / draft). */
   searchHighlight?: (MapPick & { label?: string }) | null;
+  /** Phase 3 real presence counts — never mock occupantCount. */
+  activeCounts?: Record<string, number>;
   /** External pan from GPS / search — independent of room FocusSelected. */
   focusRequest?: MapFocusRequest | null;
+  /** Phase 4.2 layout items (events + clusters). */
+  eventItems?: EventMapItem[];
+  selectedEventId?: string | null;
+  onEventItemClick?: (item: EventMapItem) => void;
+  /** Phase 6.2 — room/event ids with interest match (toggle ON). */
+  interestMatchedRoomIds?: ReadonlySet<string>;
+  interestMatchedEventIds?: ReadonlySet<string>;
+  /** Phase 7.3 — event canonical ids that are saved (tourapi:/seoul:). */
+  savedEventIds?: ReadonlySet<string>;
 }
 
 type LeafletContextValue = ReturnType<typeof createLeafletContext>;
@@ -248,6 +263,8 @@ function ZoomTier() {
       for (const tier of tiers) {
         container.classList.toggle(tier, tier === next);
       }
+      container.classList.toggle("ieum-map--event-objects", z >= 13);
+      container.classList.toggle("ieum-map--event-crisp", z >= 16);
     };
 
     apply();
@@ -255,7 +272,19 @@ function ZoomTier() {
     return () => {
       map.off("zoomend", apply);
       for (const tier of tiers) container.classList.remove(tier);
+      container.classList.remove("ieum-map--event-objects", "ieum-map--event-crisp");
     };
+  }, [map]);
+  return null;
+}
+
+/** Phase 10.1.1 — mobile FAB zoom buttons → Leaflet zoom. */
+function ZoomBusBridge() {
+  const map = useMap();
+  useEffect(() => {
+    return registerMapZoomHandler((delta) => {
+      map.setZoom(map.getZoom() + delta);
+    });
   }, [map]);
   return null;
 }
@@ -272,6 +301,13 @@ export function LeafletMap({
   userLocation = null,
   searchHighlight = null,
   focusRequest = null,
+  activeCounts = {},
+  eventItems = [],
+  selectedEventId = null,
+  onEventItemClick,
+  interestMatchedRoomIds,
+  interestMatchedEventIds,
+  savedEventIds,
 }: LeafletMapProps) {
   useEffect(() => {
     // Avoid default marker asset 404s under Next bundling.
@@ -295,6 +331,7 @@ export function LeafletMap({
       <ZoomControl position="bottomright" />
       <InvalidateSize />
       <ZoomTier />
+      <ZoomBusBridge />
       <ViewReporter onViewChange={onViewChange} />
       <PickModeCursor enabled={pickMode} />
       <MapClickHandler enabled={pickMode} onPick={onPick} />
@@ -304,26 +341,85 @@ export function LeafletMap({
         pickMode={pickMode}
       />
       <FocusExternal request={focusRequest} />
-      {rooms.map((room) => (
-        <Marker
-          key={room.id}
-          position={[room.lat, room.lng]}
-          icon={createRoomDivIcon(room.name, room.topic, {
-            selected: selectedId === room.id,
-          })}
-          eventHandlers={{
-            click: () => {
-              if (pickMode) {
-                onPick?.({ lat: room.lat, lng: room.lng });
-                return;
-              }
-              onSelect(room);
-            },
-          }}
-          opacity={selectedId && selectedId !== room.id ? 0.88 : 1}
-          zIndexOffset={selectedId === room.id ? 200 : 0}
-        />
-      ))}
+      {rooms.map((room) => {
+        const live = activeCounts[room.id] ?? 0;
+        const active = live >= 1;
+        const interestMatch = interestMatchedRoomIds?.has(room.id) ?? false;
+        return (
+          <Marker
+            key={room.id}
+            position={[room.lat, room.lng]}
+            icon={createRoomDivIcon(room.name, room.topic, {
+              selected: selectedId === room.id,
+              active,
+              occupantBadge: active ? live : undefined,
+              interestMatch,
+            })}
+            eventHandlers={{
+              click: () => {
+                if (pickMode) {
+                  onPick?.({ lat: room.lat, lng: room.lng });
+                  return;
+                }
+                onSelect(room);
+              },
+            }}
+            opacity={selectedId && selectedId !== room.id ? 0.88 : 1}
+            zIndexOffset={selectedId === room.id ? 200 : 0}
+          />
+        );
+      })}
+      {eventItems.map((item) => {
+        if (item.kind === "cluster") {
+          return (
+            <Marker
+              key={item.id}
+              position={[item.lat, item.lng]}
+              icon={createClusterDivIcon(item.count)}
+              eventHandlers={{
+                click: () => {
+                  if (pickMode) {
+                    onPick?.({ lat: item.lat, lng: item.lng });
+                    return;
+                  }
+                  onEventItemClick?.(item);
+                },
+              }}
+              zIndexOffset={50}
+            />
+          );
+        }
+        const selected = selectedEventId === item.event.id;
+        const interestMatch =
+          interestMatchedEventIds?.has(item.event.id) ?? false;
+        // Canonical event.id only — never layout `event:` / `cluster:` keys.
+        const saved =
+          item.stack.some((ev) => savedEventIds?.has(ev.id) ?? false) ||
+          (savedEventIds?.has(item.event.id) ?? false);
+        return (
+          <Marker
+            key={item.id}
+            position={[item.lat, item.lng]}
+            icon={createEventDivIcon(item.event, {
+              selected,
+              stackCount: item.stack.length,
+              zoom: initialView.zoom,
+              interestMatch,
+              saved,
+            })}
+            eventHandlers={{
+              click: () => {
+                if (pickMode) {
+                  onPick?.({ lat: item.lat, lng: item.lng });
+                  return;
+                }
+                onEventItemClick?.(item);
+              },
+            }}
+            zIndexOffset={selected ? 180 : 55}
+          />
+        );
+      })}
       {draftPick ? (
         <Marker
           position={[draftPick.lat, draftPick.lng]}

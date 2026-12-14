@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 280" role="img" aria-label="따뜻한 픽셀 풍경">
+  <title>I:EUM pixel landscape</title>
+  <!-- Original warm pixel landscape: paths, village, trees, grass — no stock art -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d8efc4"/>
+      <stop offset="55%" stop-color="#fff8ea"/>
+      <stop offset="100%" stop-color="#f3ecda"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="280" fill="url(#sky)"/>
+
+  <!-- distant hills -->
+  <rect x="0" y="148" width="640" height="132" fill="#cfe3b8"/>
+  <rect x="40" y="128" width="120" height="40" fill="#b7d49a"/>
+  <rect x="140" y="136" width="160" height="32" fill="#c2dbab"/>
+  <rect x="360" y="120" width="180" height="48" fill="#a8cb88"/>
+  <rect x="520" y="132" width="120" height="36" fill="#b7d49a"/>
+
+  <!-- winding path -->
+  <rect x="286" y="168" width="48" height="16" fill="#e8d2a8"/>
+  <rect x="270" y="184" width="56" height="16" fill="#e0c894"/>
+  <rect x="250" y="200" width="64" height="16" fill="#e8d2a8"/>
+  <rect x="228" y="216" width="72" height="16" fill="#e0c894"/>
+  <rect x="200" y="232" width="88" height="16" fill="#e8d2a8"/>
+  <rect x="168" y="248" width="104" height="20" fill="#d9bf86"/>
+  <rect x="340" y="200" width="48" height="16" fill="#e8d2a8"/>
+  <rect x="372" y="216" width="56" height="16" fill="#e0c894"/>
+  <rect x="404" y="232" width="64" height="16" fill="#e8d2a8"/>
+  <rect x="436" y="248" width="80" height="20" fill="#d9bf86"/>
+
+  <!-- village houses -->
+  <rect x="96" y="176" width="48" height="36" fill="#fff8ea"/>
+  <rect x="88" y="160" width="64" height="20" fill="#5a3420"/>
+  <rect x="112" y="188" width="12" height="24" fill="#1f5c3a"/>
+  <rect x="104" y="180" width="10" height="10" fill="#7a9e7e"/>
+
+  <rect x="470" y="168" width="56" height="40" fill="#fffdf6"/>
+  <rect x="460" y="152" width="76" height="20" fill="#3d5c4a"/>
+  <rect x="492" y="184" width="12" height="24" fill="#5a3420"/>
+  <rect x="480" y="176" width="10" height="10" fill="#e8b84a"/>
+  <rect x="508" y="176" width="10" height="10" fill="#7a9e7e"/>
+
+  <!-- small hut -->
+  <rect x="300" y="156" width="36" height="28" fill="#f7efd8"/>
+  <rect x="292" y="144" width="52" height="16" fill="#1e3a2f"/>
+  <rect x="314" y="168" width="10" height="16" fill="#4f7354"/>
+
+  <!-- trees (pixel canopy + trunk) -->
+  <rect x="56" y="200" width="12" height="28" fill="#5a3420"/>
+  <rect x="40" y="176" width="44" height="28" fill="#1f5c3a"/>
+  <rect x="48" y="168" width="28" height="12" fill="#4f7354"/>
+
+  <rect x="180" y="188" width="10" height="24" fill="#5a3420"/>
+  <rect x="164" y="164" width="42" height="28" fill="#1f5c3a"/>
+  <rect x="172" y="156" width="26" height="12" fill="#7a9e7e"/>
+
+  <rect x="560" y="192" width="12" height="28" fill="#5a3420"/>
+  <rect x="544" y="168" width="44" height="28" fill="#1f5c3a"/>
+  <rect x="552" y="160" width="28" height="12" fill="#4f7354"/>
+
+  <rect x="400" y="180" width="10" height="22" fill="#5a3420"/>
+  <rect x="386" y="158" width="38" height="26" fill="#4f7354"/>
+  <rect x="394" y="150" width="22" height="12" fill="#7a9e7e"/>
+
+  <!-- grass tufts -->
+  <rect x="72" y="236" width="8" height="8" fill="#4f7354"/>
+  <rect x="84" y="244" width="8" height="8" fill="#7a9e7e"/>
+  <rect x="128" y="252" width="8" height="8" fill="#1f5c3a"/>
+  <rect x="320" y="240" width="8" height="8" fill="#4f7354"/>
+  <rect x="336" y="252" width="8" height="8" fill="#7a9e7e"/>
+  <rect x="520" y="244" width="8" height="8" fill="#1f5c3a"/>
+  <rect x="548" y="252" width="8" height="8" fill="#4f7354"/>
+  <rect x="600" y="236" width="8" height="8" fill="#7a9e7e"/>
+
+  <!-- soft sun -->
+  <rect x="520" y="36" width="28" height="28" fill="#e8b84a" opacity="0.85"/>
+  <rect x="528" y="28" width="12" height="8" fill="#f0cc74" opacity="0.7"/>
+  <rect x="528" y="64" width="12" height="8" fill="#f0cc74" opacity="0.55"/>
+</svg>

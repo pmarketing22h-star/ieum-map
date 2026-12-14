@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Phase 4.6 R1 — map mock (5 free-standing sprites)</title>
+    <link
+      href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css"
+      rel="stylesheet"
+    />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        font-family: Georgia, serif;
+      }
+      #map {
+        position: absolute;
+        inset: 0;
+      }
+      .hud {
+        position: absolute;
+        z-index: 5;
+        left: 12px;
+        top: 12px;
+        padding: 0.45rem 0.65rem;
+        background: color-mix(in srgb, #fff8e7 92%, transparent);
+        border: 1px solid #5a3420;
+        color: #28543a;
+        font-size: 0.78rem;
+        max-width: 240px;
+      }
+      .ieum-event-marker {
+        --ieum-event-ink: #5a3420;
+        --ieum-event-cream: #fff8e7;
+        --ieum-event-glow-ongoing: rgba(232, 184, 74, 0.55);
+        background: transparent !important;
+        border: 0 !important;
+        cursor: pointer;
+        overflow: visible;
+      }
+      .ieum-event-marker__body {
+        display: flex;
+        align-items: flex-end;
+        gap: 0.28rem;
+        width: max-content;
+      }
+      .ieum-event-sprite {
+        position: relative;
+        width: 40px;
+        height: 44px;
+        image-rendering: pixelated;
+        flex: 0 0 auto;
+      }
+      .ieum-event-sprite__shadow {
+        position: absolute;
+        left: 7px;
+        right: 7px;
+        bottom: 1px;
+        height: 5px;
+        background: rgba(40, 84, 58, 0.22);
+        border-radius: 50%;
+        z-index: 0;
+      }
+      .ieum-event-sprite__art {
+        position: absolute;
+        left: 2px;
+        right: 2px;
+        top: 4px;
+        bottom: 5px;
+        box-sizing: border-box;
+        border: 0;
+        background: transparent;
+        z-index: 1;
+      }
+      .ieum-event-sprite__art::before,
+      .ieum-event-sprite__art::after {
+        content: "";
+        position: absolute;
+        pointer-events: none;
+      }
+      .ieum-event-sprite--tent .ieum-event-sprite__art {
+        background:
+          linear-gradient(90deg, transparent 0 2px, rgba(90, 52, 32, 0.12) 2px 4px, transparent 4px)
+            right 0 bottom 0 / 6px 12px no-repeat,
+          repeating-linear-gradient(
+            90deg,
+            #f4a89a 0 3px,
+            #fff8e7 3px 6px,
+            #a8c99a 6px 9px,
+            #fff8e7 9px 12px
+          )
+            0 11px / 100% 13px no-repeat,
+          linear-gradient(#c47a48, #c47a48) 0 9px / 100% 3px no-repeat,
+          linear-gradient(135deg, transparent 48%, #e85a4a 48% 55%, transparent 55%)
+            0 0 / 52% 12px no-repeat,
+          linear-gradient(225deg, transparent 48%, #f07060 48% 55%, transparent 55%)
+            100% 0 / 52% 12px no-repeat;
+        clip-path: polygon(50% 0, 100% 11px, 100% 100%, 0 100%, 0 11px);
+        box-shadow: inset 0 0 0 1.5px #5a3420;
+      }
+      .ieum-event-sprite--tent .ieum-event-sprite__art::before {
+        left: 50%;
+        top: -5px;
+        width: 2px;
+        height: 11px;
+        transform: translateX(-50%);
+        background: #8f4a28;
+        box-shadow: inset 0 0 0 1px #5a3420;
+        z-index: 2;
+      }
+      .ieum-event-sprite--tent .ieum-event-sprite__art::after {
+        left: 50%;
+        top: -4px;
+        width: 8px;
+        height: 6px;
+        margin-left: 1px;
+        background: #f0c45a;
+        box-shadow: inset 0 0 0 1px #5a3420;
+        clip-path: polygon(0 0, 100% 50%, 0 100%);
+        z-index: 2;
+      }
+      .ieum-event-sprite--mic .ieum-event-sprite__art {
+        background: transparent;
+      }
+      .ieum-event-sprite--mic .ieum-event-sprite__art::before {
+        left: 50%;
+        top: 2px;
+        width: 11px;
+        height: 12px;
+        transform: translateX(-50%);
+        border-radius: 5px 5px 3px 3px;
+        background: repeating-linear-gradient(180deg, #6a7480 0 2px, #3a3a48 2px 4px);
+        box-shadow:
+          inset 0 0 0 1.5px #5a3420,
+          0 12px 0 0 #8a949e,
+          0 12px 0 1px #5a3420,
+          -7px 22px 0 1px #c8b69c,
+          7px 22px 0 1px #c8b69c,
+          0 23px 0 2.5px #a89880,
+          0 23px 0 3.5px #5a3420;
+      }
+      .ieum-event-sprite--mic .ieum-event-sprite__art::after {
+        right: 1px;
+        top: 3px;
+        width: 5px;
+        height: 5px;
+        background: #5a3420;
+        border-radius: 50%;
+        box-shadow:
+          0 -6px 0 -1px #5a3420,
+          3px -9px 0 -1.5px #5a3420,
+          1px -4px 0 0 #5a3420;
+      }
+      .ieum-event-sprite--frame .ieum-event-sprite__art {
+        background: #c9a227;
+        border: 2px solid #5a3420;
+        box-shadow: 1px 2px 0 rgba(40, 84, 58, 0.18);
+      }
+      .ieum-event-sprite--frame .ieum-event-sprite__art::before {
+        inset: 2px;
+        background: linear-gradient(180deg, #7ed7ef 0 40%, #b8cea0 40% 70%, #89a875 70% 100%);
+        box-shadow: inset 0 0 0 1px #5a3420;
+      }
+      .ieum-event-sprite--frame .ieum-event-sprite__art::after {
+        left: 5px;
+        top: 6px;
+        width: 5px;
+        height: 3px;
+        background: #fff8e7;
+        box-shadow: 7px 2px 0 #fff8e7, 1px 5px 0 1px #5fbf4a, 8px 6px 0 1px #3f9a3a;
+      }
+      .ieum-event-sprite--masks .ieum-event-sprite__art {
+        background: transparent;
+      }
+      .ieum-event-sprite--masks .ieum-event-sprite__art::before {
+        left: 1px;
+        top: 4px;
+        width: 13px;
+        height: 18px;
+        border-radius: 7px 7px 5px 5px / 9px 9px 7px 7px;
+        background: #f0c45a;
+        box-shadow: inset 0 0 0 1.5px #5a3420;
+        background-image:
+          linear-gradient(#5a3420, #5a3420),
+          linear-gradient(#5a3420, #5a3420),
+          linear-gradient(#5a3420, #5a3420);
+        background-size: 2px 2px, 2px 2px, 7px 2px;
+        background-position: 3px 5px, 8px 5px, 3px 11px;
+        background-repeat: no-repeat;
+      }
+      .ieum-event-sprite--masks .ieum-event-sprite__art::after {
+        right: 1px;
+        top: 6px;
+        width: 13px;
+        height: 18px;
+        border-radius: 7px 7px 5px 5px / 9px 9px 7px 7px;
+        background: #e8a0b8;
+        box-shadow: inset 0 0 0 1.5px #5a3420;
+        background-image:
+          linear-gradient(#5a3420, #5a3420),
+          linear-gradient(#5a3420, #5a3420),
+          linear-gradient(#5a3420, #5a3420),
+          linear-gradient(#5a3420, #5a3420);
+        background-size: 2px 2px, 2px 2px, 2px 2px, 2px 2px;
+        background-position: 3px 5px, 8px 5px, 3px 12px, 8px 12px;
+        background-repeat: no-repeat;
+      }
+      .ieum-event-sprite--gift .ieum-event-sprite__art {
+        left: 5px;
+        right: 5px;
+        top: 8px;
+        bottom: 5px;
+        background: linear-gradient(180deg, #c9a8e8 0 7px, #e8d4f5 7px 100%);
+        border: 1.5px solid #5a3420;
+        box-shadow: 1px 1px 0 rgba(90, 52, 32, 0.12);
+      }
+      .ieum-event-sprite--gift .ieum-event-sprite__art::before {
+        left: 50%;
+        top: -1px;
+        bottom: -1px;
+        width: 4px;
+        transform: translateX(-50%);
+        background: #f0c45a;
+        box-shadow:
+          inset 0 0 0 1px #5a3420,
+          -10px 7px 0 0 #f0c45a,
+          -10px 7px 0 1px #5a3420,
+          6px 7px 0 0 #f0c45a,
+          6px 7px 0 1px #5a3420;
+      }
+      .ieum-event-sprite--gift .ieum-event-sprite__art::after {
+        left: 50%;
+        top: -7px;
+        width: 4px;
+        height: 4px;
+        transform: translateX(-50%);
+        background: #f0c45a;
+        box-shadow:
+          inset 0 0 0 1px #5a3420,
+          -5px 1px 0 0 #f0c45a,
+          5px 1px 0 0 #f0c45a,
+          -5px 1px 0 1px #5a3420,
+          5px 1px 0 1px #5a3420,
+          12px -2px 0 0 #ffe28a,
+          16px 2px 0 -1px #fff8e7,
+          10px 4px 0 -1px #ffe28a,
+          -14px -3px 0 -1px #fff8e7,
+          -11px 1px 0 0 #ffe28a;
+      }
+      .ieum-event-marker__badge {
+        display: none;
+        position: absolute;
+        top: -2px;
+        left: 50%;
+        transform: translate(-50%, -100%);
+        margin-top: -4px;
+        z-index: 3;
+        padding: 0.02rem 0.14rem;
+        font-family: "Courier New", monospace;
+        font-size: 6px;
+        border: 1px solid #5a3420;
+        background: #fff8e7;
+        color: #5a3420;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+      .ieum-event-marker.is-zoom-high .ieum-event-marker__badge,
+      .ieum-event-marker.is-selected .ieum-event-marker__badge {
+        display: inline-block;
+      }
+      .ieum-event-marker__badge--live {
+        background: #ffe28a;
+      }
+      .ieum-event-marker__badge--dday {
+        background: #dff5c8;
+      }
+      .ieum-event-marker__stack {
+        position: absolute;
+        right: -9px;
+        bottom: 4px;
+        z-index: 2;
+        min-width: 0.85rem;
+        padding: 0.02rem 0.16rem;
+        border: 1px solid #5a3420;
+        border-radius: 999px;
+        background: #fff8e7;
+        color: #28543a;
+        font-family: "Courier New", monospace;
+        font-size: 7px;
+        text-align: center;
+        pointer-events: none;
+      }
+      .ieum-event-marker.is-ongoing .ieum-event-sprite {
+        filter: drop-shadow(0 0 2px var(--ieum-event-glow-ongoing))
+          drop-shadow(0 0 6px rgba(232, 184, 74, 0.32));
+      }
+      .ieum-event-marker.is-selected .ieum-event-sprite {
+        filter: drop-shadow(0 0 2px #e8b84a)
+          drop-shadow(0 0 5px rgba(232, 184, 74, 0.45));
+      }
+      .ieum-event-marker__label {
+        display: none;
+      }
+      .hit-ghost {
+        position: absolute;
+        left: -8px;
+        top: -14px;
+        width: 56px;
+        height: 64px;
+        background: rgba(232, 184, 74, 0.12);
+        border: 1px dashed rgba(232, 184, 74, 0.55);
+        pointer-events: none;
+        z-index: 0;
+      }
+      .show-hit .hit-ghost {
+        display: block;
+      }
+      .hit-ghost {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="hud" id="hud">Phase 4.6 R1 map mock · zoom <span id="z">16</span></div>
+    <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+    <script>
+      const ANCHOR = [20, 76];
+      const markers = [
+        { id: "tent", lng: 126.978, lat: 37.5665, cls: "is-ongoing is-zoom-high", badge: "live", label: "진행중" },
+        { id: "mic", lng: 126.982, lat: 37.5658, cls: "is-zoom-high", badge: "dday", label: "D-2" },
+        { id: "masks", lng: 126.974, lat: 37.5678, cls: "is-selected is-zoom-high", badge: "live", label: "진행중" },
+        { id: "frame", lng: 126.9765, lat: 37.5642, cls: "", stack: 3 },
+        { id: "gift", lng: 126.9845, lat: 37.5684, cls: "is-ongoing" },
+      ];
+
+      function markerHtml(m, showHit) {
+        const badge =
+          m.badge && m.label
+            ? `<span class="ieum-event-marker__badge ieum-event-marker__badge--${m.badge}">${m.label}</span>`
+            : "";
+        const stack =
+          m.stack > 1
+            ? `<span class="ieum-event-marker__stack">${m.stack}</span>`
+            : "";
+        const hit = showHit ? `<span class="hit-ghost" aria-hidden="true"></span>` : "";
+        return `<div class="ieum-event-marker ${m.cls} ${showHit ? "show-hit" : ""}" data-sprite="${m.id}">
+          <div class="ieum-event-marker__body">
+            <div class="ieum-event-sprite ieum-event-sprite--${m.id}">
+              ${hit}
+              <span class="ieum-event-sprite__shadow"></span>
+              <span class="ieum-event-sprite__art"></span>
+              ${badge}
+              ${stack}
+            </div>
+          </div>
+        </div>`;
+      }
+
+      const params = new URLSearchParams(location.search);
+      const zoom = Number(params.get("zoom") || 16);
+      const showHit = params.get("hit") === "1";
+      document.getElementById("z").textContent = String(zoom);
+
+      const map = new maplibregl.Map({
+        container: "map",
+        style: "/map-styles/ieum-pixel.json",
+        center: [126.9795, 37.5665],
+        zoom,
+        attributionControl: true,
+      });
+
+      const handles = [];
+      function place() {
+        for (const h of handles) h.remove();
+        handles.length = 0;
+        const high = map.getZoom() >= 16;
+        for (const m of markers) {
+          let cls = m.cls.replace(/\bis-zoom-high\b/g, "").trim();
+          if (high) cls = `${cls} is-zoom-high`.trim();
+          const el = document.createElement("div");
+          el.innerHTML = markerHtml({ ...m, cls }, showHit);
+          const node = el.firstElementChild;
+          const mk = new maplibregl.Marker({
+            element: node,
+            anchor: "bottom-left",
+            offset: [-ANCHOR[0], 0],
+          })
+            .setLngLat([m.lng, m.lat])
+            .addTo(map);
+          handles.push(mk);
+        }
+      }
+
+      map.on("load", () => {
+        place();
+        document.documentElement.dataset.ready = "1";
+      });
+      map.on("zoomend", () => {
+        document.getElementById("z").textContent = map.getZoom().toFixed(1);
+        place();
+      });
+      // Failsafe ready for screenshots even if style slow
+      setTimeout(() => {
+        document.documentElement.dataset.ready = "1";
+      }, 4000);
+    </script>
+  </body>
+</html>

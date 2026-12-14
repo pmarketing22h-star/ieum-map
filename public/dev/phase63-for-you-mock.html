@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Phase 6.3 — FOR YOU mock</title>
+    <style>
+      :root {
+        --cream: #fff8ea;
+        --mist: #f3ecda;
+        --ink: #1e3a2f;
+        --slate: #3d5c4a;
+        --brown: #5a3420;
+        --sage: #7a9e7e;
+        --forest: #1f5c3a;
+        --lavender: #9b7ec8;
+        --lavender-mist: #e8dff5;
+        --mint: #1fbf9a;
+        --gold: #e8b84a;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: "Figtree", "Apple SD Gothic Neo", sans-serif;
+        color: var(--ink);
+        background: #dfe8d8;
+      }
+      .frame {
+        min-height: 100vh;
+        background:
+          radial-gradient(900px 420px at 10% -10%, rgba(155, 126, 200, 0.18), transparent 55%),
+          radial-gradient(700px 360px at 94% 4%, rgba(122, 158, 126, 0.22), transparent 52%),
+          linear-gradient(180deg, #fff8ea 0%, #f3ecda 52%, #e8dcc4 100%);
+      }
+      .header {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        gap: 0.75rem;
+        align-items: center;
+        padding: 0.9rem 1.1rem 0.65rem;
+        border-bottom: 2px solid color-mix(in srgb, var(--lavender) 28%, #c4a878);
+        background: color-mix(in srgb, var(--cream) 86%, var(--lavender-mist));
+      }
+      .map-link { font-weight: 800; font-size: 0.82rem; color: var(--forest); text-decoration: none; }
+      .logo { margin: 0; font-family: monospace; font-size: 0.72rem; letter-spacing: 0.08em; color: var(--brown); }
+      .tag { margin: 0.1rem 0 0; font-size: 0.68rem; color: var(--slate); }
+      .title { margin: 0; font-family: monospace; font-size: 1.25rem; letter-spacing: 0.08em; color: #4a3568; text-align: right; }
+      .tagline { margin: 0.15rem 0 0; font-size: 0.72rem; color: var(--slate); text-align: right; }
+      .main { width: min(44rem, 100%); margin: 0 auto; padding: 1rem 1rem 2rem; display: flex; flex-direction: column; gap: 1.1rem; }
+      .welcome {
+        padding: 1rem 1.05rem;
+        border: 2px solid color-mix(in srgb, var(--sage) 45%, #c4a878);
+        border-radius: 14px;
+        background: linear-gradient(135deg, rgba(232, 223, 245, 0.45), transparent 55%), color-mix(in srgb, var(--cream) 92%, white);
+        box-shadow: 3px 4px 0 rgba(90, 52, 32, 0.08);
+      }
+      .hello { margin: 0; font-size: 1.15rem; font-weight: 700; }
+      .hello strong { color: #4a3568; }
+      .sub { margin: 0.35rem 0 0.75rem; font-size: 0.9rem; color: var(--slate); }
+      .tags { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+      .chip {
+        display: inline-flex; padding: 0.28rem 0.55rem; border-radius: 8px;
+        border: 1.5px solid color-mix(in srgb, var(--lavender) 40%, #c4a878);
+        background: color-mix(in srgb, var(--lavender-mist) 65%, #fff);
+        color: #4a3568; font-size: 0.78rem; font-weight: 600;
+      }
+      .edit { display: inline-block; margin-top: 0.85rem; font-size: 0.82rem; font-weight: 700; color: var(--forest); }
+      .section h2 { margin: 0; font-size: 1.05rem; color: var(--brown); }
+      .section p.lead { margin: 0.25rem 0 0.7rem; font-size: 0.78rem; color: var(--slate); }
+      .list { display: flex; flex-direction: column; gap: 0.75rem; }
+      .card {
+        display: grid; grid-template-columns: 4.5rem 1fr; gap: 0.75rem;
+        padding: 0.85rem 0.9rem; border-radius: 14px;
+        border: 2px solid color-mix(in srgb, var(--sage) 40%, #c4a878);
+        background: color-mix(in srgb, var(--cream) 94%, white);
+        box-shadow: 2px 3px 0 rgba(90, 52, 32, 0.07);
+      }
+      .card.ongoing { border-color: color-mix(in srgb, var(--gold) 55%, #c4a878); }
+      .card.active { border-color: color-mix(in srgb, var(--mint) 50%, #c4a878); }
+      .sprite {
+        width: 56px; height: 56px; border-radius: 8px;
+        background: linear-gradient(180deg, #f0e2c0, #d9c49a);
+        border: 2px solid #5a3420; position: relative;
+        image-rendering: pixelated;
+      }
+      .sprite.mic {
+        background:
+          linear-gradient(#4a3568 0 0) 26px 10px / 4px 18px no-repeat,
+          radial-gradient(circle at 50% 28%, #6b8cae 0 10px, transparent 11px),
+          linear-gradient(180deg, #f0e2c0, #d9c49a);
+      }
+      .sprite.gift {
+        background:
+          linear-gradient(#f5d76e 0 0) 0 24px / 100% 6px no-repeat,
+          linear-gradient(#f5d76e 0 0) 25px 0 / 6px 100% no-repeat,
+          #c45c5c;
+      }
+      .sprite.frame {
+        background:
+          linear-gradient(#fff8ea 0 0) 10px 12px / 36px 28px no-repeat,
+          #8b6b4a;
+        box-shadow: inset 0 0 0 4px #5a3420;
+      }
+      .house {
+        width: 48px; height: 52px; position: relative;
+      }
+      .roof { position: absolute; top: 0; left: 4px; width: 40px; height: 16px; background: #8b5a2b; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+      .wall { position: absolute; bottom: 0; left: 8px; width: 32px; height: 28px; background: #f7edd4; border: 2px solid #5a3420; }
+      .window { position: absolute; top: 6px; left: 6px; width: 8px; height: 8px; background: #7eb6d9; }
+      .door { position: absolute; bottom: 0; left: 12px; width: 8px; height: 12px; background: #5a3420; }
+      .badge {
+        position: absolute; top: -6px; right: -10px; background: var(--mint); color: #fff;
+        font-size: 0.65rem; font-weight: 800; padding: 0.1rem 0.3rem; border-radius: 4px;
+      }
+      .eyebrow { margin: 0; font-size: 0.72rem; font-weight: 700; color: #5a4570; }
+      .star { color: var(--lavender); }
+      .name { margin: 0.3rem 0 0; font-size: 1rem; font-weight: 800; }
+      .meta { margin: 0.25rem 0 0; font-size: 0.8rem; color: var(--slate); }
+      .match-tags { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.55rem; }
+      .match {
+        padding: 0.2rem 0.45rem; border-radius: 7px; font-size: 0.72rem; font-weight: 700;
+        border: 1px solid color-mix(in srgb, var(--lavender) 50%, transparent);
+        background: color-mix(in srgb, var(--lavender-mist) 70%, #fff); color: #4a3568;
+      }
+      .actions { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.7rem; }
+      .btn {
+        display: inline-flex; padding: 0.45rem 0.75rem; border-radius: 9px; border: 2px solid #c4a878;
+        font-size: 0.78rem; font-weight: 700; text-decoration: none; background: var(--cream); color: var(--forest);
+      }
+      .btn.map { border-color: color-mix(in srgb, var(--lavender) 45%, #c4a878); background: color-mix(in srgb, var(--lavender-mist) 60%, #fff8ea); color: #4a3568; }
+      .btn.join { border-color: color-mix(in srgb, var(--mint) 45%, #c4a878); background: color-mix(in srgb, var(--mint) 18%, #fff8ea); }
+      .empty, .guest {
+        margin: 1.5rem auto; width: min(28rem, 100%); padding: 1.25rem 1.1rem; text-align: center;
+        border: 2px solid color-mix(in srgb, var(--lavender) 35%, #c4a878); border-radius: 14px;
+        background: color-mix(in srgb, var(--cream) 90%, white);
+      }
+      .empty h2, .guest h2 { margin: 0 0 0.5rem; color: #4a3568; }
+      .empty p, .guest p { margin: 0 0 1rem; font-size: 0.9rem; color: var(--slate); line-height: 1.45; }
+      .guest-actions { display: flex; flex-wrap: wrap; gap: 0.55rem; justify-content: center; }
+      .panel { display: none; }
+      .panel.is-on { display: block; }
+      .toolbar {
+        position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 0.4rem;
+        padding: 0.5rem; background: #1e3a2f; color: #fff8ea;
+      }
+      .toolbar button {
+        appearance: none; border: 0; border-radius: 6px; padding: 0.35rem 0.55rem;
+        background: #4f7354; color: #fff8ea; font-weight: 700; cursor: pointer;
+      }
+      .toolbar button.active { background: var(--lavender); }
+      .caption { padding: 0.4rem 1rem; font-size: 0.75rem; color: var(--slate); }
+    </style>
+  </head>
+  <body>
+    <div class="toolbar" id="toolbar">
+      <button type="button" data-panel="member" class="active">member desktop</button>
+      <button type="button" data-panel="mobile">member mobile</button>
+      <button type="button" data-panel="empty">empty</button>
+      <button type="button" data-panel="guest">guest</button>
+    </div>
+
+    <div id="panel-member" class="panel is-on">
+      <div class="frame" id="desktop-frame">
+        <header class="header">
+          <a class="map-link" href="#">← MAP</a>
+          <div>
+            <p class="logo">IEUM MAP</p>
+            <p class="tag">PIXEL · cream &amp; sage · lavender</p>
+          </div>
+          <div>
+            <h1 class="title">FOR YOU</h1>
+            <p class="tagline">나만의 취향 추천</p>
+          </div>
+        </header>
+        <main class="main">
+          <section class="welcome">
+            <p class="hello">안녕, <strong>나연</strong></p>
+            <p class="sub">관심사에 맞는 문화행사와 채팅방을 모아 봤어요.</p>
+            <div class="tags">
+              <span class="chip">음악</span>
+              <span class="chip">카페</span>
+              <span class="chip">산책</span>
+            </div>
+            <a class="edit" href="#">MY ROOM에서 관심사 수정</a>
+          </section>
+
+          <section class="section">
+            <h2>취향에 딱 맞는 문화행사</h2>
+            <p class="lead">TourAPI · 서울 문화행사 · 진행/예정만</p>
+            <div class="list">
+              <article class="card ongoing">
+                <div class="sprite mic" aria-hidden></div>
+                <div>
+                  <p class="eyebrow"><span class="star">✦</span> 음악·콘서트 · 진행 중</p>
+                  <h3 class="name">한강 여름 콘서트</h3>
+                  <p class="meta">2026-12-01 ~ 2026-12-31</p>
+                  <p class="meta">여의도 한강공원</p>
+                  <div class="match-tags">
+                    <span class="match">음악</span>
+                    <span class="match">산책</span>
+                  </div>
+                  <div class="actions"><a class="btn map" href="#">지도에서 보기</a></div>
+                </div>
+              </article>
+              <article class="card">
+                <div class="sprite frame" aria-hidden></div>
+                <div>
+                  <p class="eyebrow"><span class="star">✦</span> 전시·미술 · D-11</p>
+                  <h3 class="name">성수 카페 팝업 전시</h3>
+                  <p class="meta">2026-12-20 ~ 2026-12-28</p>
+                  <p class="meta">성동구</p>
+                  <div class="match-tags"><span class="match">카페</span></div>
+                  <div class="actions"><a class="btn map" href="#">지도에서 보기</a></div>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <section class="section">
+            <h2>나와 취향이 비슷한 채팅방</h2>
+            <p class="lead">방 공개 관심사 태그 · 다른 회원 취향은 보이지 않아요</p>
+            <div class="list">
+              <article class="card active">
+                <div class="house" aria-hidden>
+                  <span class="roof"></span>
+                  <span class="wall"><span class="window"></span><span class="door"></span></span>
+                  <span class="badge">2명</span>
+                </div>
+                <div>
+                  <p class="eyebrow"><span class="star">✦</span> 일상 / 취미 · 2명 접속</p>
+                  <h3 class="name">산책 카페 수다방</h3>
+                  <p class="meta">주말 카페 투어</p>
+                  <div class="match-tags">
+                    <span class="match">카페</span>
+                    <span class="match">산책</span>
+                  </div>
+                  <div class="actions">
+                    <a class="btn map" href="#">지도에서 보기</a>
+                    <a class="btn join" href="#">채팅 입장</a>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </section>
+        </main>
+        <p class="caption">Phase 6.3 FOR YOU — member personalized (visual mock)</p>
+      </div>
+    </div>
+
+    <div id="panel-mobile" class="panel">
+      <div class="frame" style="max-width: 390px; margin: 0 auto; min-height: 844px; box-shadow: 0 0 0 1px #c4a878;">
+        <header class="header" style="grid-template-columns: 1fr;">
+          <a class="map-link" href="#">← MAP</a>
+          <div>
+            <p class="logo">IEUM MAP</p>
+            <p class="tag">PIXEL · cream &amp; sage · lavender</p>
+          </div>
+          <div>
+            <h1 class="title" style="text-align: left;">FOR YOU</h1>
+            <p class="tagline" style="text-align: left;">나만의 취향 추천</p>
+          </div>
+        </header>
+        <main class="main">
+          <section class="welcome">
+            <p class="hello">안녕, <strong>나연</strong></p>
+            <p class="sub">관심사에 맞는 문화행사와 채팅방을 모아 봤어요.</p>
+            <div class="tags">
+              <span class="chip">음악</span>
+              <span class="chip">카페</span>
+            </div>
+            <a class="edit" href="#">MY ROOM에서 관심사 수정</a>
+          </section>
+          <section class="section">
+            <h2>취향에 딱 맞는 문화행사</h2>
+            <p class="lead">TourAPI · 서울 문화행사</p>
+            <article class="card ongoing" style="grid-template-columns: 1fr;">
+              <div class="sprite mic" aria-hidden></div>
+              <div>
+                <p class="eyebrow"><span class="star">✦</span> 진행 중</p>
+                <h3 class="name">한강 여름 콘서트</h3>
+                <div class="match-tags"><span class="match">음악</span></div>
+                <div class="actions"><a class="btn map" href="#">지도에서 보기</a></div>
+              </div>
+            </article>
+          </section>
+        </main>
+        <p class="caption">mobile ~390×844</p>
+      </div>
+    </div>
+
+    <div id="panel-empty" class="panel">
+      <div class="frame">
+        <header class="header">
+          <a class="map-link" href="#">← MAP</a>
+          <div>
+            <p class="logo">IEUM MAP</p>
+            <p class="tag">PIXEL · cream &amp; sage · lavender</p>
+          </div>
+          <div>
+            <h1 class="title">FOR YOU</h1>
+            <p class="tagline">나만의 취향 추천</p>
+          </div>
+        </header>
+        <main class="main">
+          <section class="welcome">
+            <p class="hello">안녕, <strong>나연</strong></p>
+            <p class="sub">관심사에 맞는 문화행사와 채팅방을 모아 봤어요.</p>
+            <div class="tags">
+              <span class="chip">등산</span>
+              <span class="chip">독서</span>
+              <span class="chip">공예</span>
+            </div>
+            <a class="edit" href="#">MY ROOM에서 관심사 수정</a>
+          </section>
+          <section class="empty">
+            <h2>아직은 조용해요</h2>
+            <p>관심사는 있어요. 지금 피드에 겹치는 행사·방이 없을 뿐이에요. 가짜 추천은 만들지 않아요.</p>
+            <div class="guest-actions">
+              <a class="btn map" href="#">지도로 가기</a>
+              <a class="btn join" href="#">관심사 수정</a>
+            </div>
+          </section>
+        </main>
+        <p class="caption">empty state — no fake matches</p>
+      </div>
+    </div>
+
+    <div id="panel-guest" class="panel">
+      <div class="frame">
+        <header class="header">
+          <a class="map-link" href="#">← MAP</a>
+          <div>
+            <p class="logo">IEUM MAP</p>
+            <p class="tag">PIXEL · cream &amp; sage · lavender</p>
+          </div>
+          <div>
+            <h1 class="title">FOR YOU</h1>
+            <p class="tagline">나만의 취향 추천</p>
+          </div>
+        </header>
+        <div class="guest">
+          <h2>로그인이 필요해요</h2>
+          <p>FOR YOU는 내 관심사로 문화행사와 채팅방을 골라 주는 회원 전용 페이지예요. 지도는 게스트로도 볼 수 있어요.</p>
+          <div class="guest-actions">
+            <a class="btn map" href="#">로그인 · 관심사 설정</a>
+            <a class="btn join" href="#">게스트로 지도 보기</a>
+          </div>
+        </div>
+        <p class="caption">guest CTA — map unrestricted</p>
+      </div>
+    </div>
+
+    <script>
+      const buttons = [...document.querySelectorAll(".toolbar button")];
+      const panels = {
+        member: document.getElementById("panel-member"),
+        mobile: document.getElementById("panel-mobile"),
+        empty: document.getElementById("panel-empty"),
+        guest: document.getElementById("panel-guest"),
+      };
+      buttons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          buttons.forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          Object.values(panels).forEach((p) => p.classList.remove("is-on"));
+          panels[btn.dataset.panel].classList.add("is-on");
+        });
+      });
+      const q = new URLSearchParams(location.search).get("panel");
+      if (q && panels[q]) {
+        buttons.forEach((b) => b.classList.toggle("active", b.dataset.panel === q));
+        Object.values(panels).forEach((p) => p.classList.remove("is-on"));
+        panels[q].classList.add("is-on");
+      }
+    </script>
+  </body>
+</html>

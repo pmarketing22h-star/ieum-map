@@ -81,7 +81,7 @@ export function RoomPageClient({ params }: RoomPageClientProps) {
             <button
               type="button"
               className="join-gate__enter"
-              onClick={() => router.push("/", { scroll: false })}
+              onClick={() => router.push("/map", { scroll: false })}
             >
               맵으로
             </button>

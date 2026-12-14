@@ -1,6 +1,14 @@
-import { clearHostToken, hasHostToken, saveHostToken } from "./host-token";
+import { removeRoomFromMapSession } from "@/lib/map/view-session";
+import {
+  clearHostToken,
+  hasHostToken,
+  saveHostToken,
+  setHostTokenOwner,
+  type HostTokenOwner,
+} from "./host-token";
 import { HOST_DELETE_SCHEMA_HINT } from "./host-token-schema";
 import type { CreateRoomInput, HostTokenOmitReason, Room } from "./types";
+import { verifyRoomGone } from "./verify-room-gone";
 
 export interface PostRoomResult {
   room: Room;
@@ -21,7 +29,10 @@ function isRetryableCreateStatus(status: number): boolean {
   return status === 0 || status === 502 || status === 504;
 }
 
-async function postRoomOnce(input: CreateRoomInput): Promise<{
+async function postRoomOnce(
+  input: CreateRoomInput,
+  accessToken?: string | null,
+): Promise<{
   ok: boolean;
   status: number;
   room?: Room;
@@ -34,10 +45,20 @@ async function postRoomOnce(input: CreateRoomInput): Promise<{
 }> {
   let res: Response;
   try {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (accessToken) {
+      headers.Authorization = `Bearer ${accessToken}`;
+    }
     res = await fetch("/api/rooms", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
+      headers,
+      // Never send createdByUserId from the client — server verifies JWT.
+      body: JSON.stringify({
+        ...input,
+        createdByUserId: undefined,
+      }),
     });
   } catch {
     return { ok: false, status: 0, error: "네트워크 오류로 방을 만들지 못했습니다.", retryable: true };
@@ -87,17 +108,30 @@ export async function fetchRooms(): Promise<Room[]> {
  * function does not look like "first click fails, second works".
  * Does not retry 4xx (validation) to avoid duplicate user-visible errors.
  */
-export async function postRoom(input: CreateRoomInput): Promise<PostRoomResult> {
-  let result = await postRoomOnce(input);
+export async function postRoom(
+  input: CreateRoomInput,
+  opts?: {
+    accessToken?: string | null;
+    /** Explicit host-token scope — required when Auth may still be hydrating. */
+    hostOwner?: HostTokenOwner;
+  },
+): Promise<PostRoomResult> {
+  const token = opts?.accessToken ?? null;
+  let result = await postRoomOnce(input, token);
   if (!result.ok && result.retryable) {
-    result = await postRoomOnce(input);
+    result = await postRoomOnce(input, token);
   }
   if (!result.ok || !result.room) {
     throw new Error(result.error ?? "방 만들기에 실패했습니다.");
   }
 
   if (typeof result.hostToken === "string" && result.hostToken) {
-    saveHostToken(result.room.id, result.hostToken);
+    if (opts?.hostOwner) {
+      setHostTokenOwner(opts.hostOwner);
+      saveHostToken(result.room.id, result.hostToken, opts.hostOwner);
+    } else {
+      saveHostToken(result.room.id, result.hostToken);
+    }
   } else if (typeof window !== "undefined") {
     console.warn(
       "[ieum-rooms] create response missing hostToken; room delete UI will stay hidden",
@@ -124,6 +158,12 @@ export async function postRoom(input: CreateRoomInput): Promise<PostRoomResult> 
   };
 }
 
+/**
+ * Host delete. Clears hostToken only after API success (or idempotent 404)
+ * and GET confirms the row is gone. On failure / still-exists / uncertain:
+ * keep hostToken and throw (KO error). Tombstones the map session only when
+ * confirmed gone so soft-nav cannot revive the pin from stale SSR.
+ */
 export async function deleteRoomRequest(
   roomId: string,
   hostToken: string,
@@ -137,10 +177,28 @@ export async function deleteRoomRequest(
     body: JSON.stringify({ hostToken }),
   });
   const data = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) {
+  // 404 = already gone (idempotent retry) — still confirm + clear token.
+  if (!res.ok && res.status !== 404) {
+    // Keep hostToken — caller shows KO error.
     throw new Error(data.error ?? "방 삭제에 실패했습니다.");
   }
+
+  const verdict = await verifyRoomGone(roomId, { force: true });
+  if (verdict === "exists") {
+    throw new Error(
+      "방 삭제에 실패했습니다. 맵에 방이 남아 있어요. 잠시 후 다시 시도해 주세요.",
+    );
+  }
+  if (verdict === "uncertain") {
+    // Do not drop host capability on a flaky confirm — host can retry.
+    throw new Error(
+      "방 삭제 확인에 실패했습니다. 방장 권한이 유지됩니다. 잠시 후 다시 시도해 주세요.",
+    );
+  }
+
+  // Confirmed gone — drop capability + map pin (tombstone blocks stale SSR).
   clearHostToken(roomId);
+  removeRoomFromMapSession(roomId);
 }
 
 export async function fetchRoom(roomId: string): Promise<Room | null> {
@@ -157,8 +215,12 @@ export { getOrCreateNickname as getGuestNickname } from "@/lib/guest/identity";
 export {
   clearHostToken,
   getHostToken,
+  getHostTokenOwner,
   hasHostToken,
   hasHostRoomHint,
   listHostRoomHints,
   saveHostToken,
+  setHostTokenOwner,
+  subscribeHostTokenOwner,
+  type HostTokenOwner,
 } from "./host-token";

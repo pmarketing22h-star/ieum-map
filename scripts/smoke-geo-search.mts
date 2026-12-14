@@ -31,13 +31,13 @@ async function main() {
   );
   assert.strictEqual(bad.status, 400);
 
-  // Live Nominatim via proxy (policy: identifying UA is set server-side).
+  // Live Nominatim/Kakao via proxy (policy: identifying UA is set server-side).
   const ok = await GET(
     new Request("http://localhost/api/geo/search?q=서울역&limit=3"),
   );
   assert.ok([200, 429, 502].includes(ok.status), `unexpected ${ok.status}`);
   const body = (await ok.json()) as {
-    results?: { lat: number; lng: number; label: string }[];
+    results?: { lat: number; lng: number; label: string; sublabel?: string }[];
     source?: string;
     error?: string;
   };
@@ -61,6 +61,32 @@ async function main() {
     new Request("http://localhost/api/geo/search?q=광화문"),
   );
   assert.strictEqual(limited.status, 429);
+
+  // Phase 9.1.2 — detailed road-ish query still returns finite coords when live.
+  await new Promise((r) => setTimeout(r, 1200));
+  const addr = await GET(
+    new Request(
+      `http://localhost/api/geo/search?q=${encodeURIComponent("서울특별시 중구 세종대로 110")}&limit=3`,
+    ),
+  );
+  assert.ok([200, 429, 502].includes(addr.status), `addr ${addr.status}`);
+  if (addr.status === 200) {
+    const addrBody = (await addr.json()) as {
+      results?: { lat: number; lng: number; label: string }[];
+    };
+    assert.ok(Array.isArray(addrBody.results));
+    if ((addrBody.results?.length ?? 0) > 0) {
+      const hit = addrBody.results![0];
+      assert.ok(Number.isFinite(hit.lat) && Number.isFinite(hit.lng));
+      // Seoul City Hall / Sejong-daero neighborhood roughly.
+      assert.ok(hit.lat > 37.4 && hit.lat < 37.7, `lat ${hit.lat}`);
+      assert.ok(hit.lng > 126.8 && hit.lng < 127.2, `lng ${hit.lng}`);
+    } else {
+      console.warn("ADDR_SOFT_EMPTY detailed road query returned 0 hits");
+    }
+  } else {
+    console.warn("ADDR_SOFT_FAIL", addr.status);
+  }
 
   console.log("SMOKE_OK geo helpers + /api/geo/search");
 }

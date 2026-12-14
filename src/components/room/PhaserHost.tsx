@@ -12,6 +12,11 @@ interface PhaserHostProps {
   onOccupancy: (count: number) => void;
 }
 
+/**
+ * Phase 8.6.1 — boot Phaser Game once per room session.
+ * Peer join/move/chat must NOT destroy/recreate the Game (black flash).
+ * Identity/channel/spawn are captured at boot; Scene owns peer sprite updates.
+ */
 export function PhaserHost({
   identity,
   channel,
@@ -21,6 +26,18 @@ export function PhaserHost({
   const parentRef = useRef<HTMLDivElement>(null);
   const occupancyRef = useRef(onOccupancy);
   occupancyRef.current = onOccupancy;
+
+  // Boot-time snapshots — avoid remount when parent re-renders with new object refs.
+  const identityRef = useRef(identity);
+  const channelRef = useRef(channel);
+  const spawnRef = useRef(spawn);
+  // Keep refs current for the rare late-async boot race only.
+  identityRef.current = identity;
+  channelRef.current = channel;
+  spawnRef.current = spawn;
+
+  // Remount only when the local session changes (leave/re-enter), not on peer traffic.
+  const sessionKey = identity.sessionId;
 
   useEffect(() => {
     let destroyed = false;
@@ -33,9 +50,9 @@ export function PhaserHost({
       parentRef.current.replaceChildren();
       game = createPixelRoomGame(
         parentRef.current,
-        identity,
-        channel,
-        spawn,
+        identityRef.current,
+        channelRef.current,
+        spawnRef.current,
         (count) => occupancyRef.current(count),
       );
     }
@@ -49,7 +66,14 @@ export function PhaserHost({
         game = null;
       }
     };
-  }, [identity, channel, spawn]);
+  }, [sessionKey]);
 
-  return <div ref={parentRef} className="phaser-host" />;
+  return (
+    <div
+      ref={parentRef}
+      className="phaser-host"
+      // Phase 10.3 — reduce 300ms tap delay; touch walk handled in Scene.
+      style={{ touchAction: "manipulation" }}
+    />
+  );
 }

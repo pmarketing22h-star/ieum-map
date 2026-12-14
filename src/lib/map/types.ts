@@ -1,3 +1,19 @@
+export type {
+  MapFeature,
+  MapFeatureCategory,
+  MapFeatureHighlight,
+  MapFeatureKind,
+} from "./features";
+export {
+  isMapFeatureCategory,
+  isMapFeatureKind,
+  STATIC_MAP_FEATURES,
+  KOREA_POI_GEOJSON_URL,
+  KOREA_POI_MANIFEST_URL,
+  SEOUL_POI_GEOJSON_URL,
+  mapFeatureFromGeoJsonProperties,
+} from "./features";
+
 export interface MapPick {
   lat: number;
   lng: number;

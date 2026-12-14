@@ -4,6 +4,9 @@ import type { PlaceSearchResult } from "@/lib/map/types";
 const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
 const KAKAO_KEYWORD_URL =
   "https://dapi.kakao.com/v2/local/search/keyword.json";
+/** Phase 9.1.2 — road / lot / building address lookup (same free Kakao Local key). */
+const KAKAO_ADDRESS_URL =
+  "https://dapi.kakao.com/v2/local/search/address.json";
 const USER_AGENT =
   "IEUM-MAP/0.1 (Seoul social map demo; contact: ieum-map@localhost)";
 const MAX_LIMIT = 5;
@@ -37,9 +40,10 @@ interface NominatimItem {
   name?: string;
   type?: string;
   class?: string;
+  address?: Record<string, string>;
 }
 
-interface KakaoDocument {
+interface KakaoKeywordDocument {
   id?: string;
   place_name?: string;
   address_name?: string;
@@ -49,14 +53,44 @@ interface KakaoDocument {
   y?: string;
 }
 
+interface KakaoAddressDocument {
+  address_name?: string;
+  address_type?: string;
+  x?: string;
+  y?: string;
+  address?: {
+    address_name?: string;
+    region_3depth_name?: string;
+    main_address_no?: string;
+    sub_address_no?: string;
+  } | null;
+  road_address?: {
+    address_name?: string;
+    building_name?: string;
+    region_3depth_name?: string;
+    main_building_no?: string;
+    sub_building_no?: string;
+  } | null;
+}
+
 function mapNominatim(items: NominatimItem[]): PlaceSearchResult[] {
   const results: PlaceSearchResult[] = [];
   for (const item of items) {
     const lat = Number.parseFloat(item.lat ?? "");
     const lng = Number.parseFloat(item.lon ?? "");
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    const road =
+      item.address?.road ||
+      item.address?.pedestrian ||
+      item.address?.footway;
+    const house = item.address?.house_number;
+    const detailed =
+      road && house
+        ? `${road} ${house}`
+        : road || item.address?.suburb || undefined;
     const label =
       item.name?.trim() ||
+      detailed ||
       item.display_name?.split(",")[0]?.trim() ||
       "장소";
     const sublabel = item.display_name?.trim();
@@ -71,7 +105,7 @@ function mapNominatim(items: NominatimItem[]): PlaceSearchResult[] {
   return results;
 }
 
-function mapKakao(docs: KakaoDocument[]): PlaceSearchResult[] {
+function mapKakaoKeyword(docs: KakaoKeywordDocument[]): PlaceSearchResult[] {
   const results: PlaceSearchResult[] = [];
   for (const doc of docs) {
     const lat = Number.parseFloat(doc.y ?? "");
@@ -83,7 +117,7 @@ function mapKakao(docs: KakaoDocument[]): PlaceSearchResult[] {
       doc.address_name?.trim() ||
       doc.category_name?.trim();
     results.push({
-      id: `kakao-${doc.id ?? `${lat},${lng}`}`,
+      id: `kakao-kw-${doc.id ?? `${lat},${lng}`}`,
       label,
       sublabel: sublabel || undefined,
       lat,
@@ -93,6 +127,58 @@ function mapKakao(docs: KakaoDocument[]): PlaceSearchResult[] {
   return results;
 }
 
+function mapKakaoAddress(docs: KakaoAddressDocument[]): PlaceSearchResult[] {
+  const results: PlaceSearchResult[] = [];
+  for (const doc of docs) {
+    const lat = Number.parseFloat(doc.y ?? "");
+    const lng = Number.parseFloat(doc.x ?? "");
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    const roadName = doc.road_address?.address_name?.trim();
+    const building = doc.road_address?.building_name?.trim();
+    const lotName = doc.address?.address_name?.trim();
+    const label =
+      (building ? `${roadName ?? lotName ?? "주소"} (${building})` : null) ||
+      roadName ||
+      lotName ||
+      doc.address_name?.trim() ||
+      "주소";
+    const sublabel =
+      roadName && lotName && roadName !== lotName
+        ? `지번 ${lotName}`
+        : doc.address_type === "REGION"
+          ? "행정구역"
+          : building
+            ? roadName || lotName
+            : undefined;
+    results.push({
+      id: `kakao-addr-${lat.toFixed(6)},${lng.toFixed(6)}`,
+      label,
+      sublabel: sublabel && sublabel !== label ? sublabel : undefined,
+      lat,
+      lng,
+    });
+  }
+  return results;
+}
+
+/** Dedupe near-identical coords; keep first (address hits preferred when prepended). */
+function mergePlaceResults(
+  primary: PlaceSearchResult[],
+  secondary: PlaceSearchResult[],
+  limit: number,
+): PlaceSearchResult[] {
+  const out: PlaceSearchResult[] = [];
+  const seen = new Set<string>();
+  for (const item of [...primary, ...secondary]) {
+    const key = `${item.lat.toFixed(5)},${item.lng.toFixed(5)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 async function searchNominatim(
   query: string,
   limit: number,
@@ -100,7 +186,7 @@ async function searchNominatim(
   const params = new URLSearchParams({
     q: query,
     format: "json",
-    addressdetails: "0",
+    addressdetails: "1",
     limit: String(limit),
     countrycodes: "kr",
   });
@@ -122,7 +208,7 @@ async function searchNominatim(
   return mapNominatim(Array.isArray(data) ? data : []);
 }
 
-async function searchKakaoRest(
+async function searchKakaoKeyword(
   query: string,
   limit: number,
   restKey: string,
@@ -141,11 +227,60 @@ async function searchKakaoRest(
   });
 
   if (!res.ok) {
-    throw new Error(`Kakao Local ${res.status}`);
+    throw new Error(`Kakao Local keyword ${res.status}`);
   }
 
-  const data = (await res.json()) as { documents?: KakaoDocument[] };
-  return mapKakao(Array.isArray(data.documents) ? data.documents : []);
+  const data = (await res.json()) as { documents?: KakaoKeywordDocument[] };
+  return mapKakaoKeyword(Array.isArray(data.documents) ? data.documents : []);
+}
+
+async function searchKakaoAddress(
+  query: string,
+  limit: number,
+  restKey: string,
+): Promise<PlaceSearchResult[]> {
+  const params = new URLSearchParams({
+    query,
+    size: String(limit),
+  });
+
+  const res = await fetch(`${KAKAO_ADDRESS_URL}?${params.toString()}`, {
+    headers: {
+      Accept: "application/json",
+      Authorization: `KakaoAK ${restKey}`,
+    },
+    next: { revalidate: 0 },
+  });
+
+  if (!res.ok) {
+    throw new Error(`Kakao Local address ${res.status}`);
+  }
+
+  const data = (await res.json()) as { documents?: KakaoAddressDocument[] };
+  return mapKakaoAddress(Array.isArray(data.documents) ? data.documents : []);
+}
+
+async function searchKakaoCombined(
+  query: string,
+  limit: number,
+  restKey: string,
+): Promise<PlaceSearchResult[]> {
+  const [addressSettled, keywordSettled] = await Promise.allSettled([
+    searchKakaoAddress(query, limit, restKey),
+    searchKakaoKeyword(query, limit, restKey),
+  ]);
+  const address =
+    addressSettled.status === "fulfilled" ? addressSettled.value : [];
+  const keyword =
+    keywordSettled.status === "fulfilled" ? keywordSettled.value : [];
+  if (
+    addressSettled.status === "rejected" &&
+    keywordSettled.status === "rejected"
+  ) {
+    throw addressSettled.reason ?? keywordSettled.reason;
+  }
+  // Prefer address (road/lot) hits, then place-name keyword hits.
+  return mergePlaceResults(address, keyword, limit);
 }
 
 export async function GET(request: Request) {
@@ -182,10 +317,13 @@ export async function GET(request: Request) {
     const kakaoRest = process.env.KAKAO_REST_API_KEY?.trim();
     if (kakaoRest) {
       try {
-        const results = await searchKakaoRest(q, limit, kakaoRest);
+        const results = await searchKakaoCombined(q, limit, kakaoRest);
         return NextResponse.json({ results, source: "kakao" as const });
       } catch (error) {
-        console.error("Kakao Local search failed, falling back to Nominatim", error);
+        console.error(
+          "Kakao Local search failed, falling back to Nominatim",
+          error,
+        );
       }
     }
 

@@ -15,6 +15,7 @@ export const ROOM_CATEGORIES: RoomCategory[] = [
   "자유 주제",
 ];
 
+/** Public room shape — never includes hostToken or hostTokenHash. */
 export interface Room {
   id: string;
   name: string;
@@ -27,6 +28,16 @@ export interface Room {
   createdByNickname: string;
   /** Mock occupant count until Supabase presence lands */
   occupantCount: number;
+  /** Public cover image URL; null/undefined = wave placeholder */
+  coverUrl?: string | null;
+}
+
+/**
+ * Persistence-only fields. Hash may live in DB / file store but must be
+ * stripped before any list/get API response.
+ */
+export interface StoredRoom extends Room {
+  hostTokenHash?: string | null;
 }
 
 export interface CreateRoomInput {
@@ -37,14 +48,55 @@ export interface CreateRoomInput {
   lat: number;
   lng: number;
   createdByNickname?: string;
+  /** Optional cover set at create (option B — no UPDATE grant needed) */
+  coverUrl?: string | null;
 }
+
+/** Create returns plaintext host token once; never again on GET. */
+export interface CreateRoomResult {
+  room: Room;
+  hostToken: string;
+}
+
+export type DeleteRoomFailureReason =
+  | "not_found"
+  | "forbidden"
+  | "no_host_token"
+  | "unavailable";
+
+export type DeleteRoomResult =
+  | {
+      ok: true;
+      /** Snapshot before delete (for Storage cleanup). */
+      room: Room;
+      coverUrl: string | null;
+    }
+  | { ok: false; reason: DeleteRoomFailureReason };
 
 export interface RoomRepository {
   listRooms(): Promise<Room[]>;
   getRoom(id: string): Promise<Room | null>;
-  createRoom(input: CreateRoomInput): Promise<Room>;
+  createRoom(input: CreateRoomInput): Promise<CreateRoomResult>;
+  deleteRoom(id: string, hostToken: string): Promise<DeleteRoomResult>;
 }
 
 export function isRoomCategory(value: string): value is RoomCategory {
   return (ROOM_CATEGORIES as string[]).includes(value);
+}
+
+/** Strip any accidental host hash fields from a stored record. */
+export function toPublicRoom(room: Room | StoredRoom): Room {
+  return {
+    id: room.id,
+    name: room.name,
+    topic: room.topic,
+    category: room.category,
+    intro: room.intro,
+    lat: room.lat,
+    lng: room.lng,
+    createdAt: room.createdAt,
+    createdByNickname: room.createdByNickname,
+    occupantCount: room.occupantCount,
+    coverUrl: room.coverUrl ?? null,
+  };
 }

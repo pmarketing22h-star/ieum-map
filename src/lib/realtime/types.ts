@@ -39,7 +39,8 @@ export type RoomSyncEvent =
   | { type: "peer_join"; peer: PeerPose; occupancy: number }
   | { type: "peer_leave"; sessionId: string; occupancy: number }
   | { type: "peer_move"; peer: PeerPose; occupancy: number }
-  | { type: "chat"; message: ChatMessage };
+  | { type: "chat"; message: ChatMessage }
+  | { type: "room_closed"; roomId: string };
 
 export interface RoomSyncChannel {
   readonly transport: "sse" | "supabase";

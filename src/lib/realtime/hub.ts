@@ -224,3 +224,15 @@ export function hubOccupancy(roomId: string): number {
   pruneStale(roomId);
   return occupancy(bucket(roomId));
 }
+
+/** Broadcast room_closed and drop the in-memory bucket (SSE path). */
+export function hubCloseRoom(roomId: string): void {
+  const rooms = store();
+  const room = rooms.get(roomId);
+  if (!room) return;
+  const chunk = encode({ type: "room_closed", roomId });
+  for (const set of room.listeners.values()) {
+    for (const listener of set) listener(chunk);
+  }
+  rooms.delete(roomId);
+}

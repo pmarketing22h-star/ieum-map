@@ -1,3 +1,4 @@
+import { isAllowedCoverUrl } from "./cover-url";
 import { isRoomCategory, type CreateRoomInput } from "./types";
 
 export function parseCreateRoomBody(body: unknown): CreateRoomInput | { error: string } {
@@ -17,6 +18,19 @@ export function parseCreateRoomBody(body: unknown): CreateRoomInput | { error: s
     typeof record.createdByNickname === "string"
       ? record.createdByNickname.trim()
       : undefined;
+
+  let coverUrl: string | null | undefined;
+  if (record.coverUrl === null || record.coverUrl === undefined || record.coverUrl === "") {
+    coverUrl = null;
+  } else if (typeof record.coverUrl === "string") {
+    const trimmed = record.coverUrl.trim();
+    if (!isAllowedCoverUrl(trimmed)) {
+      return { error: "커버 이미지 URL이 올바르지 않습니다." };
+    }
+    coverUrl = trimmed;
+  } else {
+    return { error: "커버 이미지 URL이 올바르지 않습니다." };
+  }
 
   if (!name || name.length > 40) {
     return { error: "방 이름은 1–40자로 입력해 주세요." };
@@ -45,5 +59,6 @@ export function parseCreateRoomBody(body: unknown): CreateRoomInput | { error: s
     lat,
     lng,
     createdByNickname,
+    coverUrl,
   };
 }

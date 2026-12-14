@@ -273,6 +273,12 @@ export function createSupabaseRoomChannel(
           emit({ type: "chat", message });
         }
       })
+      .on("broadcast", { event: "room_closed" }, ({ payload }) => {
+        if (generation !== channelGeneration) return;
+        const closedId =
+          (payload as { roomId?: string })?.roomId?.trim() || roomId;
+        emit({ type: "room_closed", roomId: closedId });
+      })
       .on(
         "postgres_changes",
         {

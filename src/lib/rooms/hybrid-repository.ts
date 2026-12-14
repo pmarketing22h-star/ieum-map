@@ -1,8 +1,14 @@
-import type { CreateRoomInput, Room, RoomRepository } from "./types";
+import type {
+  CreateRoomInput,
+  CreateRoomResult,
+  DeleteRoomResult,
+  Room,
+  RoomRepository,
+} from "./types";
 
 /**
- * Prefer primary (Supabase); on failure fall back to secondary (file)
- * so the map keeps working while DB grants/migrations catch up.
+ * Prefer primary (Supabase); on failure fall back to secondary
+ * (local file, or in-memory samples on Vercel) so the map keeps loading.
  */
 export class HybridRoomRepository implements RoomRepository {
   constructor(
@@ -15,7 +21,15 @@ export class HybridRoomRepository implements RoomRepository {
       return await this.primary.listRooms();
     } catch (error) {
       console.error("Primary room list failed; using fallback", error);
-      return this.secondary.listRooms();
+      try {
+        return await this.secondary.listRooms();
+      } catch (fallbackError) {
+        console.error(
+          "Fallback room list failed; returning empty list",
+          fallbackError,
+        );
+        return [];
+      }
     }
   }
 
@@ -26,15 +40,55 @@ export class HybridRoomRepository implements RoomRepository {
     } catch (error) {
       console.error("Primary getRoom failed; trying fallback", error);
     }
-    return this.secondary.getRoom(id);
+    try {
+      return await this.secondary.getRoom(id);
+    } catch (fallbackError) {
+      console.error("Fallback getRoom failed", fallbackError);
+      return null;
+    }
   }
 
-  async createRoom(input: CreateRoomInput): Promise<Room> {
+  async createRoom(input: CreateRoomInput): Promise<CreateRoomResult> {
     try {
       return await this.primary.createRoom(input);
     } catch (error) {
       console.error("Primary createRoom failed; using fallback", error);
-      return this.secondary.createRoom(input);
+      try {
+        return await this.secondary.createRoom(input);
+      } catch (fallbackError) {
+        // On Vercel, Memory secondary always refuses create — surface the
+        // primary (Supabase) failure so Preview logs/API are diagnosable.
+        console.error(
+          "Fallback createRoom failed; rethrowing primary error",
+          fallbackError,
+        );
+        throw error;
+      }
+    }
+  }
+
+  async deleteRoom(id: string, hostToken: string): Promise<DeleteRoomResult> {
+    // Prefer primary. Only fall through to secondary on not_found / primary outage.
+    try {
+      const result = await this.primary.deleteRoom(id, hostToken);
+      if (result.ok) return result;
+      if (result.reason !== "not_found" && result.reason !== "unavailable") {
+        return result;
+      }
+      if (result.reason === "unavailable") {
+        console.error(
+          "Primary delete unavailable (need SUPABASE_SERVICE_ROLE_KEY); trying fallback",
+        );
+      }
+    } catch (error) {
+      console.error("Primary deleteRoom failed; trying fallback", error);
+    }
+
+    try {
+      return await this.secondary.deleteRoom(id, hostToken);
+    } catch (fallbackError) {
+      console.error("Fallback deleteRoom failed", fallbackError);
+      return { ok: false, reason: "unavailable" };
     }
   }
 }
